@@ -58,11 +58,11 @@ def pdc_file_stem(name) {
     return name
 }
 
-// Validate the PDC metadata file list against the requested partitioning. Called from a
-// subscribe block (matches the existing batch_map / extension validation pattern).
-// Errors raised here halt the workflow; the message surfaces in .nextflow.log under
-// "Caused by:" and Nextflow's top-level shows InvocationTargetException — same UX as
-// the other channel-closure-raised errors in this subworkflow.
+// Validate the PDC metadata file list against the requested partitioning. Call it from a
+// map on the channel that feeds the downloads, not from a subscribe block: when it was
+// called from one, its errors reached the console only as
+// "Unexpected error [InvocationTargetException]", with the message written here hidden in
+// .nextflow.log (audit item R21).
 def validate_pdc_partition(entries) {
     if (entries.size() == 0) {
         error "No files returned by PDC_client metadata for study '${params.pdc.study_id}'."
@@ -143,14 +143,20 @@ workflow get_pdc_files {
                tuple(row['url'], row['file_name'], row['md5sum'], row['file_size'])
             }
 
-        // Full PDC study file list -> role-tagged download set. validate_pdc_partition
-        // surfaces user-facing errors via subscribe (matches the existing pattern used
-        // for batch_map and extension validation downstream); partition_pdc_entries
-        // assumes valid inputs and produces the role-tagged tuples.
+        // Full PDC study file list -> role-tagged download set. The list is checked in a map
+        // on the way to partition_pdc_entries, which assumes valid input: nothing is
+        // downloaded from a study the request does not fit, and the error is printed as
+        // written (see validate_pdc_partition).
         all_entries_ch = tsv_entries.mix(json_entries).toList()
-        // Not when the run is already being aborted: the list is then cut short, and empty
-        // if the error was raised while the workflow was being built (see run_is_aborted()).
-        all_entries_ch.subscribe { entries -> if (!run_is_aborted()) validate_pdc_partition(entries) }
+            .map { entries ->
+                // Not when the run is already being aborted: the list is then cut short, and
+                // empty if the error was raised while the workflow was being built (see
+                // run_is_aborted()).
+                if (!run_is_aborted()) {
+                    validate_pdc_partition(entries)
+                }
+                entries
+            }
         tagged_entries = all_entries_ch.flatMap { entries -> partition_pdc_entries(entries) }
 
         // Per-file (file_name, role) and (stem, role) lookups, used to re-tag downloaded

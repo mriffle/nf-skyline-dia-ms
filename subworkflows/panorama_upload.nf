@@ -26,7 +26,7 @@ workflow panorama_upload_results {
         final_skyline_file
         mzml_file_ch
         input_file_ch           // everything needed to reproduce the run; see main.nf
-        nextflow_config_file
+        nextflow_config_file    // a channel: the run's config file, or empty; see main.nf
         nextflow_run_details
         output_file_hashes
         skyline_report_ch
@@ -46,7 +46,7 @@ workflow panorama_upload_results {
                 tuple(path, upload_webdav_url + "/results/msconvert${use_batch_mode == true ? '/' + batch : ''}")
             }.concat(nextflow_run_details.map { path -> tuple(path, upload_webdav_url) })
             .concat(output_file_hashes.map { path -> tuple(path, upload_webdav_url) })
-            .concat(Channel.fromPath(nextflow_config_file).map { path -> tuple(path, upload_webdav_url) })
+            .concat(nextflow_config_file.map { path -> tuple(path, upload_webdav_url) })
             .concat(input_file_ch.map { path -> tuple(path, upload_webdav_url + "/input-files") })
             .concat(all_search_file_ch.map { path -> tuple(path, upload_webdav_url + "/results/${search_engine}") })
             .concat(final_skyline_file.map { path -> tuple(path, upload_webdav_url + "/results/skyline") })
@@ -88,7 +88,7 @@ workflow panorama_upload_mzmls {
         webdav_url
         mzml_file_ch
         nextflow_run_details
-        nextflow_config_file
+        nextflow_config_file    // a channel: the run's config file, or empty; see main.nf
         aws_secret_id
 
     main:
@@ -101,7 +101,7 @@ workflow panorama_upload_mzmls {
 
         mzml_file_ch.map { path -> tuple(path, upload_webdav_url + "/results/msconvert") }
             .concat(nextflow_run_details.map { path -> tuple(path, upload_webdav_url) })
-            .concat(Channel.fromPath(nextflow_config_file).map { path -> tuple(path, upload_webdav_url) })
+            .concat(nextflow_config_file.map { path -> tuple(path, upload_webdav_url) })
             .set { all_file_upload_ch }
 
         upload_manifest = write_upload_manifest(all_file_upload_ch)

@@ -55,7 +55,9 @@ jobs:
           'test-input-file-spaces-library.config',
           'test-input-file-spaces-pdc.config',
           'test-input-file-spaces-carafe.config',
-          'test-input-file-spaces-cascadia.config'
+          'test-input-file-spaces-cascadia.config',
+          'test-skyline-fasta-panorama.config',
+          'test-fasta-both-panorama.config'
         ]
 
     steps:
@@ -135,6 +137,10 @@ jobs:
             expect: 'Parameter `quant_spectra_dir` contains a batch name with characters that cannot be used in a Skyline document name'
           - config: 'test-pdc-gene-data-spaces.config'
             expect: 'Parameter `pdc.gene_level_data` points to a file with whitespace in its name'
+          # Raised inside the channels as well, once the study's metadata has arrived. The
+          # message must reach the console as written (audit item R21).
+          - config: 'test-pdc-n-raw-files-too-large.config'
+            expect: 'params.pdc.n_raw_files (99) exceeds the total number of files in PDC study'
           # The colon right after "regex" matters: this is the check that runs inside the
           # channels once the listings are in. A local directory without a match is caught by
           # another check, whose message goes on "... in local directories:".

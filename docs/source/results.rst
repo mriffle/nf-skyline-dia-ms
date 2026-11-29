@@ -264,7 +264,9 @@ Inside that folder:
 - ``nextflow_run_details.txt`` - Provenance for the run: start time, Nextflow and workflow
   versions, session ID, command line, input file names, and tool versions.
 - ``file_checksums.tsv`` - The MD5 hash, size, and output directory of each file the run produced.
-- The configuration file passed with ``-c``.
+- The configuration file passed with ``-c``. If you pass more than one, only the first is
+  uploaded. If you pass none, a ``nextflow.config`` in the directory you launched from is
+  uploaded instead, if there is one.
 
     .. note::
         A list of everything uploaded, with its destination, is written locally to
@@ -273,8 +275,9 @@ Inside that folder:
     .. warning::
         Your configuration file is uploaded as-is. If it contains an ``smtp.password`` (see the
         email section of :doc:`workflow_parameters`) or any other credential, that value is
-        readable by anyone with access to the Panorama folder. Keep secrets in a separate config
-        file or in Nextflow secrets.
+        readable by anyone with access to the Panorama folder. Keep secrets in Nextflow secrets,
+        or in a separate config file passed with a second ``-c`` after your pipeline
+        configuration file: a second ``-c`` file is never uploaded.
 
 - ``input-files/`` - The inputs needed to reproduce the run: the FASTA file (and the separate
   Skyline FASTA, if ``skyline.fasta`` was set), the spectral library, the Skyline template

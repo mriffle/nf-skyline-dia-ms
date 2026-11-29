@@ -81,7 +81,13 @@ workflow {
     proteowizard_version = null
     dia_qc_version = null
 
-    config_file = file(workflow.configFiles[1]) // the config file used
+    // The config file uploaded to Panorama with the results, in a channel that is empty
+    // when there is none.
+    config_file = run_config_file()
+    if(config_file == null && params.panorama.upload) {
+        log.warn "No config file was given with -c, so no config file will be uploaded to Panorama."
+    }
+    config_file_ch = Channel.fromList(config_file == null ? [] : [config_file])
     search_engine = params.search_engine == null ? 'null' : params.search_engine.toLowerCase().trim()
 
     // check for required params or incompatible params
@@ -268,7 +274,7 @@ workflow {
                 params.panorama.upload_url,
                 all_ms_file_ch,
                 run_details_file,
-                config_file,
+                config_file_ch,
                 aws_secret_id
             )
         }
@@ -436,7 +442,7 @@ workflow {
             skyline.out.final_skyline_file,
             all_mzml_ch,
             panorama_input_files,
-            config_file,
+            config_file_ch,
             run_details_file,
             combine_file_hashes.out.output_file_hashes,
             skyline.out.skyline_reports_ch,
@@ -480,6 +486,52 @@ def get_file_regex(String file_glob_param, String file_regex_param, String name)
     } else {
         error "Neither params.${name}_glob nor params.${name}_regex is set."
     }
+}
+
+// A path as the file system knows it, so that two spellings of one file compare equal: the
+// same config file can be listed through a symlink or with `..` in its path.
+def real_path(path) {
+    try {
+        return path.toRealPath()
+    } catch (IOException e) {
+        return path.toAbsolutePath().normalize()
+    }
+}
+
+/**
+ * The config file that describes this run, which is uploaded to Panorama with the results.
+ *
+ * It is the first file given with `-c`. `workflow.configFiles` lists every config file
+ * Nextflow read, in this order: the user-wide `$NXF_HOME/config`, the workflow's own
+ * `nextflow.config`, a `nextflow.config` in the launch directory, then the `-c` files. Those
+ * first three are there or not depending on the machine and the directory, so a fixed
+ * position in the list does not find the `-c` file; they are taken out instead.
+ *
+ * Only one file is uploaded, and on purpose: the docs tell users to keep credentials (an
+ * `smtp.password`, for example) in a separate config file, and that advice only holds while
+ * a second `-c` file, the launch directory's `nextflow.config` and the user-wide config
+ * stay off Panorama.
+ *
+ * Without any `-c` file the launch directory's `nextflow.config` is the run's config, if
+ * there is one. The workflow's own `nextflow.config` and the user-wide config never are.
+ *
+ * @return The Path of the config file, or null if the run has none.
+ */
+def run_config_file() {
+    def nxf_home = System.getenv('NXF_HOME') ?: "${System.getProperty('user.home')}/.nextflow"
+    def workflow_config = real_path(workflow.projectDir.resolve('nextflow.config'))
+    def launch_config = real_path(workflow.launchDir.resolve('nextflow.config'))
+    def user_config = real_path(file(nxf_home).resolve('config'))
+    def read_implicitly = [workflow_config, launch_config, user_config]
+
+    def given = workflow.configFiles.findAll { !(real_path(it) in read_implicitly) }
+    if (given) {
+        return given[0]
+    }
+    if (launch_config != workflow_config) {
+        return workflow.configFiles.find { real_path(it) == launch_config }
+    }
+    return null
 }
 
 // return true if the URL requires panorama authentication (panorama public does not)

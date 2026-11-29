@@ -149,10 +149,10 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 42 positive configs (each followed by the
-upload-manifest check), 16 negative cases that must fail with a given message, 3 Slack cases
+`.github/workflows/push-stub-run.yml` is the suite: 44 positive configs (each followed by the
+upload-manifest check), 17 negative cases that must fail with a given message, 3 Slack cases
 that must succeed with a given warning, all on Nextflow 24.10.5, 25.10.4 and 26.04.0, plus the
-quoting check. That is 184 jobs.
+quoting check. That is 193 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -172,9 +172,10 @@ Two differences from CI, both deliberate: the copy includes uncommitted and untr
 because those are what you are testing (so a file you forgot to `git add` passes here and
 fails in CI: check `git status` before pushing), and Java is whatever `JAVA_HOME` points to.
 
-Measured: all 184 jobs, 0 failed, 8.9 minutes at 6 jobs at a time on an otherwise idle
-machine; 16.4 minutes (the suite then had 181 jobs) while two real workflows were running
-beside it. One version alone takes about a third of that. A job that produces no result in
+Measured: 184 jobs, 0 failed, 8.9 minutes at 6 jobs at a time on an otherwise idle
+machine (the suite as it was on 2026-11-27; the 193 jobs of 2026-11-28 took 9.6 minutes
+with a few other stub runs beside them); 16.4 minutes (the suite then had 181 jobs) while
+two real workflows were running beside it. One version alone takes about a third of that. A job that produces no result in
 15 minutes is counted as failed.
 
 **Before committing a tier 1 change or higher, run the whole suite, all three versions.**
@@ -687,6 +688,7 @@ What cannot be tested with this guide, and what each would take:
 | Real runs on Nextflow 24.10 and 26.04 beyond the `local` scenario | `local` matched on all three versions; nothing else was run on the other two. | `NXF_VER=… run-case.sh …` for the scenario in question. |
 | Scale | Three files per run. Run time, scratch use and the memory directives (several are capped by `resourceLimits` here) are untested at hundreds of files. | A real project run by the maintainer. |
 | Full-length Cascadia files | 44 minutes each with a GPU. | Time. |
+| Ways of launching a run other than CI's: no `-c` file, a `nextflow.config` in the launch directory, a user-wide `$NXF_HOME/config` | Every stub job runs from the workflow directory with two `-c` files. Which config file is uploaded depends on this (SPECIFICATION.md, "The uploaded config file"); it was checked by hand on 2026-11-28. | A job kind, in the CI file and in `run-stub-suite.py`, that launches from another directory. |
 | Slack delivery, completion email | The stub jobs prove only that a Slack failure never fails a run. | A webhook in a test channel; an SMTP account. |
 | PDC options: `pdc.gene_level_data`, `carafe.pdc_files`, `carafe.pdc_n_files`, `pdc.s3_download`, `pdc.metadata_tsv` (and with it `METADATA_TO_SKY_ANNOTATIONS`), a `.d.zip` study | Not run for this guide (the first is QC report code). Stub configs exist for most. | One `pdc` run each with the option set. |
 | File names with shell metacharacters other than spaces | Unchecked by design (SPECIFICATION.md). | |

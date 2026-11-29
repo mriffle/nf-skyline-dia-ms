@@ -132,6 +132,14 @@ must do the same. The function reads Nextflow's session object, which is not a d
 interface; if a Nextflow version hides it, the function warns (`Could not read the run's
 state`) and the checks behave as if no run were ever aborted.
 
+Such a check goes in a `map` on the channel that feeds the next step, as the barrier and the
+PDC metadata check do, and not in a `subscribe` block. A `map` holds back what follows until
+the check has passed, and its error is printed as written. The PDC metadata check used to
+call its function (`validate_pdc_partition`) from a `subscribe` block; the console then
+showed only `Unexpected error [InvocationTargetException]`, with the message in
+`.nextflow.log` (audit item R21), and the downloads started regardless.
+`test-pdc-n-raw-files-too-large.config` is the negative test.
+
 The reason: when Nextflow aborts a run it terminates every operator, and a collecting
 operator (`toList`, `groupTuple`, `ifEmpty`) answers by emitting what it has gathered so far.
 After an error raised while the workflow was still being built that is nothing at all, so a
@@ -349,9 +357,13 @@ Important implementation quirks:
 
 - `params.skyline.skyr_file` supports multiple files
 - private Panorama `.skyr` downloads work only when auth setup was triggered earlier
-- `get_input_files.nf` checks `params.fasta` instead of `params.skyline.fasta` when deciding
-  whether `skyline.fasta` needs Panorama download; private Panorama `skyline.fasta` therefore
-  depends on the value of `params.fasta`
+- `fasta` and `skyline.fasta` are resolved independently: each is downloaded when its own
+  value is a private Panorama URL, by its own alias of `PANORAMA_GET_FILE`
+  (`PANORAMA_GET_FASTA`, `PANORAMA_GET_SKYLINE_FASTA`). They need separate names because
+  Nextflow refuses a second call of one process name in a workflow. Until 2026-11-28 the
+  decision for `skyline.fasta` was made by looking at `fasta` (audit item C3), so any mix of
+  a local and a Panorama FASTA, and two Panorama FASTAs, stopped at startup.
+  `test-skyline-fasta-panorama.config` and `test-fasta-both-panorama.config` cover it
 
 Relevant files:
 
@@ -744,8 +756,8 @@ Important accuracy note:
 
 For full analysis runs, Panorama upload includes:
 
-- at the run root: run details, the combined file-hash table, and one config file captured by
-  `workflow.configFiles[1]`
+- at the run root: run details, the combined file-hash table, and one config file: the first
+  one given with `-c` (`run_config_file()` in `main.nf`; see "The uploaded config file" below)
 - `input-files/`: the set assembled by `main.nf` under `if(params.panorama.upload)` -- the
   user-supplied FASTAs (`params.fasta` and `params.skyline.fasta`, deduplicated), the user or
   Carafe spectral library, `.skyr` files, the Skyline template, the replicate metadata, and any
@@ -781,6 +793,26 @@ govern it:
 
 For `msconvert_only` runs, the upload path is smaller and only includes the resolved MS outputs,
 run details, and the selected config file.
+
+The uploaded config file:
+
+- it is the first file given with `-c`, and only that one. The user docs tell people to keep
+  credentials (an `smtp.password`, say) in a separate config file, so a second `-c` file, a
+  `nextflow.config` in the launch directory and the user-wide `$NXF_HOME/config` must stay off
+  Panorama. Uploading "every config the run read" would break that promise
+- with no `-c` file, a `nextflow.config` in the launch directory is uploaded instead, since it
+  is then the run's config. With neither, nothing is uploaded and a warning says so. The
+  workflow's own `nextflow.config` is never uploaded
+- `workflow.configFiles` lists every config file Nextflow read: the user-wide one, the
+  workflow's, the launch directory's, then the `-c` files, each only if it exists. The file
+  used to be taken as `workflow.configFiles[1]`, which is the `-c` file only when neither
+  optional one is there (audit item m3): a run without `-c` stopped at startup with
+  `Argument of file() function cannot be null`, whether or not it uploaded anything, and a run
+  from a directory holding a `nextflow.config` uploaded that file in place of the `-c` file
+- no CI job covers this, because every job is launched the same way (two `-c` files, from the
+  workflow directory). The upload manifests show that the first `-c` file is uploaded and the
+  second (`ci.config`) is not; the other cases were run by hand on the three Nextflow
+  versions of the matrix when the fix was made
 
 If `params.panorama.import_skyline` is true, Panorama import runs only after file uploads finish.
 
@@ -1036,10 +1068,15 @@ A companion `negative-stub-run` job covers configs that must fail fast, assertin
 non-zero exit and an expected message fragment. It includes `use_vendor_raw` combined with
 `msconvert.do_demultiplex`, `use_vendor_raw` combined with `msconvert_only`, and document
 names that cannot be used as file names (`test-document-name-invalid.config` and its
-siblings). `test-panorama-no-spectra-match.config` is the one case whose error comes from a
+siblings). `test-panorama-no-spectra-match.config` is one of two cases whose error comes from a
 check inside a channel: a batch whose Panorama folder lists no matching file (the stub of
 `PANORAMA_PUBLIC_GET_MS_FILE_LIST` returns an empty listing). It is there so that the rule in
 "Checks inside channels" cannot silence that check on a healthy run.
+`test-pdc-n-raw-files-too-large.config` is the second such case: more PDC files asked for
+than the study has, which must be reported with the message as written.
+
+FASTA files on Panorama are covered by `test-skyline-fasta-panorama.config` (a local `fasta`
+with a `skyline.fasta` on Panorama) and `test-fasta-both-panorama.config` (both on Panorama).
 
 Names with spaces are covered by `test-document-name-spaces.config` (document name, through
 annotate and minimize, with upload and import) and `test-document-name-spaces-batch.config`

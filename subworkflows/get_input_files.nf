@@ -1,5 +1,6 @@
 // modules
 include { PANORAMA_GET_FILE as PANORAMA_GET_FASTA } from "../modules/panorama"
+include { PANORAMA_GET_FILE as PANORAMA_GET_SKYLINE_FASTA } from "../modules/panorama"
 include { PANORAMA_GET_FILE as PANORAMA_GET_SPECTRAL_LIBRARY } from "../modules/panorama"
 include { PANORAMA_GET_FILE as PANORAMA_GET_SKYLINE_TEMPLATE } from "../modules/panorama"
 include { PANORAMA_GET_SKYR_FILE } from "../modules/panorama"
@@ -26,10 +27,13 @@ workflow get_input_files {
             fasta = Channel.empty()
         }
 
+        // Decided by skyline.fasta itself, not by params.fasta, and downloaded under its own
+        // process name: the two FASTAs can be on Panorama independently of each other, and
+        // Nextflow refuses a second call of the same process name.
         if(params.skyline.fasta){
-            if(panorama_auth_required_for_url(params.fasta)) {
-                PANORAMA_GET_FASTA(params.skyline.fasta, aws_secret_id)
-                skyline_fasta = PANORAMA_GET_FASTA.out.panorama_file
+            if(panorama_auth_required_for_url(params.skyline.fasta)) {
+                PANORAMA_GET_SKYLINE_FASTA(params.skyline.fasta, aws_secret_id)
+                skyline_fasta = PANORAMA_GET_SKYLINE_FASTA.out.panorama_file
             } else {
                 skyline_fasta = Channel.value(resolve_user_path(params.skyline.fasta, 'skyline.fasta'))
             }
