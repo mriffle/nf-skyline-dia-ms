@@ -104,6 +104,15 @@ The implementation standardizes:
   run with `Cannot invoke method startsWith() on null object`, and an empty string, list or
   map with a message about file globs or a `.null` extension (audit item R22). It runs
   before the Panorama authentication check, which is the first code to read the directories
+- rejects `use_vendor_raw` when `search_engine` is EncyclopeDIA or Cascadia. `use_vendor_raw`
+  skips msconvert for every engine (`get_ms_files` and `get_pdc_files` do not look at the
+  engine), but only DIA-NN and Skyline read vendor raw files. Without this guard an
+  EncyclopeDIA run failed in the search step and a Cascadia run handed raw files to a tool
+  that reads mzML. It is allowed with DIA-NN and with `search_engine = null`, where Skyline
+  alone reads the files, and it is not checked under `msconvert_only`, where no search runs.
+  Checked before the two guards below: `msconvert.do_demultiplex` is true by default, and
+  being told to turn it off would be the wrong advice for these engines. The config GUI has
+  the same rule (`vendor-raw-engine` in its `crossFieldRules.ts`)
 - rejects `msconvert.do_demultiplex` when `use_vendor_raw` is set. Demultiplexing overlapping
   (staggered) DIA windows is done by msconvert's `demultiplex` filter, but `use_vendor_raw`
   skips msconvert and hands the raw files to DIA-NN and Skyline, neither of which demultiplexes
@@ -582,8 +591,8 @@ Constraints:
 
 Practical note:
 
-- the workflow normally feeds Cascadia converted mzMLs unless `use_vendor_raw` changes the
-  upstream resolver behavior
+- the workflow always feeds Cascadia mzML: `use_vendor_raw` is rejected at startup with
+  Cascadia (and with EncyclopeDIA), see section 1
 
 ## Skyline, QC, and Reporting
 
@@ -1073,7 +1082,9 @@ configurations, including:
 
 A companion `negative-stub-run` job covers configs that must fail fast, asserting both a
 non-zero exit and an expected message fragment. It includes `use_vendor_raw` combined with
-`msconvert.do_demultiplex`, `use_vendor_raw` combined with `msconvert_only`, and document
+`msconvert.do_demultiplex`, with `msconvert_only`, and with EncyclopeDIA or Cascadia
+(`test-skip-dia-search-vendor-raw.config` is the positive counterpart: no search, where
+`use_vendor_raw` stays allowed), and document
 names that cannot be used as file names (`test-document-name-invalid.config` and its
 siblings). `test-panorama-no-spectra-match.config` is one of two cases whose error comes from a
 check inside a channel: a batch whose Panorama folder lists no matching file (the stub of

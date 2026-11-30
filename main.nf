@@ -116,6 +116,22 @@ workflow {
         }
     }
 
+    // use_vendor_raw skips msconvert for every search engine, but only DIA-NN and Skyline
+    // read vendor raw files. EncyclopeDIA and Cascadia need mzML, so with them the run failed
+    // in the search step, after the inputs had been resolved, with nothing pointing at this
+    // setting. Allowed with DIA-NN and with no search (Skyline alone reads the files).
+    // Checked first of the use_vendor_raw guards: do_demultiplex is true by default, and
+    // being told to turn it off would be the wrong advice here. Not checked in
+    // msconvert_only mode, where no search runs; the guard below covers that.
+    if(params.use_vendor_raw && !params.msconvert_only && search_engine in ['encyclopedia', 'cascadia']) {
+        error "Parameter `use_vendor_raw` cannot be true when `search_engine` is '${params.search_engine}'.\n" +
+              "  use_vendor_raw skips msconvert and hands the vendor raw files to the search engine,\n" +
+              "  but EncyclopeDIA and Cascadia read mzML only. DIA-NN is the only search engine\n" +
+              "  that reads vendor raw files.\n" +
+              "  - To keep this search engine, set use_vendor_raw = false.\n" +
+              "  - To search the raw files directly, set search_engine = 'diann'."
+    }
+
     // Demultiplexing overlapping DIA windows requires msconvert. use_vendor_raw skips
     // msconvert and hands the raw files to DIA-NN and Skyline, neither of which
     // demultiplexes them, so the two settings cannot both be set. Checked before the

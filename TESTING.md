@@ -149,10 +149,10 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 44 positive configs (each followed by the
-upload-manifest check), 19 negative cases that must fail with a given message, 3 Slack cases
+`.github/workflows/push-stub-run.yml` is the suite: 45 positive configs (each followed by the
+upload-manifest check), 21 negative cases that must fail with a given message, 3 Slack cases
 that must succeed with a given warning, all on Nextflow 24.10.5, 25.10.4 and 26.04.0, plus the
-quoting check. That is 199 jobs.
+quoting check. That is 208 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -239,7 +239,7 @@ npm run regen-schema && npm run typecheck && npm test
 
 Its coverage test fails if a schema parameter is unaccounted for. The diagram logic in
 `src/workflow/computeWorkflowGraph.ts` is mirrored by hand and nothing checks it. Measured:
-`npm test`, 639 tests, 20 seconds. That repository's `CLAUDE.md` is the authority.
+`npm test`, 643 tests, 20 seconds. That repository's `CLAUDE.md` is the authority.
 
 ## 5. The quoting check
 

@@ -57,7 +57,8 @@ jobs:
           'test-input-file-spaces-carafe.config',
           'test-input-file-spaces-cascadia.config',
           'test-skyline-fasta-panorama.config',
-          'test-fasta-both-panorama.config'
+          'test-fasta-both-panorama.config',
+          'test-skip-dia-search-vendor-raw.config'
         ]
 
     steps:
@@ -121,6 +122,10 @@ jobs:
             expect: 'Parameter `quant_spectra_dir` contains the batch name'
           - config: 'test-vendor-raw-demultiplex.config'
             expect: 'Parameter `msconvert.do_demultiplex` cannot be true when `use_vendor_raw` is true'
+          - config: 'test-vendor-raw-encyclopedia.config'
+            expect: "Parameter `use_vendor_raw` cannot be true when `search_engine` is 'encyclopedia'"
+          - config: 'test-vendor-raw-cascadia.config'
+            expect: "Parameter `use_vendor_raw` cannot be true when `search_engine` is 'cascadia'"
           - config: 'test-msconvert-only-vendor-raw.config'
             expect: 'Parameter `msconvert_only` requires `use_vendor_raw` to be false'
           - config: 'test-batch-name-document-collision.config'

@@ -90,7 +90,8 @@ The ``params`` Section
        If set, ``chromatogram_library_spectra_glob`` must be set to ``null``. Default: ``null``.
    * -
      - ``use_vendor_raw``
-     - If supported by the ``search_engine``, skip the ``MSCONVERT`` step to generate mzMLs and use vendor raw files for the search and to generate the Skyline document.
+     - Skip the ``MSCONVERT`` step to generate mzMLs and use vendor raw files for the search and to generate the Skyline document.
+       Only DIA-NN reads vendor raw files, so this can only be ``true`` when ``search_engine`` is ``'diann'`` or ``null`` (no search; Skyline reads the files). With ``'encyclopedia'`` or ``'cascadia'`` the workflow stops at startup.
        This cannot be used with overlapping (staggered) DIA windows: demultiplexing them requires *msconvert*, but the vendor raw files are read directly by DIA-NN and Skyline, neither of which demultiplexes them.
        ``msconvert.do_demultiplex`` must therefore be ``false`` when this is ``true``, and this must be ``false`` when ``msconvert_only`` is ``true``.
        Default is ``false``.
