@@ -137,6 +137,11 @@ jobs:
             expect: 'Parameter `quant_spectra_dir` contains a batch name with characters that cannot be used in a Skyline document name'
           - config: 'test-pdc-gene-data-spaces.config'
             expect: 'Parameter `pdc.gene_level_data` points to a file with whitespace in its name'
+          # No source of MS files at all, and a batch with no directory (audit item R22).
+          - config: 'test-quant-spectra-dir-missing.config'
+            expect: 'Parameter `quant_spectra_dir` is not set'
+          - config: 'test-batch-without-directory.config'
+            expect: "Parameter `quant_spectra_dir` has no directory for batch 'Plate2'"
           # Raised inside the channels as well, once the study's metadata has arrived. The
           # message must reach the console as written (audit item R21).
           - config: 'test-pdc-n-raw-files-too-large.config'

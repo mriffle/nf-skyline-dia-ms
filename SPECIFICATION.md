@@ -97,6 +97,13 @@ The implementation standardizes:
 - maps deprecated Skyline params to nested `params.skyline.*`
 - normalizes `search_engine` for local checks
 - rejects `panorama.import_skyline` unless Panorama upload is enabled and Skyline is not skipped
+- rejects a run with no source of MS files: unless `pdc.study_id` is set, `quant_spectra_dir`
+  must name a directory, and in a map every batch must (`require_spectra_dir` in
+  `modules/utils.nf`). The schema cannot mark the parameter as required, because a PDC run
+  does not need it. Without the check an unset value, or a batch mapped to null, stopped the
+  run with `Cannot invoke method startsWith() on null object`, and an empty string, list or
+  map with a message about file globs or a `.null` extension (audit item R22). It runs
+  before the Panorama authentication check, which is the first code to read the directories
 - rejects `msconvert.do_demultiplex` when `use_vendor_raw` is set. Demultiplexing overlapping
   (staggered) DIA windows is done by msconvert's `demultiplex` filter, but `use_vendor_raw`
   skips msconvert and hands the raw files to DIA-NN and Skyline, neither of which demultiplexes
@@ -1074,6 +1081,8 @@ check inside a channel: a batch whose Panorama folder lists no matching file (th
 "Checks inside channels" cannot silence that check on a healthy run.
 `test-pdc-n-raw-files-too-large.config` is the second such case: more PDC files asked for
 than the study has, which must be reported with the message as written.
+`test-quant-spectra-dir-missing.config` and `test-batch-without-directory.config` cover a
+run with no source of MS files and a batch with no directory.
 
 FASTA files on Panorama are covered by `test-skyline-fasta-panorama.config` (a local `fasta`
 with a `skyline.fasta` on Panorama) and `test-fasta-both-panorama.config` (both on Panorama).

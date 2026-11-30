@@ -186,6 +186,46 @@ def reject_whitespace_in_file_name(value, String label, String reason) {
     }
 }
 
+// True when a spectra directory value (one path, a list of paths, or a multi-line string)
+// names no directory, or has an entry that is null or blank.
+def spectra_dir_value_is_blank(dirs) {
+    def entries = dirs == null ? [] : param_to_list(dirs)
+    return entries.isEmpty() || entries.any { it == null || it.toString().trim().isEmpty() }
+}
+
+/**
+ * Stop the run when a spectra directory parameter that this run needs names no directory.
+ *
+ * Without it such a value reaches input resolution, which answers with whatever breaks
+ * first: `Cannot invoke method startsWith() on null object` for an unset parameter or a
+ * batch mapped to null, "No spectra files matched the glob/regex:" followed by an empty
+ * list for an empty string or list, "Found extension: '.null'" for an empty map (audit
+ * item R22). None of those names the parameter.
+ *
+ * @param value The configured value: a path, a list of paths, or a Map of batch name to
+ *              either. The raw parameter will do; batch names are only quoted, not used.
+ * @param label The parameter name shown in the error message.
+ * @param what  What the parameter is for, completing "Set it to ...".
+ */
+def require_spectra_dir(value, String label, String what) {
+    def how = "Set it to ${what}, or to a map of batch name to directory."
+    if (value == null) {
+        error "Parameter `${label}` is not set.\n  ${how}"
+    }
+    if (value instanceof Map) {
+        if (value.isEmpty()) {
+            error "Parameter `${label}` is an empty map, so it names no directory.\n  ${how}"
+        }
+        def without_dir = value.findAll { k, v -> spectra_dir_value_is_blank(v) }.collect { k, v -> "'${k}'" }
+        if (without_dir) {
+            error "Parameter `${label}` has no directory for batch ${without_dir.join(', ')}.\n" +
+                  "  Every batch needs a directory (or a list of directories)."
+        }
+    } else if (spectra_dir_value_is_blank(value)) {
+        error "Parameter `${label}` is set but names no directory.\n  ${how}"
+    }
+}
+
 /**
  * List the entries of a user-supplied directory parameter, attributing the common
  * failure modes (missing, not a directory, unreadable) to the parameter name.

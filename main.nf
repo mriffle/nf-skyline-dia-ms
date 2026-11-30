@@ -32,6 +32,7 @@ include { normalize_batch_map } from "./modules/utils.nf"
 include { validate_document_name } from "./modules/utils.nf"
 include { validate_batch_names_for_documents } from "./modules/utils.nf"
 include { reject_whitespace_in_file_name } from "./modules/utils.nf"
+include { require_spectra_dir } from "./modules/utils.nf"
 
 // Check if old Skyline parameter variables are defined.
 // If the old variable is defnied, return the params value of the old variable,
@@ -137,6 +138,15 @@ workflow {
 
     // Fail fast on Carafe param-combination errors before any process runs.
     carafe_enabled()
+
+    // The MS files to quantify come from a PDC study or from quant_spectra_dir. Without
+    // either there is nothing to run on. Checked here, before the first thing that reads
+    // the directories (the Panorama authentication check just below).
+    if(!params.pdc.study_id) {
+        require_spectra_dir(params.quant_spectra_dir, 'quant_spectra_dir',
+                            'the directory that holds the MS files to quantify ' +
+                            '(it is required unless `pdc.study_id` is set)')
+    }
 
     // if accessing panoramaweb and running on aws, set up an aws secret
     if(workflow.profile == 'aws' && is_panorama_authentication_required()) {
