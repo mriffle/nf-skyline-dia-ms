@@ -716,6 +716,16 @@ comment at the place each is made in the source says the same in a few lines.
   ones); DIA-NN's author has made no statement about narrow-window data for either mode that
   we found. It is set in one place, `narrow_library_profiling()` in
   `subworkflows/diann/main.nf`; the numbers are in the docs page.
+- **`--max-pr-charge 3` in the default `diann.fasta_digest_params`, and no
+  `--met-excision`.** Ours: the default Skyline template takes charges 2 and 3 only, so
+  charge-4 precursors were predicted, searched and then dropped (2,315 of 53,843 on six
+  files, exactly the difference between the `.blib` and the document). `--met-excision` is
+  what DIA-NN's README recommends for protein databases, but Skyline's FASTA digest cannot
+  produce those peptides, so they would be dropped the same way. The defaults assume the
+  default template; a comment beside the default in `nextflow.config` says so. The
+  `DIANN_BUILD_LIB` script text is unchanged; its input string changes, so a resumed run
+  repeats prediction and everything after it, Carafe's library, search and training
+  included (`workflows/carafe.nf` passes the same digest string).
 - **`CARAFE_DIANN_SEARCH` is never calibrated.** It is one job, so its files already share
   one value. It gets the wide-window flags only when the user set all three, appended to its
   parameter string in `workflows/carafe.nf`; its script is untouched.
@@ -793,6 +803,7 @@ Published layout (`<result_dir>/diann/`):
 | `diann/` | `quant.*`, `quant.*.speclib`, the second-pass `.quant` file and log of each file to be quantified, `diann.stdout` / `diann.stderr` of the summary step, `diann_version.txt`, `output_file_stats.txt`, the `.blib`, the predicted speclib and its logs |
 | `diann/calibration/` | per-file calibration logs and `calibration.tsv` |
 | `diann/first_pass/` | without narrow-window data: first-pass `.quant` files and logs, the assemble logs, the empirical library (`first_pass_library.*`) and its report |
+| `diann/carafe_search/` | `CARAFE_DIANN_SEARCH` outputs (they used to land in `diann/` and overwrite the main search's logs) |
 | `diann/subset_library/` | everything from the narrow-window search: first-pass `.quant` files and logs, the assemble logs, the library, its report, and its own `calibration/` |
 
 The per-file search, `DIANN_ASSEMBLE_LIBRARY` and `DIANN_CALIBRATE` publish to different

@@ -273,11 +273,16 @@ Two things to know when resuming a run with ``-resume``:
      - How many files each calibration uses. The largest files of the search are taken; all of them when the search has fewer.
        A file DIA-NN could not calibrate is skipped and the next-largest is tried in its place. Default: ``5``.
    * - ``diann.fasta_digest_params``
-     - Parameters used when generateing predicted spectral library with DIA-NN.
+     - Parameters used when generating the predicted spectral library with DIA-NN.
        Note: Do not set the ``--fasta``, ``--predictor``, ``--gen-spec-lib``, ``--fasta-search``, or ``--out-lib`` parameters.
-       These parameters are are handled by the ``DIANN_BUILD_LIB`` process.
+       These parameters are handled by the ``DIANN_BUILD_LIB`` process.
 
-       Default is: ``'--cut \'K*,R*,!*P\' --unimod4 --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pep-len 30'``
+       Default is: ``'--cut \'K*,R*,!*P\' --unimod4 --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30'``
+
+       The defaults assume the default Skyline template (precursor charges 2 and 3, peptide length 8 to 40, one missed cleavage).
+       Skyline keeps a library precursor only if its own settings allow it, so with a template of your own these parameters should match it; otherwise precursors are dropped from the document, or never searched, without a message.
+       ``--max-pr-charge 3`` was added in December 2026 for this reason. ``--met-excision`` is deliberately not included.
+       See :doc:`diann_design`.
 
 
 ``params.encyclopedia`` and ``params.cascadia``
@@ -769,8 +774,8 @@ Nextflow will try to allocate resources using the formulas below up to the maxim
      - 4 hours, times the attempt number
    * - ``BLIB_BUILD_LIBRARY``
      - 2
-     - Maximum of 8 GB and 1.5 times the size of the precursor report file
-     - 2 hours
+     - Maximum of 32 GB and 5 times the size of the precursor report file
+     - 2 hours, times the attempt number
    * - ``ENCYCLOPEDIA_SEARCH_FILE``
      - 8
      - 16 GB

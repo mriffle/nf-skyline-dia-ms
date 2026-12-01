@@ -275,8 +275,12 @@ process DIANN_BUILD_LIB {
         """
 }
 
+// Published to its own directory. It used to publish to the top level of the DIA-NN
+// results, where its diann.stdout and diann.stderr and those of the main search overwrote
+// each other. A publishDir change does not alter the task hash, so this does not make a
+// resumed run repeat Carafe's search or training.
 process CARAFE_DIANN_SEARCH {
-    publishDir params.output_directories.diann, failOnError: true, mode: 'copy'
+    publishDir "${params.output_directories.diann}/carafe_search", failOnError: true, mode: 'copy'
     label 'process_high'
     container params.images.diann
     cache 'lenient'

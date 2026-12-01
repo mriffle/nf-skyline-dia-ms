@@ -4,3 +4,4 @@ tasks	carafe:DIANN_SEARCH	1
 script-lacks	carafe:DIANN_SEARCH	--mass-acc
 script-lacks	carafe:DIANN_SEARCH	--window
 tasks	diann_calibrate_quant:DIANN_CALIBRATE	2
+log-lacks	diann/carafe_search/stub.stdout	--mass-acc

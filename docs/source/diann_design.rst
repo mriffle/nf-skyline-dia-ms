@@ -568,6 +568,50 @@ that we found. The third follows from something he has said.
   resumed run from repeating these steps.
 
 
+The default digest: charge 2 and 3, and no methionine excision
+===============================================================
+
+**What the workflow does.** When DIA-NN predicts the starting library from the FASTA, the
+default ``diann.fasta_digest_params`` now limits precursors to charges 2 and 3
+(``--max-pr-charge 3``). It does not ask for N-terminal methionine excision
+(``--met-excision``).
+
+**Why charge 3.** This one is **ours**. The default Skyline template accepts precursor charges 2
+and 3 only, and Skyline keeps a library precursor only if its own settings allow it. Without the
+limit DIA-NN predicted and searched charge 4 as well, and every such precursor was then dropped
+from the document: *our count* on six test files was 2,315 of 53,843 library precursors, exactly
+the difference between the library and the document. Limiting the charge also makes the
+predicted library about 28% smaller, so prediction and the first pass are quicker. On what it
+costs, DIA-NN's author, asked whether limiting the charge range to 2-3 reduces identifications
+(`discussion 446 <https://github.com/vdemichev/DiaNN/discussions/446>`__, 2022, about a
+phosphopeptide search with DIA-NN 1.8.1): "No or 1-2% loss of IDs in most cases".
+
+**Why not** ``--met-excision``. DIA-NN's README for the 2.x releases
+(`2.3-era README <https://github.com/vdemichev/DiaNN/blob/6a082525fd/README.md>`__) says of
+this option: "Always use this when the database contains actual proteins, rather than just a
+set of individual peptides." The workflow still leaves it out, and this is **our** choice:
+Skyline builds its peptide list by digesting the FASTA itself, and its digest has no N-terminal
+methionine excision, so those peptides would be searched, put in the library, and then dropped
+from the document, the same waste the charge limit removes. This was established by reading
+Skyline's code, not by a run. Making these peptides usable end to end is on the list of planned
+enhancements.
+
+**What it means for you.**
+
+* The defaults assume the default Skyline template: precursor charges 2 and 3, peptide length 8
+  to 40, one missed cleavage. **If you use a template of your own with other settings, change**
+  ``diann.fasta_digest_params`` **to match**, or precursors will be dropped from the document
+  (or never searched) without a message.
+* If you want methionine-excised peptides in DIA-NN's own report, add ``--met-excision`` to
+  ``diann.fasta_digest_params``. They will not reach the Skyline document.
+* **A configuration made with the configuration builder keeps the old digest string.** The
+  builder writes ``diann.fasta_digest_params`` into every DIA-NN configuration, so an existing
+  file pins the value it was made with, and loading it into the new builder keeps it. To get
+  the new default, add ``--max-pr-charge 3`` to that line yourself, or delete the line.
+* Resuming a run that was started before this change repeats library prediction and everything
+  after it. With Carafe, that includes Carafe's own library, search and training.
+
+
 Flags that may not be in ``diann.search_params``
 ================================================
 
@@ -602,3 +646,6 @@ Two things follow. Setting the three parameters in a run that was started withou
 Carafe's search and training run again when the run is resumed. And Carafe's training files can
 be different data from the files being quantified, so values that suit one may not suit the
 other.
+
+The outputs of this search are published in ``diann/carafe_search/``. They used to be written
+to ``diann/`` itself, where its logs and those of the main search overwrote each other.

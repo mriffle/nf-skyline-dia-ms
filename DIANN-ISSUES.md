@@ -1110,3 +1110,33 @@ What the review could not check: timsTOF, Sciex and `.d` log wording; any DIA-NN
 anything that needs Nextflow to run (the `publishDir` closure, alias selectors, lazy
 `resourceLimits`); Skyline's behaviour with `--met-excision` in an actual run; memory at
 hundreds of files; AWS Batch and SLURM; the GUI test suite.
+
+## 10. Decisions made after this plan was approved
+
+The sections above are the plan as approved on 2026-11-30 and are left as written. Two things
+in them were settled differently during the work, both by the maintainer on 2026-12-01. The
+code, `SPECIFICATION.md` and `docs/source/diann_design.rst` follow this section.
+
+- **Profiling mode of the narrow-window library (section 2, item 3, gate 3.2):
+  `--rt-profiling`,** not `--id-profiling`. Gate 3.2 ran the `gpf` scenario both ways on both
+  DIA-NN versions; with `--rt-profiling` the search of the wide-window files found 3,686
+  against 3,243 precursors at 1% global q-value on 1.8.1 and 3,589 against 3,567 on 2.3.0.
+  The numbers are in the docs page.
+- **Which calibration files are unusable (item 1, gate 1.11).** The rule in item 1 (all three
+  log lines present, no `Cannot perform mass calibration`) failed gate 1.11 on DIA-NN 1.8.1:
+  against the 120-precursor library DIA-NN printed values for two of the three files, from 14
+  and 10 identifications, without that line. A file is now also unusable when its log has
+  `Too few confident identifications` (in all six logs of that test, in none of 27 ordinary
+  calibration logs). `Cannot perform MS1 mass calibration` alone does not make a file
+  unusable; it was considered and not adopted. Gate 1.11 passes on both versions with this
+  rule.
+
+Found while the commits were tested one by one, and not fixed (audit item R46, which is also
+on `main`): after a failed DIA-NN task the run sometimes never exits when `skyline.skip` is
+set. The `concat` to `mix` change in the second half removes one cause, not all of them. A
+stub config written as its regression test could not pass reliably and was taken out.
+
+One departure in how the gates were run: in gates 4.3, 4.4 and 4.5 the DIA-NN tasks of both
+sides were found in the cache left by gate 4.1 (the same three files and settings, in the same
+lanes), so those three gates show the PDC, metadata, minimize and batch paths with the new
+structure but are not a second execution of DIA-NN.

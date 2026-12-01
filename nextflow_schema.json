@@ -439,7 +439,7 @@
         },
         "fasta_digest_params": {
           "type": "string",
-          "default": "--cut 'K*,R*,!*P' --unimod4 --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pep-len 30"
+          "default": "--cut 'K*,R*,!*P' --unimod4 --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30"
         },
         "mass_acc": {
           "type": "number",

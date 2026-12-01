@@ -251,9 +251,10 @@ One check per line, tab-separated (the script's header describes each kind):
 
 What makes the text checks possible: **every DIA-NN stub writes the parameter string it was
 given into its stub log** (`diann_params: --qvalue 0.01 --mass-acc 15 …`). A new DIA-NN
-process must do the same. Use `script-contains` where two steps publish a log of the same
-name to the same directory (`carafe:DIANN_SEARCH` beside the main search), because the
-published copy is then whichever was written last. The two names-only steps also write the
+process must do the same. `script-contains` reads the same text from the task's rendered script instead; it is the one
+to use if two steps ever publish a log of the same name to the same directory, because the
+published copy is then whichever was written last (no DIA-NN step does that now: each has
+its own directory or its own file names). The two names-only steps also write the
 sorted list of MS file names they were given (`ms_file_names: a.mzML | b.mzML`).
 
 A third thing a stub tests here is the hand-off of file names between DIA-NN steps: the stub
@@ -553,12 +554,14 @@ from your tree in the same lanes (section 7).
 
 | Case | Cold | What a good result looks like |
 |---|---|---|
-| `pdc` | 13 min (30 tasks) | `CPTAC_PDAC_BioTExt_Proteome_annotated.sky.zip`; 3 replicates; 1,345 proteins, 9,664 peptides, 10,585 precursors; 46 published files; precursor report 31,756 lines |
-| `local + diann-2.3.0 + metadata + minimize` | 13 min (22 tasks) | `final_annotated_minimized.sky.zip`; 3 replicates; 1,318 proteins, 10,219 peptides, 11,201 precursors |
+| `pdc` | 37 tasks; 6 min with the download and the mzML cached (31 tasks then). Not timed cold since the DIA-NN restructuring of 2026-12; it was 13 min before | `CPTAC_PDAC_BioTExt_Proteome_annotated.sky.zip`; 3 replicates; 1,342 proteins, 9,493 peptides, 10,379 precursors; 66 published files; precursor report 31,138 lines |
+| `local + diann-2.3.0 + metadata + minimize` | 29 tasks; 8 min with the mzML cached | `final_annotated_minimized.sky.zip`; 3 replicates; 1,330 proteins, 10,404 peptides, 11,393 precursors; 68 published files |
 
-The times are for the two running side by side. The long steps are library prediction (5 to
-7 minutes), the three DIA-NN searches (about 4 minutes each, in parallel) and the three
-Skyline imports (about 1 minute each). With less else running, every one of these took
+The counts are from 2026-12-01, with no tolerance parameter set, so each run calibrates
+first (three more DIA-NN tasks). The times are for the two running side by side. The long
+steps are library prediction (3 to 5 minutes for this FASTA with `--max-pr-charge 3`), the
+three first-pass searches (about 2 minutes each, in parallel; the second pass takes
+seconds) and the three Skyline imports (about 1 minute each). With less else running, every one of these took
 about half as long. The counts depend on the UniProt release behind the
 FASTA; compare them with a baseline run on your own cache, not with this table.
 
@@ -569,7 +572,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 
 | Scenarios passed to `run-case.sh` | What it executes beyond the core set | Measured | A good result |
 |---|---|---|---|
-| `local` | The plain baseline: local raw files, DIA-NN 1.8.1, no metadata. | 7 min cold with the mzML cached; 53 s warm | `final.sky.zip`, 39 published files |
+| `local` | The plain baseline: local raw files, DIA-NN 1.8.1, no metadata. | 6 min cold with the mzML cached (with `diann-tolerances-pdc-181`; calibration adds three DIA-NN tasks) | `final.sky.zip`; 52 published files with the tolerance modifier |
 | `local diann-2.3.0 vendor-raw` | `use_vendor_raw`: no msconvert; DIA-NN and Skyline read the `.raw` files. | 5 min in a lane that had predicted the 2.3.0 library | `final.sky.zip`; the precursor report differs from the mzML run in about 10% of lines, which is expected |
 | `pdc pdc-batches` | Batch mode from `pdc.batch_file`. | 67 s warm | `…_BatchA_annotated.sky.zip` with two replicates and `…_BatchB_annotated.sky.zip` with one |
 | `local-batches` (`+ diann-2.3.0`) | Batch mode from a `quant_spectra_dir` map; `MSCONVERT_MULTI_BATCH`. | 59 s warm | `final_Plate1.sky.zip`, `final_Plate2.sky.zip` |
@@ -581,10 +584,10 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local skip-skyline` | `skyline.skip`: the run ends after the search. | 9 s warm | exit 0; `diann/` outputs and no `skyline/` directory. `compare-runs.sh` has nothing to compare here; look at `diann/` yourself. |
 | `bruker-unzip` | `UNZIP_DIRECTORY` on two synthetic `.d.zip` archives. | 9 s | exit 0; `synthetic_1.d` and `synthetic_2.d` in `nf-cache/scratch-bruker` (delete it afterwards) |
 | `local qc-report` | The QC report steps. | 2 min warm | exit 0; `qc_report/final_qc_report.qmd` and `qc_report_data.db3`. No HTML is published; that is audit item R1, not your change. |
-| `local carafe` | Carafe on CPU: a small DIA-NN search of one file, Carafe training (13 min), then the normal search with the Carafe library. | 22 min | `final.sky.zip`; `carafe/carafe_spectral_library.tsv` |
+| `local carafe` | Carafe on CPU: a small DIA-NN search of one file, Carafe training (10 to 13 min), then the normal search with the Carafe library. | 20 min | `final.sky.zip`; `carafe/carafe_spectral_library.tsv` |
 | `cascadia cascadia-gpu` | Cascadia de novo search of two four-minute files, scan-number fix, `.blib`, FASTA. | 8 min with a GPU (3.7 min per file) | `final.sky.zip` holding `lib.blib`; a few dozen peptides (26 here) |
 | `panorama-public` | The two Panorama Public steps on one MS file (316 MB), then stop. | 24 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-public` (delete it afterwards) |
-| `gpf` | Real narrow-window data from Panorama Public: both public Panorama steps, msconvert with demultiplexing, the DIA-NN narrow-window (subset library) search, then the wide files. | 20 min cold, of which 1 min download (3.8 GB) and about 10 min conversion; 43 tasks | `final.sky.zip` with three `…MMCC_N01_…` replicates; `diann/subset_library/subset_library.tsv.speclib` |
+| `gpf` | Real narrow-window data from Panorama Public: both public Panorama steps, msconvert with demultiplexing, the DIA-NN narrow-window (subset library) search, then the wide files. | 20 min cold before the DIA-NN restructuring of 2026-12, of which 1 min download (3.8 GB) and about 10 min conversion; 8 to 12 min with the downloads and mzML cached (36 tasks then, 8 of them calibration) | `final.sky.zip` with three `…MMCC_N01_…` replicates; `diann/subset_library/subset_library.tsv.speclib` |
 | `gpf gpf-encyclopedia` | EncyclopeDIA with a real chromatogram library: six narrow searches, the library `.elib`, three wide searches. Also `PANORAMA_GET_FILE` for the library. | 6.5 min after `gpf` | `final.sky.zip` holding `wide-combined-results.elib`; 12,751 peptides |
 | `panorama-auth` | The authenticated Panorama listing and download of one MS file (316 MB), using the public key. | 28 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-auth` (delete it afterwards) |
 

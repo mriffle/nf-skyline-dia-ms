@@ -123,6 +123,10 @@ This directory contains the output of DIA-NN when ``search_engine = 'diann'``. T
   (``sample.mzML.quant``). These are the results of the second pass: the search against the
   empirical library (or against the subset library, when a chromatogram-library / subset search
   was performed). Before December 2026 the files here were the first-pass results.
+- ``carafe_search/`` - When Carafe makes the library and runs its own DIA-NN search first: the
+  report of that search (``carafe_input.tsv`` or ``carafe_input.parquet``) and its logs. Before
+  December 2026 these were written to ``diann/`` itself, where the logs and those of the main
+  search overwrote each other.
 - ``first_pass/`` - The first half of the search: the ``.quant`` file and log of each file's
   search against the starting library, the empirical library built from them
   (``first_pass_library.tsv.speclib`` with DIA-NN 1.8.1, ``first_pass_library.parquet`` with
