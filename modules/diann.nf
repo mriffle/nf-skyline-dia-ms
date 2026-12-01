@@ -1,6 +1,5 @@
 
 include { get_total_file_sizes } from './utils.nf'
-include { get_n_files } from './utils.nf'
 
 /**
  * Join multiple MS files into a single string, skipping Bruker .d directories.
@@ -276,82 +275,6 @@ process DIANN_BUILD_LIB {
         """
 }
 
-process DIANN_SEARCH {
-    publishDir params.output_directories.diann, failOnError: true, mode: 'copy'
-    label 'process_high_constant'
-    container params.images.diann
-    stageInMode {
-        if (!params.use_vendor_raw) return 'symlink'
-        if (params.vendor_raw_copy) return 'copy'
-        def staged = ms_files instanceof Collection ? ms_files : [ms_files]
-        staged.any { it.name.endsWith('.d') } ? 'symlink' : 'link'
-    }
-    cache 'lenient'
-
-    input:
-        path ms_files
-        path fasta_file
-        path spectral_library
-        val output_report_name
-        val diann_params
-
-    output:
-        path("*.stderr"), emit: stderr
-        path("*.stdout"), emit: stdout
-        path("${output_report_name}*.speclib"), emit: speclib
-        path("${output_report_name}.{parquet,tsv}"), emit: precursor_report
-        path("*.quant"), emit: quant_files
-        path("diann_version.txt"), emit: version
-        path("output_file_stats.txt"), emit: output_file_stats
-
-    script:
-
-        /*
-         * dia-nn will produce different results if the order of the input files is different
-         * sort the files to ensure they are in the same order in every run
-         */
-        sorted_ms_files = ms_files.toList().sort { a, b -> a.toString() <=> b.toString() }
-
-        ms_file_args = "--f '${sorted_ms_files.join('\' --f \'')}'"
-
-        """
-        diann ${ms_file_args} \
-            --threads ${task.cpus} \
-            --fasta ${fasta_file} \
-            --lib ${spectral_library} \
-            --gen-spec-lib --reanalyse \
-            ${diann_params} \
-            > >(tee "diann.stdout") 2> >(tee "diann.stderr" >&2)
-
-        # DiaNN does weird things with output file names depending on the version
-        # Instead of specifying them as options to DiaNN we will rename the default output files manually
-        if [[ -f report.tsv && -f lib.tsv.speclib ]] ; then
-            mv -nv report.tsv ${output_report_name}.tsv
-            mv -nv lib.tsv.speclib ${output_report_name}.tsv.speclib
-        elif [[ -f report.parquet && -f report-lib.parquet.skyline.speclib ]] ; then
-            mv -nv report.parquet ${output_report_name}.parquet
-            mv -nv report-lib.parquet.skyline.speclib ${output_report_name}.parquet.skyline.speclib
-        else
-            echo "Missing DiaNN precursor report and/or speclib!" >&2
-            exit 1
-        fi
-
-        diann_version=\$(awk 'NR > 2 { exit } match(\$0, /[0-9]+(\\.[0-9]+)+/) { print substr(\$0, RSTART, RLENGTH); exit }' diann.stdout)
-        echo "diann_version=\${diann_version:-unknown}" > diann_version.txt
-        ${generate_diann_output_file_stats_script(ms_files.toList(), output_report_name)}
-        """
-
-    stub:
-        def stub_names = diann_stub_output_names(output_report_name)
-        """
-        touch ${stub_names.speclib} ${stub_names.report} stub.quant
-        touch stub.stderr stub.stdout
-        echo "diann_version=stub" > diann_version.txt
-
-        ${generate_diann_output_file_stats_script(ms_files.toList(), output_report_name)}
-        """
-}
-
 process CARAFE_DIANN_SEARCH {
     publishDir params.output_directories.diann, failOnError: true, mode: 'copy'
     label 'process_high'
@@ -520,7 +443,21 @@ process DIANN_FILE_SEARCH {
     publishDir path: { publish_subdir ? "${params.output_directories.diann}/${publish_subdir}" : params.output_directories.diann },
                failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr,quant}'
     cpus   8
-    memory { Math.max(16.0, ((ms_file.size() + spectral_library.size()) / (1024 ** 3)) * 2.0).GB }
+    // The first pass searches the starting library, which can be millions of precursors: at
+    // least 16 GB, as before. The second pass searches the empirical library, which holds
+    // only what was found: it stayed under 1.2 GB on six files with a 3.1-million-precursor
+    // starting library (our measurement), so its floor is 8 GB, and it asks for more on a
+    // retry. It stopped getting faster beyond 8 threads on DIA-NN 2.3.0 and 4 on 1.8.1, which
+    // fits what DIA-NN's author says of second-pass searches: "it will often be that the
+    // actual search takes just several seconds, and the time-limiting steps are raw data
+    // load from disk, NN training, etc" (https://github.com/vdemichev/DiaNN/issues/1669).
+    // The two passes are one process, told apart here by the name they run under.
+    memory {
+        def needed = ((ms_file.size() + spectral_library.size()) / (1024 ** 3)) * 2.0
+        task.process.endsWith('DIANN_SECOND_PASS')
+            ? (Math.max(8.0, needed) * task.attempt).GB
+            : Math.max(16.0, needed).GB
+    }
     time   { 4.h * task.attempt }
     container params.images.diann
     stageInMode {
@@ -565,8 +502,9 @@ process DIANN_FILE_SEARCH {
 
     // DIA-NN names its result after the whole MS file name (a.mzML.quant), and the steps
     // that read the results look for exactly that name, so the stub must write it too.
-    // A file whose name contains `stubfail` makes the stub fail, which is how
-    // test-diann-task-failure.config checks that a failed task ends the run.
+    // A file whose name contains `stubfail` makes the stub fail. No config in the CI matrix
+    // uses it: it is there to reproduce audit item R46 (after a failed task the run sometimes
+    // never exits when skyline.skip is set), for which no reliable test exists yet.
     stub:
         def fail = ms_file.name.contains('stubfail')
         """
@@ -793,84 +731,6 @@ process DIANN_SUMMARY {
         """
 }
 
-
-process DIANN_MBR {
-    publishDir params.output_directories.diann, failOnError: true, mode: 'copy'
-    cpus   32
-    memory { Math.max(32.0, (get_total_file_sizes(ms_files) / (1024 ** 3)) * 2.0).GB }
-    time   { 15.m * get_n_files(ms_files) }
-    container params.images.diann
-    stageInMode {
-        if (!params.use_vendor_raw) return 'symlink'
-        if (params.vendor_raw_copy) return 'copy'
-        def staged = ms_files instanceof Collection ? ms_files : [ms_files]
-        staged.any { it.name.endsWith('.d') } ? 'symlink' : 'link'
-    }
-    cache 'lenient'
-
-    input:
-        path ms_files
-        path quant_files
-        path fasta_file
-        path spectral_library
-        val output_report_name
-        val diann_params
-
-    output:
-        path("*.stderr"), emit: stderr
-        path("*.stdout"), emit: stdout
-        path("${output_report_name}*.speclib"), emit: speclib
-        path("${output_report_name}.{parquet,tsv}"), emit: precursor_report
-        path("diann_version.txt"), emit: version
-        path("output_file_stats.txt"), emit: output_file_stats
-
-    script:
-        /*
-         * dia-nn will produce different results if the order of the input files is different
-         * sort the files to ensure they are in the same order in every run
-         */
-        sorted_ms_files = ms_files.toList().sort { a, b -> a.toString() <=> b.toString() }
-
-        ms_file_args = "--f '${sorted_ms_files.join('\' --f \'')}'"
-
-        """
-        diann ${ms_file_args} \
-            --threads ${task.cpus} \
-            --fasta ${fasta_file} \
-            --lib ${spectral_library} \
-            --use-quant --gen-spec-lib --reanalyse \
-            ${diann_params} \
-            > >(tee "diann.stdout") 2> >(tee "diann.stderr" >&2)
-
-        # DiaNN does weird things with output file names depending on the version
-        # Instead of specifying them as options to DiaNN we will rename the default output files manually
-        if [[ -f report.tsv && -f lib.tsv.speclib ]] ; then
-            mv -nv report.tsv ${output_report_name}.tsv
-            mv -nv lib.tsv.speclib ${output_report_name}.tsv.speclib
-        elif [[ -f report.parquet && -f report-lib.parquet.skyline.speclib ]] ; then
-            mv -nv report.parquet ${output_report_name}.parquet
-            mv -nv report-lib.parquet.skyline.speclib ${output_report_name}.parquet.skyline.speclib
-        else
-            echo "Missing DiaNN precursor report and/or speclib!" >&2
-            exit 1
-        fi
-
-        diann_version=\$(awk 'NR > 2 { exit } match(\$0, /[0-9]+(\\.[0-9]+)+/) { print substr(\$0, RSTART, RLENGTH); exit }' diann.stdout)
-        echo "diann_version=\${diann_version:-unknown}" > diann_version.txt
-        ${generate_diann_output_file_stats_script(ms_files.toList(), output_report_name)}
-        """
-
-    stub:
-        def stub_names = diann_stub_output_names(output_report_name)
-        """
-        touch ${stub_names.speclib} ${stub_names.report}
-        touch stub.stderr
-        echo "diann_params: ${diann_params}" > stub.stdout
-        echo "diann_version=stub" > diann_version.txt
-
-        ${generate_diann_output_file_stats_script(ms_files.toList(), output_report_name)}
-        """
-}
 
 def get_blib_name() {
     if( params.skyline.document_name != null ){

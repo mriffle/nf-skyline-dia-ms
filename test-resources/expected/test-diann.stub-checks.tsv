@@ -3,14 +3,33 @@ tasks	DIANN_CALIBRATE	4
 tasks	DIANN_CALIBRATE_ROUND_2	0
 tasks	DIANN_CALIBRATE_ROUND_3	0
 tasks	DIANN_FIRST_PASS	4
-tasks	DIANN_MBR	1
+tasks	DIANN_ASSEMBLE_LIBRARY	1
+tasks	DIANN_SECOND_PASS	4
+tasks	DIANN_SUMMARY	1
 # Calibration itself never gets a tolerance flag.
 script-lacks	DIANN_CALIBRATE	--mass-acc
 script-lacks	DIANN_CALIBRATE	--window
 # The stub reports 14.6 / 4.3 / 7 per file; the medians are rounded to 15 and 4.5.
 log-contains	diann/test_wide*.stdout	diann_params: --qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7
-script-contains	DIANN_MBR	--qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --rt-profiling
+script-contains	DIANN_ASSEMBLE_LIBRARY	--qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --rt-profiling
+script-contains	DIANN_SECOND_PASS	--qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+script-contains	DIANN_SUMMARY	--qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7
 log-contains	diann/calibration/calibration.tsv	(passed to DIA-NN)	used	15	4.5	7
 log-contains	diann/calibration/calibration.tsv	#   diann.mass_acc = 15
 log-contains	diann/calibration/calibration.tsv	#   diann.mass_acc_ms1 = 4.5
 log-contains	diann/calibration/calibration.tsv	#   diann.scan_window = 7
+# The second pass is a per-file step: no --reanalyse anywhere, and the summary makes no library.
+script-lacks	DIANN_ASSEMBLE_LIBRARY	--reanalyse
+script-lacks	DIANN_SUMMARY	--reanalyse
+script-lacks	DIANN_SUMMARY	--gen-spec-lib
+# Published layout: the first half under first_pass/, the second at the top level.
+file	diann/first_pass/first_pass_library.tsv.speclib
+file	diann/first_pass/first_pass_library_report.tsv
+file	diann/first_pass/test_wide1.mzML.quant
+file	diann/first_pass/assemble_library.stdout
+file	diann/test_wide1.mzML.quant
+file	diann/quant.tsv
+log-contains	diann/stub.stdout	ms_file_names: test_wide1.mzML | test_wide2.mzML | test_wide3.mzML | test_wide4.mzML
+# The MS files are in the checksum table, hashed by the second pass.
+log-contains	file_checksums.tsv	test_wide1.mzML
+log-contains	file_checksums.tsv	test_wide4.mzML

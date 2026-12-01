@@ -4,7 +4,11 @@ tasks	DIANN_CALIBRATE_ROUND_2	0
 tasks	DIANN_CALIBRATE_ROUND_3	0
 no-file	diann/calibration/**
 tasks	DIANN_FIRST_PASS	4
-tasks	DIANN_MBR	1
+tasks	DIANN_ASSEMBLE_LIBRARY	1
+tasks	DIANN_SECOND_PASS	4
+tasks	DIANN_SUMMARY	1
 log-contains	diann/test_wide*.stdout	diann_params: --qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.25 --window 6
 script-contains	DIANN_FIRST_PASS	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.25 --window 6
-script-contains	DIANN_MBR	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.25 --window 6 --rt-profiling
+script-contains	DIANN_ASSEMBLE_LIBRARY	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.25 --window 6 --rt-profiling
+script-contains	DIANN_SECOND_PASS	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.25 --window 6
+script-contains	DIANN_SUMMARY	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.25 --window 6

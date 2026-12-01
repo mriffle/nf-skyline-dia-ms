@@ -1,8 +1,30 @@
 
-include { diann_search_parallel as diann_full_search } from "./diann_search"
-
-// The two halves of a DIA-NN search. With narrow-window data the first half runs on the
-// narrow-window files and the second on the files to be quantified.
+// How a DIA-NN search is run here, and why it is not one DIA-NN job.
+//
+// DIA-NN's match-between-runs (MBR) is two passes: search every file against the starting
+// library and build an empirical library from what was found, then search every file again
+// against that library. Run as one DIA-NN job the second pass is serial, needs every MS file
+// on one machine, and cannot be resumed part-way. The workflow runs the same thing as
+// separate steps, with the per-file searches in parallel:
+//
+//   half A (build_library.nf)          DIANN_FIRST_PASS per file, then DIANN_ASSEMBLE_LIBRARY
+//   half B (search_and_summarise.nf)   DIANN_SECOND_PASS per file, then DIANN_SUMMARY
+//
+// DIA-NN's author recommends exactly this for large experiments. README (2.3 and master):
+// "MBR is just a convenience feature, for large experiments we recommend to reproduce it
+// with a two-step procedure". Issue 1669: "first and second MBR passes can definitely be run
+// separately on different instances" (https://github.com/vdemichev/DiaNN/issues/1669).
+// Our measurements: on DIA-NN 2.3.0 the report and the library are byte-identical to
+// built-in MBR. On 1.8.1 the library is identical and 0.3 to 0.9% of the rows of either
+// report are missing from the other (next to none with a user-supplied library), most of
+// them just under the 1% q-value threshold.
+// The maintainer chose one code path for every DIA-NN version, with no opt-out parameter.
+//
+// Without narrow-window data both halves run on the files to be quantified, with one set of
+// tolerances. With narrow-window data half A runs on the narrow-window files and half B on
+// the files to be quantified: the same two halves, each called once.
+//
+// See docs/source/diann_design.rst.
 include { diann_build_library } from "./build_library"
 include { diann_search_and_summarise } from "./search_and_summarise"
 
@@ -211,16 +233,9 @@ workflow diann {
                 diann_build_library.out.library,
                 diann_calibrate_quant.out.tolerance_flags
             )
-            search_speclib = diann_search_and_summarise.out.speclib
-            search_report  = diann_search_and_summarise.out.precursor_report
-            search_quant   = diann_search_and_summarise.out.quant_files
-            search_stdout  = diann_search_and_summarise.out.stdout
-            search_stderr  = diann_search_and_summarise.out.stderr
-            search_version = diann_search_and_summarise.out.diann_version
-            search_stats   = diann_search_and_summarise.out.output_file_stats
         } else {
-            // Without narrow-window data: the per-file first pass, then one DIANN_MBR job
-            // that builds the empirical library and searches every file again.
+            // Without narrow-window data both halves run on the files to be quantified, and
+            // with the same tolerances: one calibration, against the starting library.
             diann_calibrate_quant(
                 wide_ms_file_ch,
                 fasta,
@@ -228,20 +243,36 @@ workflow diann {
                 wide_tolerances,
                 'calibration'
             )
-            diann_full_search(
+
+            // The empirical library of the main search is made with --rt-profiling: the
+            // mode DIA-NN's author recommends. In his cluster recipe it is the mode "which I
+            // strongly recommend" (https://github.com/bigbio/quantms/issues/164), and the
+            // README from 1.9.2 on says "IDs, RT & IM profiling is strongly recommended for
+            // almost all workflows". It is also what the workflow passed to its MBR job.
+            diann_build_library(
+                wide_ms_file_ch,
                 fasta,
                 spectral_library_to_use,
+                diann_calibrate_quant.out.tolerance_flags,
+                '--rt-profiling',
+                'first_pass_library',
+                'first_pass'
+            )
+            diann_search_and_summarise(
                 wide_ms_file_ch,
+                fasta,
+                diann_build_library.out.library,
                 diann_calibrate_quant.out.tolerance_flags
             )
-            search_speclib = diann_full_search.out.speclib
-            search_report  = diann_full_search.out.precursor_report
-            search_quant   = diann_full_search.out.quant_files
-            search_stdout  = diann_full_search.out.stdout
-            search_stderr  = diann_full_search.out.stderr
-            search_version = diann_full_search.out.diann_version
-            search_stats   = diann_full_search.out.output_file_stats
         }
+
+        search_speclib = diann_search_and_summarise.out.speclib
+        search_report  = diann_search_and_summarise.out.precursor_report
+        search_quant   = diann_search_and_summarise.out.quant_files
+        search_stdout  = diann_search_and_summarise.out.stdout
+        search_stderr  = diann_search_and_summarise.out.stderr
+        search_version = diann_search_and_summarise.out.diann_version
+        search_stats   = diann_search_and_summarise.out.output_file_stats
 
         // create compatible spectral library for Skyline, if needed
         if(!params.skyline.skip) {
@@ -253,9 +284,8 @@ workflow diann {
             final_speclib = Channel.empty()
         }
 
-        // all files to upload to panoramaweb (if requested). With narrow-window data the
-        // .quant files are those of the search against the narrow-window library; without
-        // it they are still the first-pass ones.
+        // all files to upload to panoramaweb (if requested). The .quant files are those of
+        // the second pass, the search against the empirical library.
         search_file_ch = search_speclib.concat(
             search_report
         ).concat(

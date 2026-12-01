@@ -3,3 +3,4 @@ tasks	DIANN_CALIBRATE	0
 tasks	carafe:DIANN_SEARCH	1
 script-contains	carafe:DIANN_SEARCH	diann_params: --qvalue 0.01 --mass-acc 11 --mass-acc-ms1 5.5 --window 8
 script-contains	DIANN_FIRST_PASS	--qvalue 0.01 --mass-acc 11 --mass-acc-ms1 5.5 --window 8
+script-contains	DIANN_SECOND_PASS	--qvalue 0.01 --mass-acc 11 --mass-acc-ms1 5.5 --window 8

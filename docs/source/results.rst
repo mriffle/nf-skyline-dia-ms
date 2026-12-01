@@ -120,8 +120,15 @@ This directory contains the output of DIA-NN when ``search_engine = 'diann'``. T
   the search results is ``quant.tsv.speclib`` with DIA-NN 1.8.1 and ``quant.parquet.skyline.speclib``
   with DIA-NN 2.x.
 - ``*.quant`` - Per-file DIA-NN quantification artifacts, named after the MS file
-  (``sample.mzML.quant``). When a chromatogram-library / subset search was performed these are
-  the results of the search against the subset library.
+  (``sample.mzML.quant``). These are the results of the second pass: the search against the
+  empirical library (or against the subset library, when a chromatogram-library / subset search
+  was performed). Before December 2026 the files here were the first-pass results.
+- ``first_pass/`` - The first half of the search: the ``.quant`` file and log of each file's
+  search against the starting library, the empirical library built from them
+  (``first_pass_library.tsv.speclib`` with DIA-NN 1.8.1, ``first_pass_library.parquet`` with
+  DIA-NN 2.x), DIA-NN's report of that step (``first_pass_library_report.tsv`` or ``.parquet``)
+  and its log (``assemble_library.stdout``). Not present when a chromatogram-library / subset
+  search was performed: the subset library takes the place of this one.
 - ``*.stdout`` / ``*.stderr`` - Command-line and error output for each DIA-NN step.
 - ``diann_version.txt`` - The version of DIA-NN used. The workflow includes DIA-NN 1.8.1 by default;
   see :doc:`custom_diann` for how to use a newer version.

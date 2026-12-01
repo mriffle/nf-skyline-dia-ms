@@ -55,13 +55,14 @@ that runs once for all of them:
 Before either half, ``DIANN_CALIBRATE`` runs on a few files if one of the search's three
 tolerance parameters is not set (see `Calibration when a value is not set`_).
 
+**Without narrow-window data** both halves run on the files to be quantified: every file is
+searched twice, first against the starting library and then against the empirical library
+built from all of them. This is DIA-NN's match-between-runs (MBR), run as separate steps (see
+`The second pass is a per-file step`_).
+
 **With narrow-window data** (``chromatogram_library_spectra_dir``) the first half runs on the
 narrow-window files and the second half on the files to be quantified. Each file is searched
 once.
-
-**Without narrow-window data** the files to be quantified go through ``DIANN_FIRST_PASS`` and
-then a single ``DIANN_MBR`` task, which builds the empirical library and searches every file
-again in one DIA-NN job.
 
 ``DIANN_FIRST_PASS`` and ``DIANN_SECOND_PASS`` are the same process under two names (it was
 called ``DIANN_QUANT`` before). The two names exist so that each pass can be given its own
@@ -242,6 +243,147 @@ The workflow does not do it that way. These reasons are **ours**:
   (`workflows/dia.nf <https://github.com/bigbio/quantmsdiann/blob/b920876b7f6c68273f4fc9db0f1db4ceda5d3e51/workflows/dia.nf>`__).
 
 The price is the extra searches described above. The maintainer chose this knowing the cost.
+
+
+The second pass is a per-file step
+==================================
+
+**What the workflow does.** DIA-NN's match-between-runs is two passes: search every file against
+the starting library and build an empirical library from what was found, then search every file
+again against that library. DIA-NN can do both in one job (``--reanalyse``). The workflow
+instead runs them as the four steps in the table above, on every DIA-NN version, so the second
+pass is one task per file, like the first.
+
+Until December 2026 the second pass was a single task, ``DIANN_MBR``, that searched the files
+one after another.
+
+**Why.** One job for the second pass searches the files in series, needs every MS file on one
+machine, and cannot be resumed part-way; with hundreds of files it becomes the longest step of
+the run. DIA-NN's author recommends splitting it for large experiments. README of the 2.3
+release and on ``master``
+(`2.3-era README <https://github.com/vdemichev/DiaNN/blob/6a082525fd/README.md>`__; not in
+earlier READMEs):
+
+    Note that during MBR search DIA-NN only stores .quant files on disk during the first pass,
+    whereas during the second pass they are stored in-memory, increasing RAM usage for large
+    experiments. MBR is just a convenience feature, for large experiments we recommend to
+    reproduce it with a two-step procedure (create an empirical library and then analyse with
+    this library) as described above.
+
+And elsewhere:
+
+* `Issue 1669 <https://github.com/vdemichev/DiaNN/issues/1669>`__ (2025): "first and second MBR
+  passes can definitely be run separately on different instances".
+* `Discussion 1414 <https://github.com/vdemichev/DiaNN/discussions/1414>`__ (2025): "just use
+  the created empirical lib to analyse .d files anew (with MBR off), i.e. this way manually
+  'reproducing' DIA-NN's MBR strategy."
+* `Discussion 616 <https://github.com/vdemichev/DiaNN/discussions/616>`__ (2023): "You can
+  always reproduce the MBR manually with two pipeline steps though (results will not be
+  identical but will be similar in performance)."
+* `quantms issue 164 <https://github.com/bigbio/quantms/issues/164>`__ (2022) gives the steps
+  one by one.
+
+*Our measurements*, against DIA-NN's own one-job MBR on the same files with the same
+tolerances:
+
+* **DIA-NN 2.3.0:** the report and the empirical library are byte-for-byte identical.
+* **DIA-NN 1.8.1:** the empirical library is identical; the report is not quite. A small
+  share of its rows (a run and a precursor) is in one report and not in the other:
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 46 18 18 18
+
+     * - Search
+       - Rows only in the one-job report
+       - Rows only in the new report
+       - Median q-value of those rows
+     * - Three files, predicted library, reduced FASTA
+       - 0.27%
+       - 0.31%
+       - 0.009
+     * - Six files, predicted library, full human FASTA
+       - 0.61%
+       - 0.60%
+       - 0.008
+     * - Three files, user-supplied ``.blib`` library
+       - 1 row of 21,277
+       - 1 row of 21,277
+       - 0.010
+     * - Three files, Carafe library
+       - 0.86%
+       - 0.81%
+       - 0.006
+
+  Most of the rows that differ sit just under the 1% q-value threshold, but not all of them:
+  with six files a twentieth of them had a q-value below 0.0005, and with the Carafe library
+  below 0.0002. With the Carafe library the rows the two reports share also differed more
+  than elsewhere (``Precursor.Quantity`` by more than two-fold in 1.3% of them, against 0.04%
+  and 0.16% in the first two rows of the table). The cause was not found (library format,
+  FASTA, protein inference and thread count were ruled out). The maintainer accepted the
+  difference (known as about 0.6% of rows, at the threshold, when he decided) in exchange for
+  one way of running DIA-NN on every version; there is no parameter to switch back to the
+  one-job second pass.
+
+**The library is made with** ``--rt-profiling``. In the author's cluster recipe that is the
+mode "which I strongly recommend", and the README from 1.9.2 on says "IDs, RT & IM profiling is
+strongly recommended for almost all workflows" (the README of 1.8.1 recommended smart profiling
+instead). It is also what the workflow passed to its one-job second pass before.
+
+**How much each step asks for.** The per-file steps ask for 8 CPUs; the second pass asks for
+less memory than the first (at least 8 GB against 16 GB), because it searches a small library.
+The author on this
+(`issue 1669 <https://github.com/vdemichev/DiaNN/issues/1669>`__): "Library-based, second-pass,
+etc - it will often be that the actual search takes just several seconds, and the time-limiting
+steps are raw data load from disk, NN training, etc - in this case instances with may cores
+make little sense." (the typo is the original's). *Our measurements,* six files and a library
+of 3.1 million precursors: the second pass stayed under 1.2 GB and stopped getting faster
+beyond 8 threads on 2.3.0 and 4 on 1.8.1; the library and summary steps used at most 3 GB and 5
+cores. Their memory with hundreds of files has not been measured.
+
+**What it means for you.**
+
+* A configuration with ``withName: DIANN_MBR`` no longer matches anything. Use
+  ``DIANN_SECOND_PASS`` for the per-file searches of the second pass, or
+  ``DIANN_ASSEMBLE_LIBRARY`` and ``DIANN_SUMMARY`` for the two steps that read every file's
+  result. See :doc:`workflow_parameters`.
+* No step needs all the MS files on one machine any more.
+* The first half's files are published under ``diann/first_pass/``; the ``.quant`` files in
+  ``diann/``, and uploaded to Panorama, are those of the second pass (see :doc:`results`).
+* On DIA-NN 1.8.1 a small share of identifications changes, as described above.
+* Resuming a run that was started before this change repeats every DIA-NN search step.
+* On every DIA-NN 2.x version each per-file task that searches a parquet library also writes a
+  copy of that library in Skyline's format, and a one-file report, into its work directory.
+  They are not published, but with many files they add up on the disk that holds ``work/``.
+
+
+What a resumed run repeats
+==========================
+
+Measured with DIA-NN 2.3.0 on three files, then with a fourth file added to the same run
+(``-resume``):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Change
+     - DIA-NN steps that run again
+   * - Nothing
+     - None. (The Skyline import, merge and report steps always run again.)
+   * - A file added, the three tolerance parameters set
+     - The new file's first pass; the library step; the second pass of **every** file (the
+       library changed); the summary step; then the Skyline library and document.
+   * - A file added, tolerances calibrated
+     - As above, and also: the calibration of the new file if it is among the largest, and,
+       **if a median moves, the first pass of every file**. In the test the new file moved the
+       MS2 value from 10 to 11 ppm, and all four first-pass searches ran again.
+   * - The values from ``calibration.tsv`` copied into the parameters, nothing else changed
+     - None.
+
+So with tolerances set, adding files costs one first-pass search per new file plus a second
+pass of everything, which is cheap. With tolerances calibrated it can cost a full run. If you
+expect to add files, set the three parameters (see `Calibration when a value is not set`_).
 
 
 Narrow-window data: build the library, then search once

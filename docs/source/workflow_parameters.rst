@@ -755,18 +755,18 @@ Nextflow will try to allocate resources using the formulas below up to the maxim
      - CPUs
      - Memory
      - Walltime
-   * - ``DIANN_CALIBRATE``, ``DIANN_FIRST_PASS``, ``DIANN_SECOND_PASS``
+   * - ``DIANN_CALIBRATE``, ``DIANN_FIRST_PASS``
      - 8
      - Maximum of 16 GB and 2 times the sum of the sizes of the MS and spectral library files
+     - 4 hours, times the attempt number
+   * - ``DIANN_SECOND_PASS``
+     - 8
+     - Maximum of 8 GB and 2 times the sum of the sizes of the MS and spectral library files, times the attempt number
      - 4 hours, times the attempt number
    * - ``DIANN_ASSEMBLE_LIBRARY``, ``DIANN_SUMMARY``
      - 8
      - Maximum of 16 GB and 2 times the sum of the sizes of the library and the ``.quant`` files, times the attempt number
      - 4 hours, times the attempt number
-   * - ``DIANN_MBR``
-     - 32
-     - Maximum of 32 GB and 2 times the sum of the MS file sizes
-     - 10 minutes times the number of MS files
    * - ``BLIB_BUILD_LIBRARY``
      - 2
      - Maximum of 8 GB and 1.5 times the size of the precursor report file
@@ -830,34 +830,41 @@ Nextflow will try to allocate resources using the formulas below up to the maxim
 
 ``DIANN_FIRST_PASS`` and ``DIANN_SECOND_PASS`` are the two per-file DIA-NN search steps: the search against the starting library, and the search against the empirical library.
 They are one process under two names, so that each can be configured on its own with ``withName``; ``withName: DIANN_FILE_SEARCH`` selects both.
-Until December 2026 the per-file step was called ``DIANN_QUANT``. **A configuration that still has** ``withName: DIANN_QUANT`` **no longer matches anything**; replace it with ``DIANN_FIRST_PASS``, ``DIANN_SECOND_PASS`` or both.
+Until December 2026 the per-file step was called ``DIANN_QUANT``, and the second pass was one task, ``DIANN_MBR``, that searched every file in turn.
+**A configuration that still has** ``withName: DIANN_QUANT`` **or** ``withName: DIANN_MBR`` **no longer matches anything**, and Nextflow does not say so.
+Replace ``DIANN_QUANT`` with ``DIANN_FIRST_PASS``, ``DIANN_SECOND_PASS`` or both.
+Replace ``DIANN_MBR`` with ``DIANN_SECOND_PASS`` (the per-file searches it used to do) or with ``DIANN_ASSEMBLE_LIBRARY`` and ``DIANN_SUMMARY`` (the two steps that read the results of every file).
 Which steps a run uses is described in :doc:`diann_design`.
 
 In most cases there is no need for users to adjust the default values.
 One instance where adjusting these parameters could be useful is to select the AWS batch queue to be used for a specific process.
-The ``DIANN_MBR`` process downloads all MS files to a single EC2 instance.
-In cases where large numbers of files are being processed the available disk space on the default EC2 instance might not be sufficient to hold all the MS files.
-The ``DIANN_MBR`` process can be set to run in a queue with more disk space by adding the following to the pipeline config.
+No DIA-NN step downloads all the MS files to a single EC2 instance any more: each per-file task gets one MS file, and the two steps that combine the results of every file (``DIANN_ASSEMBLE_LIBRARY`` and ``DIANN_SUMMARY``) get only the small ``.quant`` files.
+A queue with a large disk, which the former ``DIANN_MBR`` step needed for runs with many files, is no longer necessary for DIA-NN.
+A process can still be sent to a queue of its own, for example:
 
 .. code-block:: groovy
 
     process {
-       withName:DIANN_MBR {
+       withName:DIANN_FIRST_PASS {
            queue = "nextflow_basic_ec2_1tb"
        }
    }
 
 The resource requirements allocated to a process can be fully customized by adding a ``withName`` selector to the ``process`` section of the pipeline config file.
-For example, to override the default memory and wall time for ``DIANN_MBR`` you could add the following to the pipeline config:
+For example, to override the default memory and wall time for ``DIANN_SUMMARY`` you could add the following to the pipeline config:
 
 .. code-block:: groovy
 
     process {
-        withName:DIANN_MBR {
-            memory = 248.GB
+        withName:DIANN_SUMMARY {
+            memory = 64.GB
             time = 48.h
         }
     }
+
+.. note::
+
+    If you run DIA-NN 2.x on AWS Batch or another cloud service, read what DIA-NN's author says about licensing DIA-NN 2.0 and later for use in a cloud, at the end of his reply in `DIA-NN issue 1669 <https://github.com/vdemichev/DiaNN/issues/1669>`__.
 
 
 The ``mail`` Section

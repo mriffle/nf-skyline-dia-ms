@@ -294,7 +294,7 @@ workflow get_ms_files {
 
 // Every resolved MS file must have a unique base name. Nextflow stages all of a batch's
 // files into one directory, so duplicates collide -- the symptom without this check is an
-// opaque "input file name collision" from DIANN_MBR, long after input resolution. Duplicates
+// opaque "input file name collision" from a DIA-NN step, long after input resolution. Duplicates
 // arise when two batches point at the same directory, or when one batch lists several
 // directories holding files of the same name.
 // Group a flat list of (batch, file) pairs and delegate. Kept at the top level so the

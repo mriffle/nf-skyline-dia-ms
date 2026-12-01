@@ -3,3 +3,7 @@ tasks	DIANN_CALIBRATE	1
 file	diann/calibration/test_dia2.stdout
 no-file	diann/calibration/test_dia1.stdout
 tasks	DIANN_FIRST_PASS	2
+# Both halves run on .d directories; the names-only steps get the directory names.
+tasks	DIANN_SECOND_PASS	2
+log-contains	diann/stub.stdout	ms_file_names: test_dia1.d | test_dia2.d
+file	diann/test_dia1.d.quant

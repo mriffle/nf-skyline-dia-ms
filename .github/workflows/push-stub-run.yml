@@ -68,7 +68,8 @@ jobs:
           'test-diann-narrow-window-tolerances.config',
           'test-diann-narrow-window.config',
           'test-diann-narrow-window-v2-naming.config',
-          'test-diann-pass-selectors.config'
+          'test-diann-pass-selectors.config',
+          'test-diann-vendor-raw.config'
         ]
 
     steps:

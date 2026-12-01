@@ -6,3 +6,4 @@ file	diann/calibration/cal_b.stdout
 no-file	diann/calibration/cal_a.stdout
 no-file	diann/calibration/cal_c.stdout
 tasks	DIANN_FIRST_PASS	3
+tasks	DIANN_SECOND_PASS	3

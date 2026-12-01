@@ -12,3 +12,4 @@ log-contains	diann/calibration/calibration.tsv	fb_d.mzML	usable
 log-contains	diann/calibration/calibration.tsv	(median of 1 usable file)
 tasks	DIANN_FIRST_PASS	4
 script-contains	DIANN_FIRST_PASS	--mass-acc 15 --mass-acc-ms1 4.5 --window 7
+tasks	DIANN_SECOND_PASS	4

@@ -3,7 +3,10 @@ tasks	DIANN_FIRST_PASS	4
 log-contains	diann/test_wide*.stdout	diann_params: --mass-acc 15 --mass-acc-ms1 4.5 --window 7
 script-lacks	DIANN_CALIBRATE	diann_params: null
 script-lacks	DIANN_FIRST_PASS	diann_params: null
-script-lacks	DIANN_MBR	diann_params: null
+script-lacks	DIANN_ASSEMBLE_LIBRARY	diann_params: null
+script-lacks	DIANN_SECOND_PASS	diann_params: null
+script-lacks	DIANN_SUMMARY	diann_params: null
 log-lacks	diann/test_wide*.stdout	null
 log-lacks	diann/calibration/*.stdout	null
-script-contains	DIANN_MBR	diann_params: --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --rt-profiling
+script-contains	DIANN_ASSEMBLE_LIBRARY	diann_params: --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --rt-profiling
+script-contains	DIANN_SUMMARY	diann_params: --mass-acc 15 --mass-acc-ms1 4.5 --window 7

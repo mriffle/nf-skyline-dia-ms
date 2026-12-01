@@ -57,8 +57,8 @@ workflow diann_search_and_summarise {
         // The summary's own outputs, plus one record per MS file from the second pass.
         // `mix`, not `concat`: concat subscribes to its second channel only when the first
         // has ended, and when a task elsewhere fails before the second pass has run, that
-        // second channel is never closed and Nextflow waits on it for ever instead of
-        // exiting (seen with skyline.skip = true). The order
-        // of the rows does not matter to combine_file_hashes.
+        // second channel is never closed. This removes one way for a failed task to leave
+        // Nextflow waiting instead of exiting; it does not remove them all (audit item R46).
+        // The order of the rows does not matter to combine_file_hashes.
         output_file_stats = DIANN_SUMMARY.out.output_file_stats.mix(DIANN_SECOND_PASS.out.ms_file_stats)
 }

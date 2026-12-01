@@ -78,11 +78,13 @@ passed. They are described in [section 6](#6-real-runs).
 | `MSCONVERT_MULTI_BATCH` (shown in logs as `MSCONVERT`: every MS-file path includes it under that name) | `pdc`, `local` or `local-batches`, with an empty mzML cache ([note](#steps-that-a-cache-hides)) |
 | `MSCONVERT` itself (used only for a `.raw` Carafe input), `METADATA_TO_SKY_ANNOTATIONS` (only with `pdc.metadata_tsv`) | none; see [known gaps](#9-known-gaps) |
 | `UNZIP_DIRECTORY` (shown in logs as `UNZIP_BRUKER_D`) | `bruker-unzip` (extraction only) |
-| `DIANN_BUILD_LIB`, `DIANN_FIRST_PASS` (shown in logs as `diann_full_search:DIANN_FIRST_PASS`), `DIANN_MBR`, `BLIB_BUILD_LIBRARY` (diann) | `local`, once as it is (DIA-NN 1.8.1) and once `+ diann-2.3.0`. Add the version's `diann-tolerances-pdc-*` modifier to leave calibration out, which is what a comparison of anything else wants |
+| `DIANN_BUILD_LIB`, `DIANN_FIRST_PASS`, `DIANN_ASSEMBLE_LIBRARY`, `DIANN_SECOND_PASS`, `DIANN_SUMMARY`, `BLIB_BUILD_LIBRARY` (diann). Shown in logs as `diann_build_library:DIANN_FIRST_PASS`, `diann_search_and_summarise:DIANN_SECOND_PASS` and so on | `local`, once as it is (DIA-NN 1.8.1) and once `+ diann-2.3.0`: the two versions name the library and the report differently, and only on 2.3.0 is the result byte-identical to DIA-NN's own one-job MBR. Add the version's `diann-tolerances-pdc-*` modifier to leave calibration out, which is what a comparison of anything else wants |
 | `DIANN_CALIBRATE` (shown in logs as `diann_calibrate_quant:DIANN_CALIBRATE`, and `diann_calibrate_subset:…` for the narrow-window search) | `local` with no tolerance set (all three files are calibrated); `local + diann-calibration-2` for the choice of the largest files; `gpf` for both calibrations in one run. Its fallback rounds (`DIANN_CALIBRATE_ROUND_2`, `_3`) run only when DIA-NN cannot calibrate a file, which no scenario's data does: the stub config `test-diann-calibration-fallback.config` and the parser test stand in |
 | `ENCYCLOPEDIA_BLIB_TO_DLIB`, `ENCYCLOPEDIA_DLIB_TO_TSV` | `local + library-blib` |
 | `ENCYCLOPEDIA_SEARCH_FILE`, `ENCYCLOPEDIA_CREATE_ELIB` | `local + encyclopedia`; with narrow-window data `gpf + gpf-encyclopedia` |
-| `DIANN_ASSEMBLE_LIBRARY`, `DIANN_SECOND_PASS`, `DIANN_SUMMARY`, and `DIANN_FIRST_PASS` as `diann_build_library:DIANN_FIRST_PASS`: the narrow-window (subset library) part of the DIA-NN branch, which is the only place the two halves of the search run | `gpf`, once as it is and once `+ diann-2.3.0`: the two DIA-NN versions hand the library over under different names. Add `copy-staging` to show that the two names-only steps work without the MS files |
+| The narrow-window (subset library) part of the DIA-NN branch: the first half of the search on the narrow-window files, the second on the files to be quantified | `gpf`, once as it is and once `+ diann-2.3.0` |
+| A change to `DIANN_ASSEMBLE_LIBRARY` or `DIANN_SUMMARY` that could make them need an MS file | the scenario above that runs them, `+ copy-staging` |
+| Run times, memory, or anything that depends on library size or file count | `pdc + pdc6-full-fasta` (six files, full FASTA), one workflow at a time |
 | `CASCADIA_*`, `BLIB_BUILD_LIBRARY` (cascadia) | `cascadia` (`+ cascadia-gpu`) |
 | `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
@@ -151,11 +153,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 55 positive configs (each followed by the
+`.github/workflows/push-stub-run.yml` is the suite: 56 positive configs (each followed by the
 upload-manifest check and the [stub-expectations](#stub-expectations) check), 25 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 254 jobs.
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 257 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
