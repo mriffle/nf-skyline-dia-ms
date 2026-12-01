@@ -2,6 +2,11 @@
 include { diann_search_parallel as diann_full_search } from "./diann_search"
 include { diann_search_parallel as diann_subset_search } from "./diann_search"
 
+// Calibration runs once per search, each against the library that search uses. Included
+// under two names because Nextflow refuses a second call of one workflow name.
+include { diann_calibrate as diann_calibrate_quant } from "./calibrate"
+include { diann_calibrate as diann_calibrate_subset } from "./calibrate"
+
 // modules
 include { DIANN_BUILD_LIB } from "../../modules/diann"
 include { ENCYCLOPEDIA_BLIB_TO_DLIB } from "../../modules/encyclopedia"
@@ -120,21 +125,57 @@ workflow diann {
             predicted_speclib = DIANN_BUILD_LIB.out.speclib
         }
 
+        // Each search has its own mass accuracies and scan window: `diann.chrom_lib_*` for the
+        // narrow-window search, `diann.mass_acc`, `diann.mass_acc_ms1` and `diann.scan_window`
+        // for the wide-window one. Neither search ever uses the other's values. A search with
+        // all three set runs no calibration; otherwise the unset ones are calibrated against
+        // the library that search uses, because the value DIA-NN arrives at depends on the
+        // library as well as on the instrument (our measurement: same files, MS2 10 ppm
+        // against a predicted library and 18.5 against an empirical one on DIA-NN 2.3.0).
+        // See docs/source/diann_design.rst.
         if (params.chromatogram_library_spectra_dir) {
+            diann_calibrate_subset(
+                narrow_ms_file_ch,
+                fasta,
+                spectral_library_to_use,
+                [values: [mass_acc: params.diann.chrom_lib_mass_acc,
+                          mass_acc_ms1: params.diann.chrom_lib_mass_acc_ms1,
+                          scan_window: params.diann.chrom_lib_scan_window],
+                 params: [mass_acc: 'diann.chrom_lib_mass_acc',
+                          mass_acc_ms1: 'diann.chrom_lib_mass_acc_ms1',
+                          scan_window: 'diann.chrom_lib_scan_window'],
+                 search: "narrow-window search ('chromatogram_library_spectra_dir')"],
+                'subset_library/calibration'
+            )
             diann_subset_search(
                 fasta,
                 spectral_library_to_use,
                 narrow_ms_file_ch,
-                true
+                true,
+                diann_calibrate_subset.out.tolerance_flags
             )
             spectral_library_to_use = diann_subset_search.out.speclib
         }
 
+        diann_calibrate_quant(
+            wide_ms_file_ch,
+            fasta,
+            spectral_library_to_use,
+            [values: [mass_acc: params.diann.mass_acc,
+                      mass_acc_ms1: params.diann.mass_acc_ms1,
+                      scan_window: params.diann.scan_window],
+             params: [mass_acc: 'diann.mass_acc',
+                      mass_acc_ms1: 'diann.mass_acc_ms1',
+                      scan_window: 'diann.scan_window'],
+             search: "wide-window search ('quant_spectra_dir')"],
+            'calibration'
+        )
         diann_full_search(
             fasta,
             spectral_library_to_use,
             wide_ms_file_ch,
-            false
+            false,
+            diann_calibrate_quant.out.tolerance_flags
         )
 
         // create compatible spectral library for Skyline, if needed

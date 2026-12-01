@@ -113,6 +113,17 @@ The implementation standardizes:
   Checked before the two guards below: `msconvert.do_demultiplex` is true by default, and
   being told to turn it off would be the wrong advice for these engines. The config GUI has
   the same rule (`vendor-raw-engine` in its `crossFieldRules.ts`)
+- rejects, for DIA-NN searches (`search_engine` is `diann`, not `msconvert_only`), a
+  `diann.search_params` that holds a DIA-NN flag the workflow manages
+  (`check_diann_search_params` in `main.nf`). The three tolerance flags (`--mass-acc`,
+  `--mass-acc-ms1`, `--window`) are a deliberate hard stop for configs that set them the old
+  way: the message names the parameters to use instead (`diann.mass_acc` and the rest, and the
+  `diann.chrom_lib_*` set when narrow-window data is configured). The other rejected flags
+  belong to one DIA-NN step only, name inputs or outputs, or switch off an output a later step
+  reads; the list is in the function and in `docs/source/diann_design.rst`. Tokens are compared
+  whole. The same function warns when a `diann.chrom_lib_*` value is set without
+  `chromatogram_library_spectra_dir`. The config GUI has the same rule
+  (`diann-search-params-managed-flags` in its `crossFieldRules.ts`)
 - rejects `msconvert.do_demultiplex` when `use_vendor_raw` is set. Demultiplexing overlapping
   (staggered) DIA windows is done by msconvert's `demultiplex` filter, but `use_vendor_raw`
   skips msconvert and hands the raw files to DIA-NN and Skyline, neither of which demultiplexes
@@ -142,7 +153,8 @@ Most checks run while the workflow block is being executed, before any channel c
 value, and stop the run with one error. A few can only be made once inputs have been listed
 or downloaded, so they sit inside a channel operator: the validation barrier in
 `get_ms_files` (section 3), the PDC metadata check in `get_pdc_files`, the library check of
-the no-search branch and the DIA-NN file-count check. Each of them asks `run_is_aborted()`
+the no-search branch, the DIA-NN file-count check and the DIA-NN calibration summary
+(`subworkflows/diann/calibrate.nf`, which stops the run when no file could be calibrated). Each of them asks `run_is_aborted()`
 (`modules/utils.nf`) first and says nothing when it returns true. A new check of this kind
 must do the same. The function reads Nextflow's session object, which is not a documented
 interface; if a Nextflow version hides it, the function warns (`Could not read the run's
@@ -155,6 +167,12 @@ call its function (`validate_pdc_partition`) from a `subscribe` block; the conso
 showed only `Unexpected error [InvocationTargetException]`, with the message in
 `.nextflow.log` (audit item R21), and the downloads started regardless.
 `test-pdc-n-raw-files-too-large.config` is the negative test.
+
+One thing these checks do not prevent: after an error raised inside a channel, the `join`
+operators further down the workflow (they use `failOnMismatch`) are terminated with part of
+their input, and print `Join mismatch for the following entries: ...` after the real message.
+The real message comes first on the three Nextflow versions of the matrix. This is audit item
+R23 and is not fixed.
 
 The reason: when Nextflow aborts a run it terminates every operator, and a collecting
 operator (`toList`, `groupTuple`, `ifEmpty`) answers by emitting what it has gathered so far.
@@ -530,8 +548,9 @@ Important nuance:
 Implemented in:
 
 - `subworkflows/diann/main.nf`
+- `subworkflows/diann/calibrate.nf`
 - `subworkflows/diann/diann_search.nf`
-- `modules/diann.nf`
+- `modules/diann.nf` (and `modules/diann_calibration_parser.sh`)
 - `modules/encyclopedia.nf` for library conversion
 
 Behavior:
@@ -541,9 +560,93 @@ Behavior:
 - converts `.blib` or `.dlib` libraries into DIA-NN TSV when required
 - otherwise predicts a library from FASTA
 - if narrow-window data exists, performs a subset/profiling search first
+- for each search, calibrates the mass accuracies and scan window when any of the search's
+  three tolerance parameters is unset (`DIANN_CALIBRATE`)
 - runs wide-window quantification through `DIANN_QUANT`
 - performs a second `DIANN_MBR` aggregation / reanalysis step
 - builds a Skyline `.blib` unless Skyline is skipped
+
+Design decisions and their reasons. Each is explained for users, with the statements of
+DIA-NN's author it rests on and our own measurements, in `docs/source/diann_design.rst`; a
+comment at the place each is made in the source says the same in a few lines.
+
+- **Every DIA-NN step of a search gets the same fixed `--mass-acc`, `--mass-acc-ms1` and
+  `--window`.** DIA-NN's README strongly recommends fixed values whenever `.quant` files are
+  reused; otherwise DIA-NN optimises again on the first run that has no `.quant` file. With
+  fixed values the per-file step plus the multi-file step give output byte-identical to one
+  DIA-NN job (measured on 1.8.1 and 2.3.0). The flags are built by `diann_tolerance_flags()`
+  in `modules/diann.nf` and appended to `diann.search_params` in the search subworkflow.
+  All three are always passed together.
+- **The narrow-window and the wide-window search have separate parameters**
+  (`diann.chrom_lib_mass_acc`, `diann.chrom_lib_mass_acc_ms1`, `diann.chrom_lib_scan_window`
+  against `diann.mass_acc`, `diann.mass_acc_ms1`, `diann.scan_window`). Neither search ever
+  uses the other's values: the value DIA-NN arrives at depends on the library searched, not
+  only on the instrument, and the two searches use different libraries.
+- **Unset values are calibrated** (`subworkflows/diann/calibrate.nf`, called once per search
+  as `diann_calibrate_subset` and `diann_calibrate_quant`). `DIANN_CALIBRATE` runs DIA-NN in
+  automatic mode, with no tolerance flag, on each of the `diann.calibration_n_files` largest
+  files of the search (all of them when there are fewer) against the library that search
+  uses; the values DIA-NN chose are read from its log; an unset value becomes the median of
+  the usable files, a set one is used unchanged. This is the README's manual procedure. Ours:
+  the median, the largest files, and the rule for unusable files.
+- **A file DIA-NN could not calibrate is skipped.** DIA-NN exits 0 in that case, so the
+  calibration task succeeds and records the file as unusable (all three log lines must be
+  present, and both `Cannot perform mass calibration` and `Too few confident identifications`
+  absent; the second was added after a real run in which DIA-NN 1.8.1 printed values from 14
+  identifications against a 120-precursor library. `Cannot perform MS1 mass calibration`
+  alone does not make a file unusable). Nextflow has no loops, so the
+  replacement by the next-largest file is done in a fixed three rounds
+  (`DIANN_CALIBRATE`, `DIANN_CALIBRATE_ROUND_2`, `DIANN_CALIBRATE_ROUND_3`, aliases of one
+  process; a round with nothing to do starts no task). If no file is usable after the last
+  round the run stops with a message that names the files tried and the parameters to set.
+- **One number format** (`format_diann_tolerance()`): calibrated MS2 rounded half-up to a
+  whole ppm, MS1 to the nearest 0.5 ppm, the scan window to a whole number, no trailing zeros;
+  a user's value is not rounded, only printed without trailing zeros. The flag string is an
+  input of every search task, so it is part of the resume key: the values copied from
+  `calibration.tsv` into the parameters must give exactly the same string, and they do.
+- **A separate calibration step, not the author's averaged-settings route**
+  (`--individual-mass-acc --individual-windows` in the first pass, then one log line from the
+  library step). That route needs no extra searches, but the first pass still runs with a
+  different tolerance per file, and only the fixed-everywhere setup was shown to match a
+  single DIA-NN job. The cost of ours: the calibration files are searched twice, and no
+  search task starts until every file of the search is converted and calibration is done.
+- **`CARAFE_DIANN_SEARCH` is never calibrated.** It is one job, so its files already share
+  one value. It gets the wide-window flags only when the user set all three, appended to its
+  parameter string in `workflows/carafe.nf`; its script is untouched.
+
+Calibration mechanics worth knowing before changing them:
+
+- the log parser is a shell function in `modules/diann_calibration_parser.sh`, pasted into
+  the task script by `diann_calibration_parse_script()`. It is a file of its own so that
+  `test-resources/check-calibration-parser.sh` can run it on saved DIA-NN logs
+  (`test-resources/diann-logs/`) without Nextflow or DIA-NN. Because it arrives through a
+  helper function, an edit to the parser does not change the task hash: a resumed run keeps
+  the calibration records it already has (see "Changing a process script")
+- `calibration_round_files()` says which files each round is given, and the rounds and the
+  summary all use it. Each of them first checks that the rounds before it returned one record
+  per file they were given, and does nothing otherwise. `run_is_aborted()` alone is not
+  enough here: when a task fails under the `finish` error strategy, Nextflow closes the
+  channels without marking the session as aborted, and `toList` hands on what had arrived.
+  Without the count, a failure in any other step was followed by a false "DIA-NN could not
+  calibrate any file"
+- a calibrated value is never rounded below one step (1 ppm, 0.5 ppm, 1 scan): DIA-NN reads
+  0 as "choose automatically"
+- `DIANN_CALIBRATE` pipes DIA-NN's standard output to `tee` instead of using `> >(tee ...)`
+  as the other DIA-NN steps do, because the script reads the log straight after DIA-NN exits
+  and bash does not wait for a process substitution
+- files are ranked by size (`get_ms_input_size()` in `modules/utils.nf`, which sums a Bruker
+  `.d` directory), then by name. When a search has no more files than
+  `diann.calibration_n_files`, no size is read
+- the tolerance flags travel as a **value** channel. A queue channel holding one item would
+  let the per-file search run on one file and stop without an error
+- lists passed through `combine` are wrapped in a one-element list, because `combine`
+  flattens its items
+- `calibration.tsv` is written with `collectFile` to `diann/calibration/` (wide-window
+  search) or `diann/subset_library/calibration/` (narrow-window search); the per-file logs
+  are published there by `DIANN_CALIBRATE`, whose `publishDir` path is a closure over its
+  `publish_subdir` input. Neither is uploaded to Panorama
+- every DIA-NN stub writes the parameter string it was given into its stub log, which is
+  what lets `test-resources/check-stub-expectations.py` assert that the flags reached a step
 
 Output naming by DIA-NN version:
 
@@ -1110,6 +1213,19 @@ narrow-window data, a `.blib` library on the DIA-NN path, PDC inputs, Carafe and
 A `script-quoting` job runs `test-resources/check-script-quoting.py`, described under
 "Input File Names". As with document names, the stub configs show what Nextflow and the stub
 blocks do with the names, not what the tools do; that was established with real runs.
+
+The DIA-NN tolerance and calibration logic is covered by the `test-diann-*tolerances*`,
+`test-diann-calibration-*` and `test-diann-search-params-*` configs. A run that exits 0 says
+nothing about how often a step ran or what reached its command line, so those configs have
+an expectations file, `test-resources/expected/<config>.stub-checks.tsv`, which
+`test-resources/check-stub-expectations.py` checks after the run: task counts per process
+from the execution trace, text in the published stub logs, and text in the rendered stub
+script of a task. The calibration stubs make the interesting cases reachable: a file whose
+name contains `nocal` is recorded as one DIA-NN could not calibrate, and the fixture files in
+`test-resources/calibration-*-window/` differ in size, so the choice of the largest files and
+the fallback rounds are exercised. A `calibration-parser` job runs
+`test-resources/check-calibration-parser.sh`, the only test that shows the parser a real
+DIA-NN log.
 
 A `slack-stub-run` job covers the opposite guarantee: with `slack.enabled = true` and the
 `SLACK_WEBHOOK_URL` secret missing, malformed, or pointing at an unreachable address, the run

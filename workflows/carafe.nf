@@ -11,6 +11,7 @@ include { MSCONVERT } from "../modules/msconvert"
 include { UNZIP_DIRECTORY as UNZIP_BRUKER_D } from "../modules/msconvert"
 include { DIANN_BUILD_LIB } from "../modules/diann"
 include { CARAFE_DIANN_SEARCH as DIANN_SEARCH } from "../modules/diann"
+include { diann_tolerance_flags } from "../modules/diann"
 include { get_ms_files as get_carafe_ms_files } from "../subworkflows/get_ms_files"
 
 include { panorama_auth_required_for_url } from "../subworkflows/get_ms_files"
@@ -112,7 +113,18 @@ workflow carafe {
             carafe_psm_file = get_peptide_results.out.file
         } else {
             DIANN_BUILD_LIB(diann_fasta, params.diann.fasta_digest_params)
+            // Carafe's own DIA-NN search is one job over all of its files, so those files
+            // already share one mass accuracy and scan window; it is never calibrated. When
+            // the user has set all three wide-window values they are passed on, so that this
+            // search does not optimise them again. With any of them unset it stays on
+            // DIA-NN's automatic mode. Note that Carafe's training files can be different
+            // data from the files being quantified. See docs/source/diann_design.rst.
             def diann_search_params = "--qvalue 0.01"
+            if (params.diann.mass_acc != null && params.diann.mass_acc_ms1 != null &&
+                    params.diann.scan_window != null) {
+                diann_search_params += ' ' + diann_tolerance_flags(
+                    params.diann.mass_acc, params.diann.mass_acc_ms1, params.diann.scan_window)
+            }
             DIANN_SEARCH(spectra_files,
                          diann_fasta,
                          DIANN_BUILD_LIB.out.speclib,

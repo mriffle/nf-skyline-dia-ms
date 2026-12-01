@@ -1,0 +1,6 @@
+# Without user values Carafe's own DIA-NN search stays on DIA-NN's automatic mode, and only
+# the main search is calibrated.
+tasks	carafe:DIANN_SEARCH	1
+script-lacks	carafe:DIANN_SEARCH	--mass-acc
+script-lacks	carafe:DIANN_SEARCH	--window
+tasks	diann_calibrate_quant:DIANN_CALIBRATE	2

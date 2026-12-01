@@ -440,6 +440,35 @@
         "fasta_digest_params": {
           "type": "string",
           "default": "--cut 'K*,R*,!*P' --unimod4 --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pep-len 30"
+        },
+        "mass_acc": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "mass_acc_ms1": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "scan_window": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "chrom_lib_mass_acc": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "chrom_lib_mass_acc_ms1": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "chrom_lib_scan_window": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "calibration_n_files": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5
         }
       }
     },

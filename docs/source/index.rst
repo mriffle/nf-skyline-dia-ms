@@ -25,6 +25,7 @@ Documentation Sections
    workflow_parameters
    results
    custom_diann
+   diann_design
    set_up_aws
 
 Funding & Attribution

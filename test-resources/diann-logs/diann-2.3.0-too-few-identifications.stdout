@@ -1,0 +1,57 @@
+
+DIA-NN 2.3.0 Academia  (Data-Independent Acquisition by Neural Networks)
+Compiled on Sep 26 2025 02:56:25
+Current date and time: Tue Dec  1 03:30:33 2026
+Logical CPU cores: 12
+Thread number set to 4
+Output will be filtered at 0.01 FDR
+DIA-NN will automatically optimise the mass accuracy for the first run of the experiment, use this mode for preliminary analyses only
+
+1 files will be processed
+[0:00] Loading spectral library tiny_lib.tsv
+Library contains q-values but there are no decoys included; if the library was generated with an old version of DIA-NN, this might lead to less reliable run-specific protein FDR when using it; ideally, the library needs to be generated using DIA-NN 2.0 or later
+[0:00] Spectral library loaded: 119 protein isoforms, 115 protein groups and 120 precursors in 120 elution groups.
+[0:00] Loading protein annotations from FASTA human_sp_q4.fasta
+[0:00] Annotating library proteins with information from the FASTA database
+[0:00] Protein names missing for some isoforms
+[0:00] Gene names missing for some isoforms
+[0:00] Library contains 34 proteins, and 34 genes
+[0:00] Initialising library
+[0:00] Saving the library to tiny_lib.tsv.skyline.speclib
+
+[0:00] File #1/1
+[0:00] Loading run CPTAC_PDA_BioTEXT_DIA_JHU_C3L-02956_NAT_curls.mzML
+[0:03] Pre-processing...
+[0:03] 713 MS1 and 35611 MS2 scans in 713 (inferred) and 713 (encoded) cycles, 120 precursors in range
+[0:03] Calibrating with mass accuracies 22 (MS1), 22 (MS2)
+[0:03] RT window set to 5.24479
+[0:03] Peak width: 2.72727
+[0:03] Scan window radius set to 6
+[0:03] Cannot perform MS1 mass calibration, too few confidently identified precursors
+[0:03] Using MS1 mass accuracy: 20 ppm
+[0:04] Optimised mass accuracy: 6 ppm
+[0:04] Main search
+[0:04] Removing low confidence identifications
+[0:04] Removing interfering precursors
+[0:04] Too few confident identifications, neural networks will not be used
+[0:04] IDs at 0.01 FDR: 0
+[0:04] Number of IDs at 0.01 FDR: 0
+[0:04] Calculating protein q-values
+[0:04] Number of genes identified at 1% FDR: 0 (precursor-level), 0 (protein-level) (inference performed using proteotypic peptides only)
+[0:04] Quantification
+[0:04] Quantification information saved to CPTAC_PDA_BioTEXT_DIA_JHU_C3L-02956_NAT_curls.mzML.quant
+
+[0:04] Cross-run analysis
+[0:04] Reading quantification information: 1 files
+[0:04] Quantifying peptides
+[0:04] Assembling protein groups
+[0:04] Quantifying proteins
+[0:04] Calculating q-values for protein and gene groups
+[0:04] Calculating global q-values for protein and gene groups
+[0:04] Protein groups with global q-value <= 0.01: 0
+[0:04] Compressed report saved to report.parquet. Use R 'arrow' or Python 'PyArrow' package to process
+[0:04] Stats report saved to report.stats.tsv
+
+The following warnings or errors (in alphabetic order) were detected at least the indicated number of times:
+Library contains q-values but there are no decoys included; if the library was generated with an old version of DIA-NN, this might lead to less reliable run-specific protein FDR when using it; ideally, the library needs to be generated using DIA-NN 2.0 or later : 1
+Finished

@@ -1,0 +1,5 @@
+# One calibration file of two .d directories: the larger, test_dia2.d.
+tasks	DIANN_CALIBRATE	1
+file	diann/calibration/test_dia2.stdout
+no-file	diann/calibration/test_dia1.stdout
+tasks	DIANN_QUANT	2

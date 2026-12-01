@@ -227,6 +227,18 @@ the workflow will fail with an explicit error naming which input(s) are too smal
 
     The workflow includes DIA-NN 1.8.1. To use a newer version of DIA-NN, see :doc:`custom_diann`.
 
+Every DIA-NN step of a search is run with the same mass accuracies and scan window.
+Set them with the parameters below if you know the right values for your instrument and method.
+Any that you leave unset is calibrated by the workflow: DIA-NN is first run in automatic mode on the largest files, and the median of what it chooses is used.
+Calibration adds run time (the calibration files are searched twice, and no search starts until every file has been converted), and setting all three values of a search skips it.
+The values a run used are written to ``calibration.tsv`` (see :doc:`results`), in a form that can be copied into these parameters.
+:doc:`diann_design` explains how this works, what it costs and why it is done this way.
+
+Two things to know when resuming a run with ``-resume``:
+
+* A run that was started with a version of the workflow from before these parameters existed repeats every DIA-NN search step (not the library prediction), because the tolerance flags are new on every DIA-NN command.
+* If files are added to a run whose values were calibrated, a new file can be among the largest and move a median. The whole search then runs again, not only the new file. This is always possible when the run has no more files than ``diann.calibration_n_files``. To prevent it, copy the values from ``calibration.tsv`` into the parameters of that search before resuming.
+
 .. list-table:: Parameters for DIA-NN. All parameters in this section are optional.
    :widths: 20 80
    :header-rows: 1
@@ -234,9 +246,31 @@ the workflow will fail with an explicit error naming which input(s) are too smal
    * - Parameter Name
      - Description
    * - ``diann.search_params``
-     - The parameters passed to DIA-NN when it is run. Default: ``'--qvalue 0.01'``
-       Note: Do not set the ``--fasta``, ``--lib``, ``--threads``, ``--use-quant``, ``--gen-spec-lib``, ``--reanalyse``, ``--rt-profiling``, or ``--id-profliing``, parameters.
-       These parameters are are handled by the ``DIANN_QUANT`` and ``DIANN_MBR`` processes.
+     - The parameters passed to DIA-NN in every step of a search. Default: ``'--qvalue 0.01'``
+
+       Do not set the mass accuracies or the scan window here (``--mass-acc``, ``--mass-acc-ms1``, ``--window``): use the parameters below.
+       Do not set flags that the workflow passes itself either, such as ``--fasta``, ``--lib``, ``--f``, ``--threads``, ``--use-quant``, ``--gen-spec-lib``, ``--reanalyse``, ``--rt-profiling`` or ``--id-profiling``.
+       The run stops at startup with a message naming the flag if one of these is found; the full list is in :doc:`diann_design`.
+   * - ``diann.mass_acc``
+     - MS2 mass accuracy in ppm (DIA-NN's ``--mass-acc``) for the search of the files to be quantified (``quant_spectra_dir``).
+       Leave unset to have the workflow calibrate it from the largest files. Default: ``null``.
+   * - ``diann.mass_acc_ms1``
+     - MS1 mass accuracy in ppm (DIA-NN's ``--mass-acc-ms1``) for the same search.
+       Leave unset to have the workflow calibrate it. Default: ``null``.
+   * - ``diann.scan_window``
+     - Scan window radius (DIA-NN's ``--window``), a whole number, for the same search.
+       Leave unset to have the workflow calibrate it. Default: ``null``.
+   * - ``diann.chrom_lib_mass_acc``
+     - As ``diann.mass_acc``, for the narrow-window search (the files in ``chromatogram_library_spectra_dir``).
+       The two searches never use each other's values: the value DIA-NN arrives at depends on the library searched as well as on the instrument, and the two searches use different libraries.
+       Ignored, with a warning, when ``chromatogram_library_spectra_dir`` is not set. Default: ``null``.
+   * - ``diann.chrom_lib_mass_acc_ms1``
+     - As ``diann.mass_acc_ms1``, for the narrow-window search. Default: ``null``.
+   * - ``diann.chrom_lib_scan_window``
+     - As ``diann.scan_window``, for the narrow-window search. Default: ``null``.
+   * - ``diann.calibration_n_files``
+     - How many files each calibration uses. The largest files of the search are taken; all of them when the search has fewer.
+       A file DIA-NN could not calibrate is skipped and the next-largest is tried in its place. Default: ``5``.
    * - ``diann.fasta_digest_params``
      - Parameters used when generateing predicted spectral library with DIA-NN.
        Note: Do not set the ``--fasta``, ``--predictor``, ``--gen-spec-lib``, ``--fasta-search``, or ``--out-lib`` parameters.

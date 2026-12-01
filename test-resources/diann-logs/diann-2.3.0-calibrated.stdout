@@ -1,0 +1,51 @@
+
+DIA-NN 2.3.0 Academia  (Data-Independent Acquisition by Neural Networks)
+Compiled on Sep 26 2025 02:56:25
+Current date and time: Mon Nov 30 18:27:17 2026
+Logical CPU cores: 12
+Thread number set to 8
+Output will be filtered at 0.01 FDR
+DIA-NN will automatically optimise the mass accuracy for the first run of the experiment, use this mode for preliminary analyses only
+
+1 files will be processed
+[0:00] Loading spectral library human_sp_full.predicted.speclib
+[0:00] Library annotated with sequence database(s): human_sp_full.fasta
+[0:01] Spectral library loaded: 20385 protein isoforms, 27215 protein groups and 3115671 precursors in 1136806 elution groups.
+[0:01] Loading protein annotations from FASTA human_sp_full.fasta
+[0:01] Annotating library proteins with information from the FASTA database
+[0:01] Gene names missing for some isoforms
+[0:01] Library contains 20385 proteins, and 20169 genes
+[0:02] Initialising library
+
+[0:06] File #1/1
+[0:06] Loading run CPTAC_PDA_BioTEXT_DIA_JHU_C3L-02956_NAT_curls.mzML
+[0:07] Pre-processing...
+[0:08] 713 MS1 and 35611 MS2 scans in 713 (inferred) and 713 (encoded) cycles, 2137771 precursors in range
+[0:08] Calibrating with mass accuracies 23 (MS1), 21 (MS2)
+[0:24] RT window set to 2.02995
+[0:24] Peak width: 2.436
+[0:24] Scan window radius set to 5
+[0:24] Recommended MS1 mass accuracy setting: 4 ppm
+[0:45] Optimised mass accuracy: 12 ppm
+[0:51] Main search
+[1:16] Removing low confidence identifications
+[1:19] Removing interfering precursors
+[1:21] Training neural networks on 64901 target and 40416 decoy PSMs
+[1:45] IDs at 0.01 FDR: 32417
+[1:45] Number of IDs at 0.01 FDR: 34904
+[1:45] Calculating protein q-values
+[1:45] Number of genes identified at 1% FDR: 4030 (precursor-level), 3535 (protein-level) (inference performed using proteotypic peptides only)
+[1:46] Quantification
+[1:46] Quantification information saved to CPTAC_PDA_BioTEXT_DIA_JHU_C3L-02956_NAT_curls.mzML.quant
+
+[1:46] Cross-run analysis
+[1:46] Reading quantification information: 1 files
+[1:50] Quantifying peptides
+[1:50] Assembling protein groups
+[1:51] Quantifying proteins
+[1:51] Calculating q-values for protein and gene groups
+[1:51] Calculating global q-values for protein and gene groups
+[1:51] Protein groups with global q-value <= 0.01: 3656
+[1:51] Compressed report saved to report.parquet. Use R 'arrow' or Python 'PyArrow' package to process
+[1:51] Stats report saved to report.stats.tsv
+Finished

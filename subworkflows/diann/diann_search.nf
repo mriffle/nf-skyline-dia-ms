@@ -46,23 +46,38 @@ workflow diann_search_parallel {
         spectral_library
         ms_file_ch
         speclib_only
+        tolerance_flags     // value channel: the --mass-acc, --mass-acc-ms1 and --window flags
 
     main:
+        // The same fixed mass accuracies and scan window go to every DIA-NN step of a search.
+        // With them left on automatic, each DIANN_QUANT task optimised for its own file and
+        // DIANN_MBR optimised again on the alphabetically first file, which DIA-NN's author
+        // advises against whenever .quant files are reused (README: "it is strongly
+        // recommended to only reuse .quant files when both mass accuracies and the scan
+        // window are fixed"). With fixed values this two-step structure gives a report and a
+        // library byte-identical to one DIA-NN job (our own comparison, DIA-NN 1.8.1 and
+        // 2.3.0). The values come from the user or from subworkflows/diann/calibrate.nf.
+        // See docs/source/diann_design.rst.
+        //
+        // A null diann.search_params is an empty string here; it used to reach the command
+        // line as the word "null".
+        def search_params = params.diann.search_params ?: ''
+        def profiling = speclib_only == true ? '--id-profiling' : '--rt-profiling'
+
         DIANN_QUANT(
             ms_file_ch,
             fasta,
             spectral_library,
-            params.diann.search_params
+            tolerance_flags.map { flags -> "${search_params} ${flags}".trim() }
         )
 
-        def mbr_params = params.diann.search_params + (speclib_only == true ? " --id-profiling" : " --rt-profiling")
         DIANN_MBR(
             ms_file_ch.collect(),
             DIANN_QUANT.out.quant_file.collect(),
             fasta,
             spectral_library,
             (speclib_only == true ? "subset_library" : "quant"),
-            mbr_params
+            tolerance_flags.map { flags -> "${search_params} ${flags} ${profiling}".trim() }
         )
 
     emit:

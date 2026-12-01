@@ -58,7 +58,14 @@ jobs:
           'test-input-file-spaces-cascadia.config',
           'test-skyline-fasta-panorama.config',
           'test-fasta-both-panorama.config',
-          'test-skip-dia-search-vendor-raw.config'
+          'test-skip-dia-search-vendor-raw.config',
+          'test-diann-fixed-tolerances.config',
+          'test-diann-partial-tolerances.config',
+          'test-diann-calibration-n-files.config',
+          'test-diann-calibration-fallback.config',
+          'test-diann-search-params-null.config',
+          'test-diann-carafe-fixed-tolerances.config',
+          'test-diann-narrow-window-tolerances.config'
         ]
 
     steps:
@@ -94,6 +101,13 @@ jobs:
     # Configs with no expected manifest are skipped by the script.
     - name: Check Panorama uploads (${{ matrix.config }})
       run: test-resources/check-upload-manifest.sh ${{ matrix.config }}
+
+    # A run that exits 0 says nothing about how often a step ran or which values reached its
+    # command. Configs with a test-resources/expected/<config>.stub-checks.tsv have those
+    # things checked here, from the execution trace, the published stub logs and the rendered
+    # stub scripts. Configs without one are skipped by the script.
+    - name: Check stub expectations (${{ matrix.config }})
+      run: python3 test-resources/check-stub-expectations.py ${{ matrix.config }}
 
   # Negative tests: configs that must fail fast with a clear, parameter-attributed error
   # message (see modules/utils.nf resolve_user_path / list_user_dir). Each entry asserts the
@@ -156,6 +170,15 @@ jobs:
           # another check, whose message goes on "... in local directories:".
           - config: 'test-panorama-no-spectra-match.config'
             expect: 'No spectra files matched the glob/regex:'
+          # Flags the workflow manages may not be in diann.search_params. Checked at startup.
+          - config: 'test-diann-search-params-mass-acc.config'
+            expect: 'Parameter `diann.search_params` contains `--mass-acc`, `--mass-acc-ms1`, which cannot be set there'
+          - config: 'test-diann-search-params-reanalyse.config'
+            expect: 'Parameter `diann.search_params` contains `--reanalyse`, which cannot be set there'
+          # Raised inside the channels, after the calibration tasks have run: DIA-NN could
+          # not calibrate any of the files.
+          - config: 'test-diann-calibration-none-usable.config'
+            expect: 'DIA-NN could not calibrate any file of the wide-window search'
 
     steps:
     - name: Checkout repository
@@ -209,6 +232,20 @@ jobs:
 
     - name: Check how process scripts write input file names
       run: python3 test-resources/check-script-quoting.py
+
+  # Stub runs never see a real DIA-NN log, so the parser that reads the mass accuracies and
+  # the scan window out of one (modules/diann_calibration_parser.sh, used by DIANN_CALIBRATE)
+  # is run here on saved logs of DIA-NN 1.8.1 and 2.3.0, including two of files DIA-NN could
+  # not calibrate.
+  calibration-parser:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v2
+
+    - name: Run the DIA-NN calibration log parser on saved logs
+      run: test-resources/check-calibration-parser.sh
 
   # Slack notifications must never fail a run. With slack.enabled = true, each case below sets
   # the SLACK_WEBHOOK_URL secret to something unusable (or leaves it unset) and expects the run

@@ -1,0 +1,49 @@
+DIA-NN 1.8.1 (Data-Independent Acquisition by Neural Networks)
+Compiled on Apr 15 2022 08:45:18
+Current date and time: Tue Dec  1 03:14:07 2026
+Logical CPU cores: 12
+Thread number set to 4
+Output will be filtered at 0.01 FDR
+DIA-NN will optimise the mass accuracy automatically using the first run in the experiment. This is useful primarily for quick initial analyses, when it is not yet known which mass accuracy setting works best for a particular acquisition scheme.
+
+1 files will be processed
+[0:00] Loading spectral library human_sp_q4.predicted.speclib
+[0:00] Library annotated with sequence database(s): human_sp_q4.fasta
+[0:00] Spectral library loaded: 5093 protein isoforms, 5784 protein groups and 807182 precursors in 294850 elution groups.
+[0:00] Loading protein annotations from FASTA human_sp_q4.fasta
+[0:00] Annotating library proteins with information from the FASTA database
+[0:00] Gene names missing for some isoforms
+[0:00] Library contains 5093 proteins, and 5060 genes
+[0:00] Initialising library
+
+[0:01] File #1/1
+[0:01] Loading run Dora_05022024_neo_150uID_15cm_npCSF_30mGPF_A_900-1000_18.mzML
+[0:11] 45409 library precursors are potentially detectable
+[0:11] Processing...
+[0:23] Cannot perform MS1 mass calibration, too few confidently identified precursors
+[0:57] RT window set to 1.32203
+[0:57] Peak width: 3.6722
+[0:57] Scan window radius set to 8
+[0:57] Recommended MS1 mass accuracy setting: 17.5657 ppm
+[1:41] Optimised mass accuracy: 10.6309 ppm
+[1:48] Removing low confidence identifications
+[1:48] Removing interfering precursors
+[1:49] Training neural networks: 13844 targets, 13355 decoys
+[1:51] Number of IDs at 0.01 FDR: 404
+[1:51] Calculating protein q-values
+[1:51] Number of genes identified at 1% FDR: 203 (precursor-level), 118 (protein-level) (inference performed using proteotypic peptides only)
+[1:51] Quantification
+[1:51] Quantification information saved to Dora_05022024_neo_150uID_15cm_npCSF_30mGPF_A_900-1000_18.mzML.quant.
+
+[1:51] Cross-run analysis
+[1:51] Reading quantification information: 1 files
+[1:51] Quantifying peptides
+[1:51] Assembling protein groups
+[1:51] Quantifying proteins
+[1:51] Calculating q-values for protein and gene groups
+[1:51] Calculating global q-values for protein and gene groups
+[1:51] Writing report
+[1:51] Report saved to report.tsv.
+[1:51] Stats report saved to report.stats.tsv
+[1:51] Log saved to report.log.txt
+Finished

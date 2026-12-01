@@ -113,7 +113,7 @@ The workflow is made up of the following software components, each may be run mu
 
 *  **DIA-NN** (https://github.com/vdemichev/DiaNN)
 
-   When ``search_engine = 'diann'``, *DIA-NN* performs the search. It can use a user-supplied spectral library, a Carafe-generated library, or run in library-free mode where it predicts a library from the FASTA. DIA-NN is the only search engine that supports Bruker ``.d.zip`` input and multi-batch runs.
+   When ``search_engine = 'diann'``, *DIA-NN* performs the search. It can use a user-supplied spectral library, a Carafe-generated library, or run in library-free mode where it predicts a library from the FASTA. DIA-NN is the only search engine that supports Bruker ``.d.zip`` input and multi-batch runs. :doc:`diann_design` explains how the workflow runs DIA-NN and why.
 
 *  **Cascadia** (https://github.com/Noble-Lab/Cascadia)
 

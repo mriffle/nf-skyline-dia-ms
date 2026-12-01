@@ -1,0 +1,8 @@
+# One calibration file of three: the largest, cal_b.
+tasks	DIANN_CALIBRATE	1
+tasks	DIANN_CALIBRATE_ROUND_2	0
+tasks	DIANN_CALIBRATE_ROUND_3	0
+file	diann/calibration/cal_b.stdout
+no-file	diann/calibration/cal_a.stdout
+no-file	diann/calibration/cal_c.stdout
+tasks	DIANN_QUANT	3

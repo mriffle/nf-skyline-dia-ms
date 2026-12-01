@@ -1,0 +1,16 @@
+# Default calibration_n_files (5) with four files: every file is calibrated, in one round.
+tasks	DIANN_CALIBRATE	4
+tasks	DIANN_CALIBRATE_ROUND_2	0
+tasks	DIANN_CALIBRATE_ROUND_3	0
+tasks	DIANN_QUANT	4
+tasks	DIANN_MBR	1
+# Calibration itself never gets a tolerance flag.
+script-lacks	DIANN_CALIBRATE	--mass-acc
+script-lacks	DIANN_CALIBRATE	--window
+# The stub reports 14.6 / 4.3 / 7 per file; the medians are rounded to 15 and 4.5.
+log-contains	diann/test_wide*.stdout	diann_params: --qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+script-contains	DIANN_MBR	--qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --rt-profiling
+log-contains	diann/calibration/calibration.tsv	(passed to DIA-NN)	used	15	4.5	7
+log-contains	diann/calibration/calibration.tsv	#   diann.mass_acc = 15
+log-contains	diann/calibration/calibration.tsv	#   diann.mass_acc_ms1 = 4.5
+log-contains	diann/calibration/calibration.tsv	#   diann.scan_window = 7

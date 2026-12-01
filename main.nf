@@ -132,6 +132,12 @@ workflow {
               "  - To search the raw files directly, set search_engine = 'diann'."
     }
 
+    // DIA-NN flags that the workflow passes itself, or that would break one of its DIA-NN
+    // steps, must not also be in diann.search_params. Checked for DIA-NN searches only.
+    if(search_engine == 'diann' && !params.msconvert_only) {
+        check_diann_search_params()
+    }
+
     // Demultiplexing overlapping DIA windows requires msconvert. use_vendor_raw skips
     // msconvert and hands the raw files to DIA-NN and Skyline, neither of which
     // demultiplexes them, so the two settings cannot both be set. Checked before the
@@ -608,6 +614,75 @@ def allowed_ms_extensions_for_engine(search_engine) {
         return ['raw', 'mzML']
     }
     return ['raw', 'mzML', 'd.zip', 'd']
+}
+
+/**
+ * Stop the run when `diann.search_params` holds a DIA-NN flag that the workflow manages, and
+ * warn about tolerance parameters that will not be used.
+ *
+ * The three tolerance flags are a deliberate hard stop. Every DIA-NN step of a search must get
+ * the same mass accuracies and scan window, and the narrow-window and wide-window searches
+ * each have their own, so the values are parameters (`diann.mass_acc` and the rest) and the
+ * workflow writes the flags. A config that still sets them the old way would otherwise have
+ * its values passed next to the workflow's own. The other flags either belong to one step
+ * only (`--use-quant`, `--gen-spec-lib`, `--reanalyse`, the profiling modes), name inputs and
+ * outputs the steps rely on, or switch off something a later step reads.
+ *
+ * Tokens are compared whole, so `--mass-acc-ms1` is not mistaken for `--mass-acc`.
+ * See docs/source/diann_design.rst.
+ */
+def check_diann_search_params() {
+    def tolerance_params = [
+        '--mass-acc':     ['diann.mass_acc', 'diann.chrom_lib_mass_acc'],
+        '--mass-acc-ms1': ['diann.mass_acc_ms1', 'diann.chrom_lib_mass_acc_ms1'],
+        '--window':       ['diann.scan_window', 'diann.chrom_lib_scan_window'],
+    ]
+    def managed = [
+        '--individual-mass-acc', '--individual-windows', '--quick-mass-acc', '--mbr-fix-settings',
+        '--reanalyse', '--use-quant', '--gen-spec-lib',
+        '--rt-profiling', '--id-profiling', '--smart-profiling', '--full-profiling',
+        '--temp', '--out', '--out-lib', '--f', '--dir', '--lib', '--fasta', '--threads', '--cfg',
+        '--predictor', '--fasta-search', '--convert',
+        '--no-quant-files', '--no-main-report', '--no-skyline', '--individual-reports',
+    ]
+    def has_narrow = params.chromatogram_library_spectra_dir != null
+    def tokens = (params.diann.search_params ?: '').toString().tokenize()
+
+    def found_tolerances = tolerance_params.keySet().findAll { it in tokens }
+    def found_managed = managed.findAll { it in tokens }
+    if(found_tolerances || found_managed) {
+        def found = (found_tolerances + found_managed).collect { "`${it}`" }.join(', ')
+        def message = "Parameter `diann.search_params` contains ${found}, which cannot be set there.\n"
+        if(found_tolerances) {
+            message += "  The mass accuracies and the scan window have their own parameters, so that every\n" +
+                       "  DIA-NN step of a search is given the same values. Remove the flag" +
+                       "${found_tolerances.size() == 1 ? '' : 's'} and set instead:\n"
+            found_tolerances.each { flag ->
+                def names = tolerance_params[flag]
+                message += "  - `${flag}`: `${names[0]}`" +
+                           (has_narrow ? " for the wide-window search and `${names[1]}` for the narrow-window search" : '') +
+                           "\n"
+            }
+            message += "  A value left unset is calibrated by the workflow from the largest files.\n"
+        }
+        if(found_managed) {
+            message += "  ${found_managed.collect { "`${it}`" }.join(', ')}: the workflow passes " +
+                       "${found_managed.size() == 1 ? 'this flag' : 'these flags'} itself where needed, or " +
+                       "${found_managed.size() == 1 ? 'it' : 'they'} would break one of its DIA-NN steps. " +
+                       "Remove ${found_managed.size() == 1 ? 'it' : 'them'}.\n"
+        }
+        error message.trim()
+    }
+
+    if(!has_narrow) {
+        def unused = ['chrom_lib_mass_acc', 'chrom_lib_mass_acc_ms1', 'chrom_lib_scan_window']
+            .findAll { params.diann[it] != null }
+            .collect { "diann.${it}" }
+        if(unused) {
+            log.warn "${unused.join(', ')} ${unused.size() == 1 ? 'is' : 'are'} set but will be ignored: " +
+                     "there is no narrow-window search because 'chromatogram_library_spectra_dir' is not set."
+        }
+    }
 }
 
 def carafe_pdc_enabled() {

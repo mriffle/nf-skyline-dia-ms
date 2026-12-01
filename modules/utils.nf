@@ -89,6 +89,34 @@ def get_n_files(files) {
 }
 
 /**
+ * Size in bytes of one MS input: the size of a file, or the total size of the files inside a
+ * directory.
+ *
+ * A Bruker `.d` input is a directory, and `Path.size()` on a directory gives the size of the
+ * directory entry, not of what it holds. The walk goes through Nextflow's file system layer,
+ * so it also covers a `.d` directory in S3, where the unzipped directories live on the aws
+ * profile. That case has not been run; see TESTING.md, "Known gaps".
+ *
+ * @param path A file or a directory.
+ * @return The size in bytes as a long.
+ */
+def get_ms_input_size(path) {
+    if (!java.nio.file.Files.isDirectory(path)) {
+        return path.size()
+    }
+    // withCloseable closes the directory stream. (Nextflow 26.04's parser has no `finally`.)
+    return java.nio.file.Files.walk(path).withCloseable { entries ->
+        def total = 0L
+        entries.iterator().each { entry ->
+            if (java.nio.file.Files.isRegularFile(entry)) {
+                total += java.nio.file.Files.size(entry)
+            }
+        }
+        total
+    }
+}
+
+/**
  * True when Nextflow is already stopping the run because of an earlier error.
  *
  * A check that runs inside a channel operator must stay silent when this is true, because

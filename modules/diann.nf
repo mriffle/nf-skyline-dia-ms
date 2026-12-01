@@ -68,6 +68,56 @@ def diann_stub_output_names(String output_report_name) {
             speclib: "${output_report_name}.parquet.skyline.speclib"]
 }
 
+/**
+ * A mass accuracy or scan window as it is written on the DIA-NN command line and in
+ * calibration.tsv: a plain number without trailing zeros (`10`, `4.5`, `5`).
+ *
+ * There is one form on purpose. The values end up in the parameter string of every DIA-NN
+ * task, and that string is part of what Nextflow's resume cache is keyed on. A user who copies
+ * the values from a calibration.tsv into the parameters must get exactly the string the
+ * calibrated run used, or the resumed run would repeat every search step.
+ */
+def format_diann_tolerance(value) {
+    return new BigDecimal(value.toString()).stripTrailingZeros().toPlainString()
+}
+
+/**
+ * The three DIA-NN flags that fix the mass accuracies and the scan window:
+ * `--mass-acc <MS2 ppm> --mass-acc-ms1 <MS1 ppm> --window <scans>`.
+ *
+ * Every DIA-NN step of a search gets the same three values. DIA-NN's author: "it is strongly
+ * recommended to only reuse .quant files when both mass accuracies and the scan window are
+ * fixed to some values (non-zero), otherwise DIA-NN will perform optimisation of these yet
+ * again using the first run for which a .quant file has not been found" (README,
+ * https://github.com/vdemichev/DiaNN/blob/1.8.1/README.md, read 2026-11-30). All three are
+ * always passed together: DIA-NN with only one or two of them set was never tested here.
+ * See docs/source/diann_design.rst.
+ */
+def diann_tolerance_flags(mass_acc, mass_acc_ms1, scan_window) {
+    return "--mass-acc ${format_diann_tolerance(mass_acc)} " +
+           "--mass-acc-ms1 ${format_diann_tolerance(mass_acc_ms1)} " +
+           "--window ${format_diann_tolerance(scan_window)}"
+}
+
+/**
+ * Shell commands that read DIA-NN's log of one file and write that file's calibration record.
+ *
+ * The parser is the shell function in modules/diann_calibration_parser.sh. It is kept in a
+ * file of its own so that test-resources/check-calibration-parser.sh can run it on saved
+ * DIA-NN logs: a stub run never produces a real log.
+ *
+ * @param log_name    Name of the file holding DIA-NN's standard output.
+ * @param ms_file_name Name of the MS file, as it should appear in the record.
+ * @param record_name Name of the one-line, tab-separated file to write.
+ */
+def diann_calibration_parse_script(String log_name, String ms_file_name, String record_name) {
+    def parser = file("${moduleDir}/diann_calibration_parser.sh").text
+    return """\
+${parser}
+parse_diann_calibration_log '${log_name}' '${ms_file_name}' > '${record_name}'
+"""
+}
+
 process DIANN_BUILD_LIB {
     publishDir params.output_directories.diann, failOnError: true, mode: 'copy'
     label 'process_high'
@@ -99,7 +149,8 @@ process DIANN_BUILD_LIB {
 
     stub:
         """
-        touch "${fasta_file.baseName}.predicted.speclib" predict_lib_stub.stdout predict_lib_stub.stderr
+        touch "${fasta_file.baseName}.predicted.speclib" predict_lib_stub.stderr
+        echo "lib_build_params: ${lib_build_params}" > predict_lib_stub.stdout
         """
 }
 
@@ -245,9 +296,81 @@ process CARAFE_DIANN_SEARCH {
         def stub_names = diann_stub_output_names(output_report_name)
         """
         touch ${stub_names.speclib} ${stub_names.report} stub.quant
-        touch stub.stderr stub.stdout
+        touch stub.stderr
+        echo "diann_params: ${diann_params}" > stub.stdout
 
         ${generate_diann_output_file_stats_script(ms_files.toList(), output_report_name)}
+        """
+}
+
+// One DIA-NN run on one file, with the mass accuracies and scan window left on automatic, to
+// learn what DIA-NN chooses for that file. Only run when a tolerance of the search is unset
+// (subworkflows/diann/calibrate.nf); the .quant file it writes is not kept.
+//
+// The command is the per-file search command without any tolerance flag, the one form of an
+// automatic run that was tested. The values are read from DIA-NN's log, as its README tells
+// users to do ("it prints its recommendations"); 2.x READMEs name the lines: "Optimised mass
+// accuracy" and "Recommended MS1 mass accuracy". When DIA-NN cannot calibrate a file it still
+// exits 0, so the task succeeds and records the file as unusable. Which log lines mark a file
+// as unusable is in the header of modules/diann_calibration_parser.sh.
+//
+// Standard output goes through a pipe to `tee`, not through `> >(tee ...)` as in the other
+// DIA-NN steps: the script reads the log straight after DIA-NN exits, and bash does not wait
+// for a process substitution to finish writing.
+//
+// See docs/source/diann_design.rst.
+process DIANN_CALIBRATE {
+    publishDir path: { "${params.output_directories.diann}/${publish_subdir}" },
+               failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr}'
+    cpus   8
+    memory { Math.max(16.0, ((ms_file.size() + spectral_library.size()) / (1024 ** 3)) * 2.0).GB }
+    time   { 4.h * task.attempt }
+    container params.images.diann
+    stageInMode {
+        if (!params.use_vendor_raw) return 'symlink'
+        if (params.vendor_raw_copy) return 'copy'
+        ms_file.name.endsWith('.d') ? 'symlink' : 'link'
+    }
+    cache 'lenient'
+
+    input:
+        path ms_file
+        path fasta_file
+        path spectral_library
+        val diann_params
+        val publish_subdir
+
+    output:
+        path("*.stderr"), emit: stderr
+        path("*.stdout"), emit: stdout
+        path("*.calibration.tsv"), emit: calibration
+
+    script:
+        """
+        diann --f ${ms_file} \
+              --fasta ${fasta_file} \
+              --lib ${spectral_library} \
+              --threads ${task.cpus} \
+              ${diann_params} \
+            2> >(tee "${ms_file.baseName}.stderr" >&2) | tee "${ms_file.baseName}.stdout"
+
+        ${diann_calibration_parse_script("${ms_file.baseName}.stdout", ms_file.name, "${ms_file.baseName}.calibration.tsv")}
+        """
+
+    // Fixed values, so that the arithmetic done on them shows in the flags of the later
+    // steps. A file whose name contains `nocal` is recorded as one DIA-NN could not
+    // calibrate, which is how the stub configs reach the fallback rounds.
+    stub:
+        def unusable = ms_file.name.contains('nocal')
+        """
+        touch "${ms_file.baseName}.stderr"
+        echo "diann_params: ${diann_params}" > "${ms_file.baseName}.stdout"
+        if ${unusable} ; then
+            printf '%s\\tunusable\\t\\t\\t\\t%s\\n' "${ms_file.name}" "stub: the file name contains nocal" \
+                > "${ms_file.baseName}.calibration.tsv"
+        else
+            printf '%s\\tusable\\t14.6\\t4.3\\t7\\t\\n' "${ms_file.name}" > "${ms_file.baseName}.calibration.tsv"
+        fi
         """
 }
 
@@ -287,7 +410,8 @@ process DIANN_QUANT {
 
     stub:
         """
-        touch "${ms_file.baseName}.quant" "${ms_file.baseName}.stdout" "${ms_file.baseName}.stderr"
+        touch "${ms_file.baseName}.quant" "${ms_file.baseName}.stderr"
+        echo "diann_params: ${diann_params}" > "${ms_file.baseName}.stdout"
         """
 }
 
@@ -362,7 +486,8 @@ process DIANN_MBR {
         def stub_names = diann_stub_output_names(output_report_name)
         """
         touch ${stub_names.speclib} ${stub_names.report}
-        touch stub.stderr stub.stdout
+        touch stub.stderr
+        echo "diann_params: ${diann_params}" > stub.stdout
         echo "diann_version=stub" > diann_version.txt
 
         ${generate_diann_output_file_stats_script(ms_files.toList(), output_report_name)}

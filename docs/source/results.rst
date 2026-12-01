@@ -123,6 +123,15 @@ This directory contains the output of DIA-NN when ``search_engine = 'diann'``. T
 - ``*.stdout`` / ``*.stderr`` - Command-line and error output for each DIA-NN step.
 - ``diann_version.txt`` - The version of DIA-NN used. The workflow includes DIA-NN 1.8.1 by default;
   see :doc:`custom_diann` for how to use a newer version.
+- ``calibration/`` - Present when the workflow had to find a mass accuracy or the scan window itself
+  (see :doc:`diann_design`). It holds the DIA-NN log of each calibration file and
+  ``calibration.tsv``: one row per calibration file with the values DIA-NN chose for it (or why the
+  file could not be used), the median, and the values that were passed to every DIA-NN step of the
+  search. Its last three lines give those values as parameter settings; put them inside
+  ``params { }`` of your configuration to run again without calibration.
+- ``subset_library/calibration/`` - The same, for the narrow-window search, when
+  ``chromatogram_library_spectra_dir`` is set. Its values belong in the ``diann.chrom_lib_*``
+  parameters.
 
 When the Skyline branch is enabled, DIA-NN's results are also packaged into a ``.blib`` for Skyline import.
 

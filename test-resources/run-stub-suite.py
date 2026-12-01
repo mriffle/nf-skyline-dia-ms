@@ -3,8 +3,9 @@
 Run every job of .github/workflows/push-stub-run.yml on this machine.
 
 The job list is read from the workflow file, so this cannot drift from CI: every positive
-config (with its upload-manifest check), every negative case, every Slack case, on every
-Nextflow version in the matrix, plus the script-quoting check.
+config (with its upload-manifest check and its stub-expectations check), every negative case,
+every Slack case, on every Nextflow version in the matrix, plus the script-quoting check and
+the calibration-parser test.
 
 Each job runs in its own throw-away copy of the working tree (uncommitted and untracked
 files included, since those are what you are testing), with its own secrets file, so nothing
@@ -108,6 +109,18 @@ def run_job(job, version, base_dir, keep_failed):
                                    stderr=subprocess.STDOUT, text=True)
             passed = check.returncode == 0
             note = check.stdout.strip().splitlines()[-1] if check.stdout.strip() else note
+        if passed:
+            # As in CI: the stub expectations, for configs that have any.
+            check = subprocess.run([sys.executable, 'test-resources/check-stub-expectations.py',
+                                    job['config']],
+                                   cwd=repo_copy, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True)
+            passed = check.returncode == 0
+            lines = check.stdout.strip().splitlines()
+            if not passed:
+                note = ' | '.join(line for line in lines if line.startswith('::error::')) or note
+            elif lines and not lines[-1].startswith('No stub expectations'):
+                note += ' ' + lines[-1]
         else:
             errors = [line.strip() for line in output.splitlines() if 'ERROR' in line]
             note += ' ' + ' | '.join(errors[:2])
@@ -162,6 +175,15 @@ def main():
     rows.append(('-', 'script-quoting', 'check-script-quoting.py',
                  'PASS' if quoting.returncode == 0 else 'FAIL', last_line, 0.0))
     print('%-8s %-9s %-4s %s  %s' % ('-', 'quoting', rows[-1][3], rows[-1][2], last_line),
+          flush=True)
+
+    # The CI job `calibration-parser`.
+    parser = subprocess.run(['test-resources/check-calibration-parser.sh'],
+                            cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    last_line = parser.stdout.strip().splitlines()[-1] if parser.stdout.strip() else ''
+    rows.append(('-', 'calibration-parser', 'check-calibration-parser.sh',
+                 'PASS' if parser.returncode == 0 else 'FAIL', last_line, 0.0))
+    print('%-8s %-9s %-4s %s  %s' % ('-', 'parser', rows[-1][3], rows[-1][2], last_line),
           flush=True)
 
     base_dir = tempfile.mkdtemp(prefix='nf-stub-suite-')

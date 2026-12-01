@@ -1,0 +1,8 @@
+# Narrow-window data, nothing set: one calibration per search, each with its own table.
+tasks	diann_calibrate_subset:DIANN_CALIBRATE	2
+tasks	diann_calibrate_quant:DIANN_CALIBRATE	3
+file	diann/subset_library/calibration/calibration.tsv
+file	diann/calibration/calibration.tsv
+log-contains	diann/subset_library/calibration/calibration.tsv	#   diann.chrom_lib_mass_acc = 15
+log-contains	diann/subset_library/calibration/calibration.tsv	#   diann.chrom_lib_mass_acc_ms1 = 4.5
+log-contains	diann/subset_library/calibration/calibration.tsv	#   diann.chrom_lib_scan_window = 7

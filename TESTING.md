@@ -8,18 +8,19 @@ Every time, size and count below was measured on 2026-11-27 on one machine: 12 C
 RAM, an RTX 4090, Docker Desktop under WSL2, Nextflow 25.10.4. Treat them as a guide to
 proportions, not as promises.
 
-Contents: [kinds of test](#1-three-kinds-of-test) ·
+Contents: [kinds of test](#1-kinds-of-test) ·
 [which tests a change needs](#2-which-tests-does-a-change-need) ·
 [setup](#3-setup) · [stub tests](#4-stub-tests) · [quoting check](#5-the-quoting-check) ·
 [real runs](#6-real-runs) · [comparing against main](#7-comparing-a-change-against-main) ·
 [pitfalls](#8-pitfalls) · [known gaps](#9-known-gaps) · [housekeeping](#10-housekeeping)
 
-## 1. Three kinds of test
+## 1. Kinds of test
 
 | Test | What executes | What it can prove | What it cannot prove |
 |---|---|---|---|
 | **Stub run** (`-stub-run`) | Nextflow and each process's `stub:` block, which only `touch`es files. No tool runs. | The parameters validate, the right branch is chosen, the channels join, the file names one step declares are the ones the next step expects, the startup checks fire, and the Panorama upload plan is what is expected. | Anything about a tool: whether it accepts its arguments, whether it writes the file the process declares, whether a name with a space survives. A wrong `script:` block passes every stub config. |
 | **Quoting check** (`test-resources/check-script-quoting.py`) | A static read of `modules/*.nf`. | That process scripts follow the two rules that keep input file names with spaces working (SPECIFICATION.md, "Input File Names"). | Any other mistake in a script. |
+| **Calibration-parser test** (`test-resources/check-calibration-parser.sh`) | The shell function that reads DIA-NN's log in `DIANN_CALIBRATE`, on saved logs of DIA-NN 1.8.1 and 2.3.0. | That the mass accuracies and scan window are read correctly, and that a file DIA-NN could not calibrate is recognized. | Logs of other DIA-NN versions or instruments (see [known gaps](#9-known-gaps)). |
 | **Real run** | msconvert, DIA-NN, EncyclopeDIA, Cascadia, Carafe, Skyline and the rest, in their containers, on real data. | That each tool accepts what the script gives it and that the published documents and reports are right. | Scale, AWS Batch, SLURM, Panorama upload (see [known gaps](#9-known-gaps)). |
 
 The stub suite is the wiring test and the real runs are the only test of the scripts. Neither
@@ -33,7 +34,7 @@ the table applies.
 | Tier | You changed | Run | Budget |
 |---|---|---|---|
 | 0 | Documentation only: `docs/`, `*.md`, comments outside `script:` blocks | `docs/` changed: build the docs ([below](#docs)). Otherwise nothing. | 1 min |
-| 1 | Parameters, defaults, the schema, `main.nf` checks, channel wiring, `publishDir`, a `stub:` block, a stub config, the CI file | The quoting check, the stub configs for the branch you touched, then the [whole stub suite](#the-whole-suite-as-ci-runs-it). A schema or default change also needs the config GUI updated and its tests run ([below](#the-config-gui)). | 15 min |
+| 1 | Parameters, defaults, the schema, `main.nf` checks, channel wiring, `publishDir`, a `stub:` block, a stub config, the CI file | The quoting check, the stub configs for the branch you touched (with their [stub expectations](#stub-expectations)), then the [whole stub suite](#the-whole-suite-as-ci-runs-it). A schema or default change also needs the config GUI updated and its tests run ([below](#the-config-gui)). | 15 min |
 | 2 | One process's `script:` block, its `output:` declarations or `stageAs` (what the tool really writes and reads is invisible to a stub), a helper function that builds shell text, or a container image version | Tier 1, plus **one real run of a scenario that executes that process**, [compared against `main`](#7-comparing-a-change-against-main). Use the [table of processes](#which-scenario-runs-which-process) to pick it. | 30 to 45 min |
 | 3 | A search-engine branch, the hand-off between Skyline steps, naming logic that spans several steps, anything that reads DIA-NN output | Tier 1, plus the [core set](#the-core-set) compared against `main` (four runs), plus the scenario for each branch touched. DIA-NN changes need both DIA-NN images. | 1 to 2 h |
 | 4 | Input resolution: `get_ms_files`, `get_input_files`, the Panorama or PDC steps, `.d.zip` handling | Tier 1, plus one real scenario per input source touched (PDC, local, Panorama Public, the authenticated Panorama steps, `.d.zip`). Each of those is under a minute except `pdc` (13 min) and `gpf` (20 min). | 30 min to 1 h |
@@ -77,7 +78,8 @@ passed. They are described in [section 6](#6-real-runs).
 | `MSCONVERT_MULTI_BATCH` (shown in logs as `MSCONVERT`: every MS-file path includes it under that name) | `pdc`, `local` or `local-batches`, with an empty mzML cache ([note](#steps-that-a-cache-hides)) |
 | `MSCONVERT` itself (used only for a `.raw` Carafe input), `METADATA_TO_SKY_ANNOTATIONS` (only with `pdc.metadata_tsv`) | none; see [known gaps](#9-known-gaps) |
 | `UNZIP_DIRECTORY` (shown in logs as `UNZIP_BRUKER_D`) | `bruker-unzip` (extraction only) |
-| `DIANN_BUILD_LIB`, `DIANN_QUANT`, `DIANN_MBR`, `BLIB_BUILD_LIBRARY` (diann) | `local`, once as it is (DIA-NN 1.8.1) and once `+ diann-2.3.0` |
+| `DIANN_BUILD_LIB`, `DIANN_QUANT`, `DIANN_MBR`, `BLIB_BUILD_LIBRARY` (diann) | `local`, once as it is (DIA-NN 1.8.1) and once `+ diann-2.3.0`. Add the version's `diann-tolerances-pdc-*` modifier to leave calibration out, which is what a comparison of anything else wants |
+| `DIANN_CALIBRATE` (shown in logs as `diann_calibrate_quant:DIANN_CALIBRATE`, and `diann_calibrate_subset:…` for the narrow-window search) | `local` with no tolerance set (all three files are calibrated); `local + diann-calibration-2` for the choice of the largest files; `gpf` for both calibrations in one run. Its fallback rounds (`DIANN_CALIBRATE_ROUND_2`, `_3`) run only when DIA-NN cannot calibrate a file, which no scenario's data does: the stub config `test-diann-calibration-fallback.config` and the parser test stand in |
 | `ENCYCLOPEDIA_BLIB_TO_DLIB`, `ENCYCLOPEDIA_DLIB_TO_TSV` | `local + library-blib` |
 | `ENCYCLOPEDIA_SEARCH_FILE`, `ENCYCLOPEDIA_CREATE_ELIB` | `local + encyclopedia`; with narrow-window data `gpf + gpf-encyclopedia` |
 | The narrow-window (subset library) part of the DIA-NN branch | `gpf` |
@@ -149,10 +151,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 45 positive configs (each followed by the
-upload-manifest check), 21 negative cases that must fail with a given message, 3 Slack cases
-that must succeed with a given warning, all on Nextflow 24.10.5, 25.10.4 and 26.04.0, plus the
-quoting check. That is 208 jobs.
+`.github/workflows/push-stub-run.yml` is the suite: 52 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 24 negative
+cases that must fail with a given message, 3 Slack cases that must succeed with a given
+warning, all on Nextflow 24.10.5, 25.10.4 and 26.04.0, plus the quoting check and the
+calibration-parser test. That is 239 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -217,6 +220,61 @@ prevents it.
 - A stub block is part of the test. If a process gains an output, its stub must create it;
   if a step renames a file, the stub must do the same renaming, or the suite stops testing
   the names (see `BLIB_BUILD_LIBRARY` and the two Skyline stubs that fail on a collision).
+- A config whose point is *how often* a step runs, or *what reaches* a step's command line,
+  needs an expectations file; see the next section.
+
+### Stub expectations
+
+A positive job proves that the run exits 0 and that the upload plan is the expected one. It
+does not show that a step ran the expected number of times, that a step did not run, or that
+a value reached every command that needs it.
+`test-resources/check-stub-expectations.py <config>` checks those things against
+`test-resources/expected/<config-basename>.stub-checks.tsv`. A config without that file is
+skipped. CI and `run-stub-suite.py` run it after every positive config.
+
+```bash
+nextflow run . -stub-run -c test-resources/test-diann-fixed-tolerances.config -c test-resources/ci.config
+test-resources/check-stub-expectations.py test-diann-fixed-tolerances.config
+```
+
+One check per line, tab-separated (the script's header describes each kind):
+
+| Check | Passes when |
+|---|---|
+| `tasks  <process>  <n>` | exactly `n` tasks of that process ran. The process is named as the trace shows it or by any trailing part after a `:` (`DIANN_CALIBRATE`, `diann_calibrate_quant:DIANN_CALIBRATE`) |
+| `trace  <process>  <column>=<value>` | every task of that process has that value in that trace column (the config must list the column in `trace.fields`) |
+| `script-contains` / `script-lacks  <process>  <text>` | the rendered stub script (`work/<hash>/.command.sh`) of every task, or of none, contains the text |
+| `log-contains` / `log-lacks  <glob>  <text>` | every published file matching the glob, or none, contains the text |
+| `file` / `no-file  <glob>` | a published file matches the glob, or none does |
+
+What makes the text checks possible: **every DIA-NN stub writes the parameter string it was
+given into its stub log** (`diann_params: --qvalue 0.01 --mass-acc 15 …`). A new DIA-NN
+process must do the same. Use `script-contains` where two steps publish a log of the same
+name to the same directory (the two `DIANN_MBR` tasks of a narrow-window run, and
+`carafe:DIANN_SEARCH` beside the main search), because the published copy is then whichever
+was written last.
+
+Two things a stub can stand in for, and how:
+
+- **A file DIA-NN cannot calibrate.** The `DIANN_CALIBRATE` stub records a file whose name
+  contains `nocal` as unusable (`test-resources/calibration-fallback-window/`,
+  `calibration-nocal-window/`). Every other file "calibrates" to 14.6 / 4.3 / 7, which the
+  workflow rounds to 15 / 4.5 / 7.
+- **File sizes.** Calibration takes the largest files. msconvert's stub writes empty mzML
+  files, so configs that start from `.raw` cannot test the ordering; the mzML fixtures in
+  `test-resources/calibration-window/` and the two `.d` directories in `ddir-window/` differ
+  in size on purpose.
+
+### The calibration-parser test
+
+```bash
+test-resources/check-calibration-parser.sh
+```
+
+It runs the log parser of `DIANN_CALIBRATE` (`modules/diann_calibration_parser.sh`) on the
+saved logs in `test-resources/diann-logs/` and takes a second. Run it after touching the
+parser. When DIA-NN's log wording is checked for another version or instrument, add that log
+there and a line to the script.
 
 ### Docs
 
@@ -518,6 +576,13 @@ Notes on these:
   built from fewer than the six m/z ranges would not be a realistic one anyway.
 - **DIA-NN versions.** `gpf` and `local carafe` were run with the default DIA-NN 1.8.1 and
   `local-batches` and `vendor-raw` with 2.3.0. The other combination of each is untested.
+- **DIA-NN tolerances.** With no tolerance parameter set, a DIA-NN scenario calibrates first:
+  three more DIA-NN tasks for `local` and `pdc`, nine for `gpf` (six narrow, three wide).
+  Add `diann-tolerances-pdc-181` or `diann-tolerances-pdc-230` (the second with
+  `diann-2.3.0`) to `local` or `pdc` to run with fixed values and no calibration; there is no
+  such modifier for `gpf`, whose two searches need a set each (take them from the two
+  `calibration.tsv` files of a `gpf` run). `diann-calibration-2` sets
+  `diann.calibration_n_files = 2`.
 
 #### Steps that a cache hides
 
@@ -681,6 +746,7 @@ What cannot be tested with this guide, and what each would take:
 | Downloads of private Panorama files | Only public files were fetched, through both the public and the authenticated steps. | The same account. |
 | `PANORAMA_GET_SKYR_FILE`, replicate metadata read from Panorama | No public `.skyr` or matching metadata table was looked for. | A `.skyr` and a metadata TSV in a public Panorama folder, addressed with the lower-case `panorama%20public` trick. |
 | Real Bruker `.d` data in DIA-NN and Skyline | No real `.d.zip` was at hand; the synthetic one tests extraction only. | A small public diaPASEF `.d.zip` (several GB) and a DIA-NN image that reads it. |
+| DIA-NN calibration on anything but Orbitrap data with DIA-NN 1.8.1 and 2.3.0 | The three log lines calibration reads, and the two that mark a file as unusable, were checked on those logs only. Not checked: timsTOF and Sciex logs, any DIA-NN after 2.3 (the 2.8 README says mass accuracies are then taken from the instrument settings for unconverted raw files; whether the lines are still printed is not known), and the size of a `.d` directory in S3 (`get_ms_input_size`). A real file that DIA-NN cannot calibrate among good ones was not available either; a stub config and the parser test stand in. | One calibration log per instrument and version, added to `test-resources/diann-logs/`; a run on AWS Batch with `.d.zip` input. |
 | AWS Batch (`-profile aws`), including the Secrets Manager steps and S3 staging | No AWS account was used. Copy staging can be imitated locally (`process.stageInMode = 'copy'`), nothing else. | A Batch queue and bucket to test in. |
 | SLURM and Apptainer or Singularity, including Cascadia's `--nv` path | No cluster was used. | A cluster account. |
 | `skyline.use_hardlinks = true` | Refused under Docker here (`fs.protected_hardlinks = 1`, outputs owned by root). | A host where task outputs belong to the user, such as Apptainer. |
@@ -745,7 +811,9 @@ committed.
 
 ## Keeping this guide true
 
-When a process, parameter or branch is added: add its stub config to the CI matrix, add a
+When a process, parameter or branch is added: add its stub config to the CI matrix (with an
+expectations file if the point is how often a step runs or what reaches its command), add a
 row to [the table of processes](#which-scenario-runs-which-process), and add a scenario file
-if no existing one executes it. When you measure something that contradicts a number here,
+if no existing one executes it. A new DIA-NN process writes its parameter string into its
+stub log. When you measure something that contradicts a number here,
 change the number and the date at the top.
