@@ -1,0 +1,32 @@
+# Narrow files run only the first half, wide files only the second.
+tasks	DIANN_FIRST_PASS	2
+tasks	DIANN_ASSEMBLE_LIBRARY	1
+tasks	DIANN_SECOND_PASS	4
+tasks	DIANN_SUMMARY	1
+tasks	DIANN_MBR	0
+# One calibration per search.
+tasks	diann_calibrate_subset:DIANN_CALIBRATE	2
+tasks	diann_calibrate_quant:DIANN_CALIBRATE	4
+# The names-only steps get every file name, sorted.
+log-contains	diann/subset_library/assemble_library.stdout	ms_file_names: test_narrow1.mzML | test_narrow2.mzML
+log-contains	diann/stub.stdout	ms_file_names: test_wide1.mzML | test_wide2.mzML | test_wide3.mzML | test_wide4.mzML
+script-contains	DIANN_ASSEMBLE_LIBRARY	--rt-profiling
+script-lacks	DIANN_ASSEMBLE_LIBRARY	--id-profiling
+script-lacks	DIANN_ASSEMBLE_LIBRARY	--reanalyse
+script-lacks	DIANN_SUMMARY	--reanalyse
+# The published layout: everything of the narrow-window search under subset_library/.
+file	diann/subset_library/subset_library.tsv.speclib
+file	diann/subset_library/subset_library_report.tsv
+file	diann/subset_library/test_narrow1.mzML.quant
+file	diann/subset_library/calibration/calibration.tsv
+no-file	diann/test_narrow*
+file	diann/quant.tsv
+file	diann/quant.tsv.speclib
+file	diann/test_wide1.mzML.quant
+file	diann/calibration/calibration.tsv
+# The MS files that are quantified are in the checksum table, hashed by the second pass.
+log-contains	file_checksums.tsv	test_wide1.mzML
+log-contains	file_checksums.tsv	test_wide4.mzML
+log-lacks	file_checksums.tsv	test_narrow
+# A 1.8.x library (.tsv.speclib): protein inference stays on in the summary step.
+log-lacks	diann/stub.stdout	--no-prot-inf

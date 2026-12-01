@@ -65,7 +65,10 @@ jobs:
           'test-diann-calibration-fallback.config',
           'test-diann-search-params-null.config',
           'test-diann-carafe-fixed-tolerances.config',
-          'test-diann-narrow-window-tolerances.config'
+          'test-diann-narrow-window-tolerances.config',
+          'test-diann-narrow-window.config',
+          'test-diann-narrow-window-v2-naming.config',
+          'test-diann-pass-selectors.config'
         ]
 
     steps:
@@ -179,6 +182,9 @@ jobs:
           # not calibrate any of the files.
           - config: 'test-diann-calibration-none-usable.config'
             expect: 'DIA-NN could not calibrate any file of the wide-window search'
+          # One MS file in a DIA-NN search. Also raised inside the channels.
+          - config: 'test-diann-single-file.config'
+            expect: 'The DIA-NN search needs at least 2 MS files for each input it searches'
 
     steps:
     - name: Checkout repository

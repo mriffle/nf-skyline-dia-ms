@@ -216,12 +216,13 @@ The ``params`` Section
 
 When using DIA-NN, the ``chromatogram_library_spectra_dir`` parameter can optionally be used to create a subset library.
 The files in ``chromatogram_library_spectra_dir`` are searched first using a spectral library either specified by ``params.spectral_library``, or a predicted library generated in the workflow by Carafe or DiaNN.
-Then, the resulting subset library containing only those precursors identified in the first search, is then used to search the files in ``quant_spectra_dir``.
+That search stops once it has built its library: the subset library, which contains only the precursors identified in those files.
+The files in ``quant_spectra_dir`` are then searched once against the subset library, without match-between-runs, as DIA-NN's author advises for a library made from DIA data.
+:doc:`diann_design` gives the reasons.
 
-DIA-NN requires at least 2 MS files in each search input.
+The workflow requires at least 2 MS files in each DIA-NN search input.
 This applies to ``quant_spectra_dir``, and (when configured) also to ``chromatogram_library_spectra_dir``.
-The match-between-runs step (``DIANN_MBR``) needs two or more runs to emit the spectral library used downstream;
-the workflow will fail with an explicit error naming which input(s) are too small when fewer files are supplied.
+The workflow will fail with an explicit error naming which input(s) are too small when fewer files are supplied.
 
 .. note::
 
@@ -754,10 +755,14 @@ Nextflow will try to allocate resources using the formulas below up to the maxim
      - CPUs
      - Memory
      - Walltime
-   * - ``DIANN_QUANT``
+   * - ``DIANN_CALIBRATE``, ``DIANN_FIRST_PASS``, ``DIANN_SECOND_PASS``
      - 8
      - Maximum of 16 GB and 2 times the sum of the sizes of the MS and spectral library files
-     - 2 hours
+     - 4 hours, times the attempt number
+   * - ``DIANN_ASSEMBLE_LIBRARY``, ``DIANN_SUMMARY``
+     - 8
+     - Maximum of 16 GB and 2 times the sum of the sizes of the library and the ``.quant`` files, times the attempt number
+     - 4 hours, times the attempt number
    * - ``DIANN_MBR``
      - 32
      - Maximum of 32 GB and 2 times the sum of the MS file sizes
@@ -822,6 +827,11 @@ Nextflow will try to allocate resources using the formulas below up to the maxim
      - 2
      - Maximum of 8 GB and 2 times the size of the batch database
      - 2 hours
+
+``DIANN_FIRST_PASS`` and ``DIANN_SECOND_PASS`` are the two per-file DIA-NN search steps: the search against the starting library, and the search against the empirical library.
+They are one process under two names, so that each can be configured on its own with ``withName``; ``withName: DIANN_FILE_SEARCH`` selects both.
+Until December 2026 the per-file step was called ``DIANN_QUANT``. **A configuration that still has** ``withName: DIANN_QUANT`` **no longer matches anything**; replace it with ``DIANN_FIRST_PASS``, ``DIANN_SECOND_PASS`` or both.
+Which steps a run uses is described in :doc:`diann_design`.
 
 In most cases there is no need for users to adjust the default values.
 One instance where adjusting these parameters could be useful is to select the AWS batch queue to be used for a specific process.

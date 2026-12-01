@@ -1,10 +1,21 @@
 # Each search carries its own values, and neither is calibrated.
 tasks	DIANN_CALIBRATE	0
-tasks	diann_subset_search:DIANN_QUANT	2
-tasks	diann_full_search:DIANN_QUANT	4
-script-contains	diann_subset_search:DIANN_QUANT	--qvalue 0.01 --mass-acc 20 --mass-acc-ms1 7 --window 3
-script-contains	diann_subset_search:DIANN_MBR	--qvalue 0.01 --mass-acc 20 --mass-acc-ms1 7 --window 3 --id-profiling
-script-contains	diann_full_search:DIANN_QUANT	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.5 --window 6
-script-contains	diann_full_search:DIANN_MBR	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.5 --window 6 --rt-profiling
-log-contains	diann/test_narrow*.stdout	diann_params: --qvalue 0.01 --mass-acc 20 --mass-acc-ms1 7 --window 3
+# Narrow files run only the first pass, wide files only the second.
+tasks	diann_build_library:DIANN_FIRST_PASS	2
+tasks	DIANN_FIRST_PASS	2
+tasks	DIANN_ASSEMBLE_LIBRARY	1
+tasks	diann_search_and_summarise:DIANN_SECOND_PASS	4
+tasks	DIANN_SECOND_PASS	4
+tasks	DIANN_SUMMARY	1
+tasks	DIANN_MBR	0
+script-contains	DIANN_FIRST_PASS	--qvalue 0.01 --mass-acc 20 --mass-acc-ms1 7 --window 3
+script-contains	DIANN_ASSEMBLE_LIBRARY	--qvalue 0.01 --mass-acc 20 --mass-acc-ms1 7 --window 3 --rt-profiling
+script-contains	DIANN_SECOND_PASS	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.5 --window 6
+script-contains	DIANN_SUMMARY	--qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.5 --window 6
+# No second pass anywhere: the narrow-window search stops at its library, and the wide
+# files are searched once.
+script-lacks	DIANN_ASSEMBLE_LIBRARY	--reanalyse
+script-lacks	DIANN_SUMMARY	--reanalyse
+script-lacks	DIANN_SUMMARY	--gen-spec-lib
+log-contains	diann/subset_library/test_narrow*.stdout	diann_params: --qvalue 0.01 --mass-acc 20 --mass-acc-ms1 7 --window 3
 log-contains	diann/test_wide*.stdout	diann_params: --qvalue 0.01 --mass-acc 12 --mass-acc-ms1 4.5 --window 6

@@ -5,4 +5,4 @@ tasks	DIANN_CALIBRATE_ROUND_3	0
 file	diann/calibration/cal_b.stdout
 no-file	diann/calibration/cal_a.stdout
 no-file	diann/calibration/cal_c.stdout
-tasks	DIANN_QUANT	3
+tasks	DIANN_FIRST_PASS	3

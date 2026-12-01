@@ -2,8 +2,8 @@
 tasks	DIANN_CALIBRATE	4
 script-lacks	DIANN_CALIBRATE	--mass-acc
 script-lacks	DIANN_CALIBRATE	--window
-tasks	DIANN_QUANT	4
-script-contains	DIANN_QUANT	--qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 9
+tasks	DIANN_FIRST_PASS	4
+script-contains	DIANN_FIRST_PASS	--qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 9
 script-contains	DIANN_MBR	--qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 9 --rt-profiling
 log-contains	diann/calibration/calibration.tsv	(passed to DIA-NN)	used	15	4.5	9
 log-contains	diann/calibration/calibration.tsv	scan_window: set with diann.scan_window

@@ -1,0 +1,5 @@
+# Each alias of the per-file search got the CPUs its own selector gives it.
+tasks	DIANN_FIRST_PASS	2
+tasks	DIANN_SECOND_PASS	4
+trace	DIANN_FIRST_PASS	cpus=1
+trace	DIANN_SECOND_PASS	cpus=2

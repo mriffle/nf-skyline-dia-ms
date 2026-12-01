@@ -10,5 +10,5 @@ log-contains	diann/calibration/calibration.tsv	fb_b_nocal.mzML	unusable
 log-contains	diann/calibration/calibration.tsv	fb_c_nocal.mzML	unusable
 log-contains	diann/calibration/calibration.tsv	fb_d.mzML	usable
 log-contains	diann/calibration/calibration.tsv	(median of 1 usable file)
-tasks	DIANN_QUANT	4
-script-contains	DIANN_QUANT	--mass-acc 15 --mass-acc-ms1 4.5 --window 7
+tasks	DIANN_FIRST_PASS	4
+script-contains	DIANN_FIRST_PASS	--mass-acc 15 --mass-acc-ms1 4.5 --window 7

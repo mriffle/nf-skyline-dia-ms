@@ -40,32 +40,154 @@ join -t\$'\\t' hashes.txt sizes.txt > output_file_stats.txt
 }
 
 /**
+ * The DIA-NN version named in the `images.diann` tag, as `[major, minor]`, or null when the
+ * tag has no recognizable version (a locally built `diann:latest`, for example).
+ *
+ * `quay.io/protio/diann:1.8.1` gives [1, 8]; `...:I_agree_to_the_DiaNN_2.3.0_license` gives
+ * [2, 3]. Use this only where nothing better is available at run time: a real script should
+ * look at what DIA-NN wrote or at the type of the file it was given, which cannot be wrong
+ * about the version that ran. (CARAFE_DIANN_SEARCH has its own parser inside its script
+ * block; it is left alone because changing that block would repeat Carafe's search and
+ * training on every resumed run.)
+ */
+def diann_image_version() {
+    def image_tag = params.images.diann.toString().tokenize(':').last()
+    def version_match = (image_tag =~ /(\d+)\.(\d+)/)
+    if (version_match.find()) {
+        return [version_match.group(1).toInteger(), version_match.group(2).toInteger()]
+    }
+    return null
+}
+
+/**
+ * True when the DIA-NN image writes parquet reports and libraries: 1.9 and later (seen with
+ * 1.9.2 and 2.3.0). DIA-NN 1.8.x writes TSV. A tag with no recognizable version counts as
+ * a newer DIA-NN: the default image is the only 1.8 image in use, and it has a version tag.
+ */
+def diann_writes_parquet() {
+    def version = diann_image_version()
+    if (version == null) {
+        return true
+    }
+    return !(version[0] < 1 || (version[0] == 1 && version[1] < 9))
+}
+
+/**
  * File names a DIA-NN search stub should emit for its precursor report and spectral library.
  *
  * DIA-NN 1.8.x writes a TSV report and a `.tsv.speclib`. Later versions (seen with 1.9.2 and
  * 2.3.0) write a parquet report and a `.parquet.skyline.speclib`. The real script blocks detect
  * which one DIA-NN produced. A stub has nothing to detect, so it goes by the version in the
- * `images.diann` tag: a version below 1.9 (the default image is 1.8.1) gets the 1.8.x names,
- * anything else, including a tag with no recognizable version, gets the newer names.
+ * `images.diann` tag (`diann_writes_parquet()`).
  *
  * @param output_report_name The base name of the report, e.g. 'quant'.
  * @return Map with the keys `report` and `speclib`.
  */
 def diann_stub_output_names(String output_report_name) {
-    def image_tag = params.images.diann.toString().tokenize(':').last()
-    def version_match = (image_tag =~ /(\d+)\.(\d+)/)
-    def tsv_names = false
-    if (version_match.find()) {
-        def major = version_match.group(1).toInteger()
-        def minor = version_match.group(2).toInteger()
-        tsv_names = major < 1 || (major == 1 && minor < 9)
-    }
-    if (tsv_names) {
+    if (!diann_writes_parquet()) {
         return [report: "${output_report_name}.tsv",
                 speclib: "${output_report_name}.tsv.speclib"]
     }
     return [report: "${output_report_name}.parquet",
             speclib: "${output_report_name}.parquet.skyline.speclib"]
+}
+
+/**
+ * Shell commands that stop the task when a `.quant` file a names-only DIA-NN step needs is
+ * not in the task directory.
+ *
+ * DIANN_ASSEMBLE_LIBRARY and DIANN_SUMMARY give DIA-NN the MS file names without the files.
+ * DIA-NN looks for `<MS file name>.quant` beside each name, and when one is missing it does
+ * not fail: it tries to open the MS file, cannot, leaves that run out, and exits 0 (our
+ * probes, DIA-NN 1.8.1, 1.9.2 and 2.3.0). The result would be a library or a report built
+ * from fewer runs than the user gave, with nothing to show it. Used in script and stub.
+ *
+ * @param ms_file_names The MS file names, as given to DIA-NN with --f.
+ */
+def diann_quant_precheck_script(List ms_file_names) {
+    def quant_names = ms_file_names.collect { "'${it}.quant'" }.join(' ')
+    return """\
+for quant_file in ${quant_names} ; do
+    if [[ ! -e "\$quant_file" ]] ; then
+        echo "The DIA-NN result '\$quant_file' of the per-file search is not in the task directory." \\
+             "DIA-NN would not stop: it would leave that run out without an error." >&2
+        exit 1
+    fi
+done
+"""
+}
+
+/**
+ * Shell commands that stop the task when DIA-NN's log shows that a names-only step did not
+ * read every `.quant` file, the second of the two guards (see diann_quant_precheck_script).
+ *
+ * A healthy step prints `Reading quantification information: N files` and never tries to
+ * load a run. The lines looked for are what DIA-NN 1.8.1, 1.9.2 and 2.3.0 print when a
+ * `.quant` is missing or unusable: `Loading run`, `cannot load the file`, `failed to load
+ * the following files`, `cannot read the .quant file` (worded slightly differently in each
+ * version, hence the short pattern). DIA-NN's exit status is 0 in all of these cases.
+ *
+ * @param log_name Name of the file holding DIA-NN's standard output.
+ * @param n_files  The number of MS file names given to DIA-NN.
+ */
+def diann_quant_postcheck_script(String log_name, int n_files) {
+    return """\
+if ! grep -q 'Reading quantification information: ${n_files} files' '${log_name}' ; then
+    echo "DIA-NN did not report reading the .quant files of all ${n_files} runs" \\
+         "(no 'Reading quantification information: ${n_files} files' line in its log)." \\
+         "This check reads DIA-NN's log, so an option in diann.search_params that silences" \\
+         "the log, such as --verbose 0, also causes it." >&2
+    exit 1
+fi
+if grep -i -E 'Loading run|cannot load the file|failed to load the following files|cannot read the' '${log_name}' >&2 ; then
+    echo "DIA-NN could not use the .quant file of at least one run (see the lines above) and" \\
+         "tried to read the MS file, which this step does not have. Its exit status was 0," \\
+         "but its output would be missing that run." >&2
+    exit 1
+fi
+"""
+}
+
+/**
+ * Shell commands that work out, from the file type of the empirical library DIANN_SUMMARY was
+ * given, which DIA-NN wrote it and so what DIA-NN will write now. Sets:
+ *
+ *   summary_flags    extra DIA-NN flags (`--no-prot-inf` for a parquet library)
+ *   summary_report   the report DIA-NN will write (report.parquet or report.tsv)
+ *   summary_speclib  the Skyline speclib DIA-NN will write for a parquet library, else empty
+ *   quant_report, quant_speclib   the names the step emits
+ *
+ * Decided at run time from the file, not from the image tag, and shared by script and stub,
+ * so that a stub run tests the hand-off between the two halves of the search (as
+ * blib_build_input_script does for BlibBuild).
+ */
+def diann_summary_names_script(String library_name) {
+    return """\
+library='${library_name}'
+case "\$library" in
+    *.parquet)
+        # DIA-NN 1.9 and later
+        summary_flags='--no-prot-inf'
+        summary_report='report.parquet'
+        summary_speclib="\${library}.skyline.speclib"
+        quant_report='quant.parquet'
+        quant_speclib='quant.parquet.skyline.speclib'
+        ;;
+    *.tsv.speclib)
+        # DIA-NN 1.8.x
+        summary_flags=''
+        summary_report='report.tsv'
+        summary_speclib=''
+        quant_report='quant.tsv'
+        quant_speclib='quant.tsv.speclib'
+        ;;
+    *)
+        echo "Unrecognized DIA-NN empirical library name: '\$library'." \\
+             "Expected '*.parquet' (DIA-NN 1.9 and later) or '*.tsv.speclib' (DIA-NN 1.8.x)." >&2
+        exit 1
+        ;;
+esac
+"""
 }
 
 /**
@@ -374,8 +496,29 @@ process DIANN_CALIBRATE {
         """
 }
 
-process DIANN_QUANT {
-    publishDir params.output_directories.diann, failOnError: true, mode: 'copy'
+// The per-file DIA-NN search: one MS file against one library, with fixed mass accuracies
+// and scan window, writing `<MS file name>.quant`. It is one command used in two places, and
+// is included under two names so that the two uses can be told apart and configured apart:
+//
+//   DIANN_FIRST_PASS   the search against the starting library (predicted, user or Carafe)
+//   DIANN_SECOND_PASS  the search against the empirical library, with match-between-runs off
+//
+// `withName: DIANN_FIRST_PASS` and `withName: DIANN_SECOND_PASS` in a config each select only
+// their own tasks; `withName: DIANN_FILE_SEARCH`, this definition's own name, selects both
+// (Nextflow 24.10.5, 25.10.4 and 26.04.0). One definition, so the two scripts cannot drift
+// apart. Until 2026-12 this process was called DIANN_QUANT.
+//
+// `publish_subdir` is the directory under the DIA-NN results this use publishes to ('' for
+// the top level). `hash_ms_file` makes the task record the MS file's name, md5 and size, in
+// the format of output_file_stats.txt, for file_checksums.tsv: the steps that used to hash
+// the MS files no longer have them. It is set for the second pass only, so each file is
+// hashed once. A Bruker .d directory is skipped, as it always was. The record is not
+// published.
+//
+// See docs/source/diann_design.rst.
+process DIANN_FILE_SEARCH {
+    publishDir path: { publish_subdir ? "${params.output_directories.diann}/${publish_subdir}" : params.output_directories.diann },
+               failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr,quant}'
     cpus   8
     memory { Math.max(16.0, ((ms_file.size() + spectral_library.size()) / (1024 ** 3)) * 2.0).GB }
     time   { 4.h * task.attempt }
@@ -392,11 +535,14 @@ process DIANN_QUANT {
         path fasta_file
         path spectral_library
         val diann_params
+        val publish_subdir
+        val hash_ms_file
 
     output:
         path("*.stderr"), emit: stderr
         path("*.stdout"), emit: stdout
         path("*.quant"), emit: quant_file
+        path("*.ms_file_stats.txt"), emit: ms_file_stats
 
     script:
         """
@@ -406,12 +552,244 @@ process DIANN_QUANT {
               --threads ${task.cpus} \
               ${diann_params} \
             > >(tee "${ms_file.baseName}.stdout") 2> >(tee "${ms_file.baseName}.stderr" >&2)
+
+        if [[ "${hash_ms_file}" == "true" && "${ms_file.name}" != *.d ]] ; then
+            ms_file_md5=\$(md5sum < ${ms_file} | cut -d' ' -f1)
+            ms_file_size=\$(stat -L --printf='%s' ${ms_file})
+            printf '%s\\t%s\\t%s\\n' "${ms_file.name}" "\$ms_file_md5" "\$ms_file_size" \
+                > "${ms_file.baseName}.ms_file_stats.txt"
+        else
+            : > "${ms_file.baseName}.ms_file_stats.txt"
+        fi
+        """
+
+    // DIA-NN names its result after the whole MS file name (a.mzML.quant), and the steps
+    // that read the results look for exactly that name, so the stub must write it too.
+    // A file whose name contains `stubfail` makes the stub fail, which is how
+    // test-diann-task-failure.config checks that a failed task ends the run.
+    stub:
+        def fail = ms_file.name.contains('stubfail')
+        """
+        if ${fail} ; then
+            echo "stub: the file name contains stubfail" >&2
+            exit 1
+        fi
+        touch "${ms_file.name}.quant" "${ms_file.baseName}.stderr"
+        echo "diann_params: ${diann_params}" > "${ms_file.baseName}.stdout"
+
+        if [[ "${hash_ms_file}" == "true" && "${ms_file.name}" != *.d ]] ; then
+            ms_file_md5=\$(md5sum < ${ms_file} | cut -d' ' -f1)
+            ms_file_size=\$(stat -L --printf='%s' ${ms_file})
+            printf '%s\\t%s\\t%s\\n' "${ms_file.name}" "\$ms_file_md5" "\$ms_file_size" \
+                > "${ms_file.baseName}.ms_file_stats.txt"
+        else
+            : > "${ms_file.baseName}.ms_file_stats.txt"
+        fi
+        """
+}
+
+// Builds the empirical library of a search from the first-pass results of every file.
+//
+// It gets the MS file NAMES, not the files. DIA-NN's author, on this step of his recipe for
+// running DIA-NN on a cluster: "No access to the raw data is required, if DIA-NN is supplied
+// with the --rt-profiling command, which I strongly recommend", and the listed files "don't
+// need to be accessible, these file names are only used to infer .quant files file names"
+// (https://github.com/bigbio/quantms/issues/164). Ours: it also holds with --id-profiling,
+// on DIA-NN 1.8.1 and 2.3.0. So no MS file is staged here (and there is no stageInMode),
+// which is what lets this step run on a small machine however many files there are.
+//
+// Because DIA-NN does not fail when a .quant file is missing, the script checks before
+// DIA-NN runs that every one is there, and afterwards that DIA-NN read them all
+// (diann_quant_precheck_script, diann_quant_postcheck_script).
+//
+// No --reanalyse: this step only makes the library. `--direct-quant` is passed to versions
+// that write parquet. That is our choice, not the author's: it makes the library
+// byte-identical to the one DIA-NN's built-in match-between-runs writes (2.3.0); it skips
+// QuantUMS training, which nothing downstream uses, since Skyline does the quantification.
+// DIA-NN 1.8.1 does not know the option.
+//
+// The file names are sorted, here and in the channel that supplies them: DIA-NN's author
+// says the order of the runs affects library creation from DIA data
+// (https://github.com/vdemichev/DiaNN/issues/914), and an unstable order would also make a
+// resumed run repeat this step.
+//
+// DIA-NN 2.3.0 prints "WARNING: it is strongly recommended to enable MBR when analysing with
+// a large library" here. That is expected: the second pass is a separate step.
+//
+// Emits the library as <output_name>.tsv.speclib (1.8.x) or <output_name>.parquet (later),
+// and DIA-NN's report of this step as <output_name>_report.tsv or .parquet; told apart by
+// which library DIA-NN wrote (1.9.2 writes both report.tsv and report.parquet).
+//
+// See docs/source/diann_design.rst.
+process DIANN_ASSEMBLE_LIBRARY {
+    publishDir path: { "${params.output_directories.diann}/${publish_subdir}" },
+               failOnError: true, mode: 'copy'
+    // This step and DIANN_SUMMARY read only the .quant files and the library. Measured on
+    // six files with a 3.1-million-precursor starting library: at most 3 GB and 5 cores
+    // here, under 0.8 GB and 5 cores in the summary. DIA-NN's author on steps like these:
+    // "the time-limiting steps are raw data load from disk, NN training, etc - in this case
+    // instances with may cores make little sense" (the typo is his;
+    // https://github.com/vdemichev/DiaNN/issues/1669). Their memory with hundreds of files
+    // has not been measured, hence the multiplication by the attempt number.
+    cpus   8
+    memory { (Math.max(16.0, ((spectral_library.size() + get_total_file_sizes(quant_files)) / (1024 ** 3)) * 2.0) * task.attempt).GB }
+    time   { 4.h * task.attempt }
+    container params.images.diann
+    cache 'lenient'
+
+    input:
+        val ms_file_names
+        path quant_files
+        path fasta_file
+        path spectral_library
+        val output_name
+        val diann_params
+        val publish_subdir
+
+    output:
+        path("*.stderr"), emit: stderr
+        path("*.stdout"), emit: stdout
+        path("${output_name}.{tsv.speclib,parquet}"), emit: library
+        path("${output_name}_report.{tsv,parquet}"), emit: report
+
+    script:
+        def sorted_names = (ms_file_names as List).collect { it.toString() }.sort()
+        def ms_file_args = sorted_names.collect { "--f '${it}'" }.join(' ')
+        def direct_quant = diann_writes_parquet() ? '--direct-quant' : ''
+        """
+        ${diann_quant_precheck_script(sorted_names)}
+
+        diann ${ms_file_args} \
+            --threads ${task.cpus} \
+            --fasta ${fasta_file} \
+            --lib ${spectral_library} \
+            --use-quant --gen-spec-lib \
+            ${diann_params} ${direct_quant} \
+            2> >(tee "assemble_library.stderr" >&2) | tee "assemble_library.stdout"
+
+        ${diann_quant_postcheck_script('assemble_library.stdout', sorted_names.size())}
+
+        if [[ -f report-lib.parquet ]] ; then
+            mv -nv report-lib.parquet "${output_name}.parquet"
+            mv -nv report.parquet "${output_name}_report.parquet"
+        elif [[ -f lib.tsv.speclib ]] ; then
+            mv -nv lib.tsv.speclib "${output_name}.tsv.speclib"
+            mv -nv report.tsv "${output_name}_report.tsv"
+        else
+            echo "DIA-NN did not write an empirical library (report-lib.parquet or lib.tsv.speclib)." >&2
+            exit 1
+        fi
         """
 
     stub:
+        def sorted_names = (ms_file_names as List).collect { it.toString() }.sort()
+        def extension = diann_writes_parquet() ? 'parquet' : 'tsv'
+        def library = diann_writes_parquet() ? "${output_name}.parquet" : "${output_name}.tsv.speclib"
         """
-        touch "${ms_file.baseName}.quant" "${ms_file.baseName}.stderr"
-        echo "diann_params: ${diann_params}" > "${ms_file.baseName}.stdout"
+        ${diann_quant_precheck_script(sorted_names)}
+
+        touch "${library}" "${output_name}_report.${extension}" assemble_library.stderr
+        echo "diann_params: ${diann_params}" > assemble_library.stdout
+        echo "ms_file_names: ${sorted_names.join(' | ')}" >> assemble_library.stdout
+        """
+}
+
+// The last DIA-NN step of a search: reads the second-pass .quant files of every file and
+// writes the report, which with the library's speclib is what BlibBuild turns into the
+// library for Skyline.
+//
+// Names only, as DIANN_ASSEMBLE_LIBRARY, and with the same two guards. DIA-NN's author on
+// this step: "referencing all raw files (don't need to be present on the PC) with --f"
+// (https://github.com/vdemichev/DiaNN/discussions/1414).
+//
+// No --reanalyse and no --gen-spec-lib. The report is paired with the speclib of the
+// library that was searched, never with one generated here: BlibBuild fails with "could not
+// find precursorId" when a single-pass report is paired with a library made in that same
+// step (our finding). For a parquet library DIA-NN writes <library>.skyline.speclib whenever
+// it loads it, and that file is emitted; for a 1.8.x library the .tsv.speclib that was
+// searched is copied (`cp -L`: the staged file is a symlink).
+//
+// `--no-prot-inf` is passed for a parquet library. Ours entirely: with it the report is
+// byte-identical to the one built-in match-between-runs writes on DIA-NN 2.3.0. On 1.8.1
+// protein inference stays on; the author says it happens at this final step there
+// (https://github.com/bigbio/quantms/issues/164). Which case applies is read from the type
+// of the library file at run time (diann_summary_names_script), not from the image tag.
+//
+// DIA-NN 2.3.0 prints "WARNING: FASTA is provided while protein inference is disabled" here.
+// That is expected.
+//
+// See docs/source/diann_design.rst.
+process DIANN_SUMMARY {
+    publishDir params.output_directories.diann, failOnError: true, mode: 'copy'
+    cpus   8
+    memory { (Math.max(16.0, ((spectral_library.size() + get_total_file_sizes(quant_files)) / (1024 ** 3)) * 2.0) * task.attempt).GB }
+    time   { 4.h * task.attempt }
+    container params.images.diann
+    cache 'lenient'
+
+    input:
+        val ms_file_names
+        path quant_files
+        path fasta_file
+        path spectral_library
+        val diann_params
+
+    output:
+        path("*.stderr"), emit: stderr
+        path("*.stdout"), emit: stdout
+        path("quant.{tsv.speclib,parquet.skyline.speclib}"), emit: speclib
+        path("quant.{parquet,tsv}"), emit: precursor_report
+        path("diann_version.txt"), emit: version
+        path("output_file_stats.txt"), emit: output_file_stats
+
+    script:
+        def sorted_names = (ms_file_names as List).collect { it.toString() }.sort()
+        def ms_file_args = sorted_names.collect { "--f '${it}'" }.join(' ')
+        """
+        ${diann_quant_precheck_script(sorted_names)}
+        ${diann_summary_names_script(spectral_library.name)}
+
+        diann ${ms_file_args} \
+            --threads ${task.cpus} \
+            --fasta ${fasta_file} \
+            --lib ${spectral_library} \
+            --use-quant \
+            ${diann_params} \$summary_flags \
+            2> >(tee "diann.stderr" >&2) | tee "diann.stdout"
+
+        ${diann_quant_postcheck_script('diann.stdout', sorted_names.size())}
+
+        mv -nv "\$summary_report" "\$quant_report"
+        if [[ -n "\$summary_speclib" ]] ; then
+            mv -nv "\$summary_speclib" "\$quant_speclib"
+        else
+            cp -Lv "\$library" "\$quant_speclib"
+        fi
+
+        diann_version=\$(awk 'NR > 2 { exit } match(\$0, /[0-9]+(\\.[0-9]+)+/) { print substr(\$0, RSTART, RLENGTH); exit }' diann.stdout)
+        echo "diann_version=\${diann_version:-unknown}" > diann_version.txt
+        ${generate_diann_output_file_stats_script([], 'quant')}
+        """
+
+    // The stub goes by the library file it was given, as the script does, so that a stub run
+    // fails if the assemble step and this one disagree about the library's name.
+    stub:
+        def sorted_names = (ms_file_names as List).collect { it.toString() }.sort()
+        """
+        ${diann_quant_precheck_script(sorted_names)}
+        ${diann_summary_names_script(spectral_library.name)}
+
+        touch "\$quant_report" stub.stderr
+        if [[ -n "\$summary_speclib" ]] ; then
+            touch "\$quant_speclib"
+        else
+            cp -Lv "\$library" "\$quant_speclib"
+        fi
+        echo "diann_params: ${diann_params} \$summary_flags" > stub.stdout
+        echo "ms_file_names: ${sorted_names.join(' | ')}" >> stub.stdout
+        echo "diann_version=stub" > diann_version.txt
+
+        ${generate_diann_output_file_stats_script([], 'quant')}
         """
 }
 

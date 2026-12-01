@@ -15,10 +15,10 @@ test-report.skyr	<RUN>/input-files
 test.fasta	<RUN>/input-files
 test.predicted.speclib	<RUN>/results/diann
 test_wide1.mzML	<RUN>/results/msconvert
-test_wide1.quant	<RUN>/results/diann
+test_wide1.mzML.quant	<RUN>/results/diann
 test_wide2.mzML	<RUN>/results/msconvert
-test_wide2.quant	<RUN>/results/diann
+test_wide2.mzML.quant	<RUN>/results/diann
 test_wide3.mzML	<RUN>/results/msconvert
-test_wide3.quant	<RUN>/results/diann
+test_wide3.mzML.quant	<RUN>/results/diann
 test_wide4.mzML	<RUN>/results/msconvert
-test_wide4.quant	<RUN>/results/diann
+test_wide4.mzML.quant	<RUN>/results/diann

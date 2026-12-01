@@ -17,9 +17,9 @@ test report.skyr	<RUN>/input-files
 test skyline.fasta	<RUN>/input-files
 test template.sky.zip	<RUN>/input-files
 test wide1.mzML	<RUN>/results/msconvert
-test wide1.quant	<RUN>/results/diann
+test wide1.mzML.quant	<RUN>/results/diann
 test wide2.mzML	<RUN>/results/msconvert
-test wide2.quant	<RUN>/results/diann
+test wide2.mzML.quant	<RUN>/results/diann
 test wide3.mzML	<RUN>/results/msconvert
-test wide3.quant	<RUN>/results/diann
+test wide3.mzML.quant	<RUN>/results/diann
 test-input-file-spaces.config	<RUN>

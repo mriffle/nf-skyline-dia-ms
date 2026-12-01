@@ -1,0 +1,14 @@
+# The same structure with the parquet names of DIA-NN 1.9 and later.
+tasks	DIANN_FIRST_PASS	2
+tasks	DIANN_ASSEMBLE_LIBRARY	1
+tasks	DIANN_SECOND_PASS	4
+tasks	DIANN_SUMMARY	1
+tasks	BLIB_BUILD_LIBRARY	1
+file	diann/subset_library/subset_library.parquet
+file	diann/subset_library/subset_library_report.parquet
+no-file	diann/subset_library/*.speclib
+file	diann/quant.parquet
+file	diann/quant.parquet.skyline.speclib
+no-file	diann/quant.tsv*
+# The summary step sees a parquet library and turns protein inference off.
+log-contains	diann/stub.stdout	--no-prot-inf

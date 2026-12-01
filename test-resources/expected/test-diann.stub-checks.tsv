@@ -2,7 +2,7 @@
 tasks	DIANN_CALIBRATE	4
 tasks	DIANN_CALIBRATE_ROUND_2	0
 tasks	DIANN_CALIBRATE_ROUND_3	0
-tasks	DIANN_QUANT	4
+tasks	DIANN_FIRST_PASS	4
 tasks	DIANN_MBR	1
 # Calibration itself never gets a tolerance flag.
 script-lacks	DIANN_CALIBRATE	--mass-acc

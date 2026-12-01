@@ -110,7 +110,10 @@ and the workflow detects and handles both naming conventions automatically:
      - ``quant.tsv.speclib``
      - ``quant.parquet.skyline.speclib``
 
-If a chromatogram library search is also run, its ``subset_library`` files follow the same pattern.
+If a chromatogram library search is also run, its library is in the ``diann/subset_library``
+directory: ``subset_library.tsv.speclib`` with DIA-NN 1.8.1 and ``subset_library.parquet`` with
+DIA-NN 2.x, beside DIA-NN's report of that search (``subset_library_report.tsv`` or
+``subset_library_report.parquet``).
 Every other file, including the ``.blib`` library that is imported into Skyline, has the same
 name with either version.
 

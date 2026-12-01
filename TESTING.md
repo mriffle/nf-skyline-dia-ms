@@ -78,11 +78,11 @@ passed. They are described in [section 6](#6-real-runs).
 | `MSCONVERT_MULTI_BATCH` (shown in logs as `MSCONVERT`: every MS-file path includes it under that name) | `pdc`, `local` or `local-batches`, with an empty mzML cache ([note](#steps-that-a-cache-hides)) |
 | `MSCONVERT` itself (used only for a `.raw` Carafe input), `METADATA_TO_SKY_ANNOTATIONS` (only with `pdc.metadata_tsv`) | none; see [known gaps](#9-known-gaps) |
 | `UNZIP_DIRECTORY` (shown in logs as `UNZIP_BRUKER_D`) | `bruker-unzip` (extraction only) |
-| `DIANN_BUILD_LIB`, `DIANN_QUANT`, `DIANN_MBR`, `BLIB_BUILD_LIBRARY` (diann) | `local`, once as it is (DIA-NN 1.8.1) and once `+ diann-2.3.0`. Add the version's `diann-tolerances-pdc-*` modifier to leave calibration out, which is what a comparison of anything else wants |
+| `DIANN_BUILD_LIB`, `DIANN_FIRST_PASS` (shown in logs as `diann_full_search:DIANN_FIRST_PASS`), `DIANN_MBR`, `BLIB_BUILD_LIBRARY` (diann) | `local`, once as it is (DIA-NN 1.8.1) and once `+ diann-2.3.0`. Add the version's `diann-tolerances-pdc-*` modifier to leave calibration out, which is what a comparison of anything else wants |
 | `DIANN_CALIBRATE` (shown in logs as `diann_calibrate_quant:DIANN_CALIBRATE`, and `diann_calibrate_subset:…` for the narrow-window search) | `local` with no tolerance set (all three files are calibrated); `local + diann-calibration-2` for the choice of the largest files; `gpf` for both calibrations in one run. Its fallback rounds (`DIANN_CALIBRATE_ROUND_2`, `_3`) run only when DIA-NN cannot calibrate a file, which no scenario's data does: the stub config `test-diann-calibration-fallback.config` and the parser test stand in |
 | `ENCYCLOPEDIA_BLIB_TO_DLIB`, `ENCYCLOPEDIA_DLIB_TO_TSV` | `local + library-blib` |
 | `ENCYCLOPEDIA_SEARCH_FILE`, `ENCYCLOPEDIA_CREATE_ELIB` | `local + encyclopedia`; with narrow-window data `gpf + gpf-encyclopedia` |
-| The narrow-window (subset library) part of the DIA-NN branch | `gpf` |
+| `DIANN_ASSEMBLE_LIBRARY`, `DIANN_SECOND_PASS`, `DIANN_SUMMARY`, and `DIANN_FIRST_PASS` as `diann_build_library:DIANN_FIRST_PASS`: the narrow-window (subset library) part of the DIA-NN branch, which is the only place the two halves of the search run | `gpf`, once as it is and once `+ diann-2.3.0`: the two DIA-NN versions hand the library over under different names. Add `copy-staging` to show that the two names-only steps work without the MS files |
 | `CASCADIA_*`, `BLIB_BUILD_LIBRARY` (cascadia) | `cascadia` (`+ cascadia-gpu`) |
 | `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
@@ -151,11 +151,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 52 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 24 negative
+`.github/workflows/push-stub-run.yml` is the suite: 55 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 25 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 242 jobs.
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 254 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -250,9 +250,15 @@ One check per line, tab-separated (the script's header describes each kind):
 What makes the text checks possible: **every DIA-NN stub writes the parameter string it was
 given into its stub log** (`diann_params: --qvalue 0.01 --mass-acc 15 …`). A new DIA-NN
 process must do the same. Use `script-contains` where two steps publish a log of the same
-name to the same directory (the two `DIANN_MBR` tasks of a narrow-window run, and
-`carafe:DIANN_SEARCH` beside the main search), because the published copy is then whichever
-was written last.
+name to the same directory (`carafe:DIANN_SEARCH` beside the main search), because the
+published copy is then whichever was written last. The two names-only steps also write the
+sorted list of MS file names they were given (`ms_file_names: a.mzML | b.mzML`).
+
+A third thing a stub tests here is the hand-off of file names between DIA-NN steps: the stub
+of the per-file search writes `<MS file name>.quant`, as DIA-NN does; the stubs of
+`DIANN_ASSEMBLE_LIBRARY` and `DIANN_SUMMARY` run the same check for those files as the real
+scripts and fail if one is missing; and the `DIANN_SUMMARY` stub chooses its output names
+from the type of the library file it is handed, as the real script does.
 
 Two things a stub can stand in for, and how:
 
@@ -576,7 +582,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local carafe` | Carafe on CPU: a small DIA-NN search of one file, Carafe training (13 min), then the normal search with the Carafe library. | 22 min | `final.sky.zip`; `carafe/carafe_spectral_library.tsv` |
 | `cascadia cascadia-gpu` | Cascadia de novo search of two four-minute files, scan-number fix, `.blib`, FASTA. | 8 min with a GPU (3.7 min per file) | `final.sky.zip` holding `lib.blib`; a few dozen peptides (26 here) |
 | `panorama-public` | The two Panorama Public steps on one MS file (316 MB), then stop. | 24 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-public` (delete it afterwards) |
-| `gpf` | Real narrow-window data from Panorama Public: both public Panorama steps, msconvert with demultiplexing, the DIA-NN narrow-window (subset library) search, then the wide files. | 20 min cold, of which 1 min download (3.8 GB) and about 10 min conversion; 43 tasks | `final.sky.zip` with three `…MMCC_N01_…` replicates; `diann/subset_library.tsv`; 2,079 precursors |
+| `gpf` | Real narrow-window data from Panorama Public: both public Panorama steps, msconvert with demultiplexing, the DIA-NN narrow-window (subset library) search, then the wide files. | 20 min cold, of which 1 min download (3.8 GB) and about 10 min conversion; 43 tasks | `final.sky.zip` with three `…MMCC_N01_…` replicates; `diann/subset_library/subset_library.tsv.speclib` |
 | `gpf gpf-encyclopedia` | EncyclopeDIA with a real chromatogram library: six narrow searches, the library `.elib`, three wide searches. Also `PANORAMA_GET_FILE` for the library. | 6.5 min after `gpf` | `final.sky.zip` holding `wide-combined-results.elib`; 12,751 peptides |
 | `panorama-auth` | The authenticated Panorama listing and download of one MS file (316 MB), using the public key. | 28 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-auth` (delete it afterwards) |
 
@@ -603,6 +609,11 @@ Notes on these:
   such modifier for `gpf`, whose two searches need a set each (take them from the two
   `calibration.tsv` files of a `gpf` run). `diann-calibration-2` sets
   `diann.calibration_n_files = 2`.
+- **Copy staging.** `copy-staging` makes every task copy its inputs, as AWS Batch does. With
+  symlinks a task can reach files it was never given; with copies it has only what it
+  declares. It is the real-run check that `DIANN_ASSEMBLE_LIBRARY` and `DIANN_SUMMARY` need
+  no MS file. It makes a run slower and its work directory larger (every MS file is copied
+  into each task that uses it).
 
 #### Steps that a cache hides
 

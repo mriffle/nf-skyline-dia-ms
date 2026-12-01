@@ -10,9 +10,9 @@ stub.stderr	<RUN>/results/diann
 stub.stdout	<RUN>/results/diann
 stub.tsv	<RUN>/results/gene_reports
 stub_pdc_file1.mzML	<RUN>/results/msconvert
-stub_pdc_file1.quant	<RUN>/results/diann
+stub_pdc_file1.mzML.quant	<RUN>/results/diann
 stub_pdc_file2.mzML	<RUN>/results/msconvert
-stub_pdc_file2.quant	<RUN>/results/diann
+stub_pdc_file2.mzML.quant	<RUN>/results/diann
 stub_study_annotated.sky.zip	<RUN>/results/skyline
 template.sky.zip	<RUN>/input-files
 test-diann-pdc-gene-reports.config	<RUN>

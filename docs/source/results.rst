@@ -119,7 +119,9 @@ This directory contains the output of DIA-NN when ``search_engine = 'diann'``. T
 - ``*.speclib`` - The spectral library used (or predicted) by DIA-NN. The library DIA-NN builds from
   the search results is ``quant.tsv.speclib`` with DIA-NN 1.8.1 and ``quant.parquet.skyline.speclib``
   with DIA-NN 2.x.
-- ``*.quant`` - Per-file DIA-NN quantification artifacts.
+- ``*.quant`` - Per-file DIA-NN quantification artifacts, named after the MS file
+  (``sample.mzML.quant``). When a chromatogram-library / subset search was performed these are
+  the results of the search against the subset library.
 - ``*.stdout`` / ``*.stderr`` - Command-line and error output for each DIA-NN step.
 - ``diann_version.txt`` - The version of DIA-NN used. The workflow includes DIA-NN 1.8.1 by default;
   see :doc:`custom_diann` for how to use a newer version.
@@ -129,9 +131,15 @@ This directory contains the output of DIA-NN when ``search_engine = 'diann'``. T
   file could not be used), the median, and the values that were passed to every DIA-NN step of the
   search. Its last three lines give those values as parameter settings; put them inside
   ``params { }`` of your configuration to run again without calibration.
-- ``subset_library/calibration/`` - The same, for the narrow-window search, when
-  ``chromatogram_library_spectra_dir`` is set. Its values belong in the ``diann.chrom_lib_*``
-  parameters.
+- ``subset_library/`` - Everything from the narrow-window search, when
+  ``chromatogram_library_spectra_dir`` is set: the library it built
+  (``subset_library.tsv.speclib`` with DIA-NN 1.8.1, ``subset_library.parquet`` with DIA-NN 2.x),
+  DIA-NN's report of that search (``subset_library_report.tsv`` or ``.parquet``), the ``.quant``
+  file and log of each narrow-window file, and the log of the step that assembled the library
+  (``assemble_library.stdout``). Before December 2026 the library was published in ``diann/``
+  itself, as ``subset_library.tsv.speclib`` or ``subset_library.parquet.skyline.speclib``.
+- ``subset_library/calibration/`` - The calibration of the narrow-window search, as
+  ``calibration/`` above. Its values belong in the ``diann.chrom_lib_*`` parameters.
 
 When the Skyline branch is enabled, DIA-NN's results are also packaged into a ``.blib`` for Skyline import.
 

@@ -549,7 +549,9 @@ Implemented in:
 
 - `subworkflows/diann/main.nf`
 - `subworkflows/diann/calibrate.nf`
-- `subworkflows/diann/diann_search.nf`
+- `subworkflows/diann/build_library.nf` and `subworkflows/diann/search_and_summarise.nf`,
+  the two halves of a search
+- `subworkflows/diann/diann_search.nf`, the remaining `DIANN_MBR` path (no narrow-window data)
 - `modules/diann.nf` (and `modules/diann_calibration_parser.sh`)
 - `modules/encyclopedia.nf` for library conversion
 
@@ -559,12 +561,37 @@ Behavior:
 - uses a supplied library when present
 - converts `.blib` or `.dlib` libraries into DIA-NN TSV when required
 - otherwise predicts a library from FASTA
-- if narrow-window data exists, performs a subset/profiling search first
 - for each search, calibrates the mass accuracies and scan window when any of the search's
   three tolerance parameters is unset (`DIANN_CALIBRATE`)
-- runs wide-window quantification through `DIANN_QUANT`
-- performs a second `DIANN_MBR` aggregation / reanalysis step
+- with narrow-window data: builds an empirical library from the narrow-window files (half A:
+  `DIANN_FIRST_PASS` per file, then `DIANN_ASSEMBLE_LIBRARY`), then searches the files to be
+  quantified once against it (half B: `DIANN_SECOND_PASS` per file, then `DIANN_SUMMARY`)
+- without narrow-window data: `DIANN_FIRST_PASS` per file, then one `DIANN_MBR` job that
+  builds the empirical library and searches every file again
 - builds a Skyline `.blib` unless Skyline is skipped
+
+The two halves, and what each step is given (`T` is the three tolerance flags, `S` is
+`diann.search_params`):
+
+| Step | Inputs | DIA-NN flags after the files |
+|---|---|---|
+| `DIANN_FIRST_PASS` | one MS file, starting library | `S T` |
+| `DIANN_ASSEMBLE_LIBRARY` | MS file **names**, every first-pass `.quant`, starting library | `--use-quant --gen-spec-lib S T <profiling>`, plus `--direct-quant` on versions that write parquet |
+| `DIANN_SECOND_PASS` | one MS file, empirical library | `S T` |
+| `DIANN_SUMMARY` | MS file **names**, every second-pass `.quant`, empirical library | `--use-quant S T`, plus `--no-prot-inf` when the library is a parquet file |
+
+`DIANN_FIRST_PASS` and `DIANN_SECOND_PASS` are one process, `DIANN_FILE_SEARCH`, included
+under the two names (in `build_library.nf` and `search_and_summarise.nf`), so that the two
+scripts cannot drift apart and each pass can be selected on its own with `withName`. A
+selector on `DIANN_FILE_SEARCH` matches both (checked on Nextflow 24.10.5, 25.10.4 and
+26.04.0; `test-diann-pass-selectors.config`). The process was called `DIANN_QUANT` until
+2026-12; a user config with `withName: DIANN_QUANT` no longer matches anything.
+
+Task names: `dia_search:diann:diann_build_library:DIANN_FIRST_PASS`,
+`...:diann_build_library:DIANN_ASSEMBLE_LIBRARY`,
+`...:diann_search_and_summarise:DIANN_SECOND_PASS`, `...:diann_search_and_summarise:DIANN_SUMMARY`,
+`...:diann_calibrate_{subset,quant}:DIANN_CALIBRATE`, and, without narrow-window data,
+`...:diann_full_search:DIANN_FIRST_PASS` and `...:diann_full_search:DIANN_MBR`.
 
 Design decisions and their reasons. Each is explained for users, with the statements of
 DIA-NN's author it rests on and our own measurements, in `docs/source/diann_design.rst`; a
@@ -610,6 +637,46 @@ comment at the place each is made in the source says the same in a few lines.
   different tolerance per file, and only the fixed-everywhere setup was shown to match a
   single DIA-NN job. The cost of ours: the calibration files are searched twice, and no
   search task starts until every file of the search is converted and calibration is done.
+- **The narrow-window search stops after building its library** (half A only, no second
+  pass). DIA-NN's README (1.8.1, 1.9.2): MBR "should not be used for non-quantitative
+  experiments, that is when you only want to create a spectral library". The library is the
+  same with or without the second pass (measured), which used to run and be discarded.
+- **The files to be quantified are searched once against the narrow-window library, with
+  MBR off** (half B only). DIA-NN's author says not to use MBR with a DIA-based empirical
+  library (README 2.0 to 2.3 and `master`, discussions 493 and 444). Measured on stand-in
+  data: MBR on top of an empirical library lost 2% (2.3.0) and 11% (1.8.1) of precursors.
+- **The assemble and summary steps get MS file names, not files.** The author's cluster
+  recipe says no access to the raw data is needed there. Confirmed on 1.8.1 and 2.3.0, also
+  with `--id-profiling`. These processes take the names as a `val` list and have no
+  `stageInMode` directive.
+- **Two guards around DIA-NN in those steps**, because DIA-NN exits 0 when a `.quant` file
+  is missing or unusable and simply leaves the run out: before DIA-NN, every
+  `<MS file name>.quant` must be in the task directory (`diann_quant_precheck_script`, in
+  script and stub); after it, the log must hold `Reading quantification information: N files`
+  for the right N and none of `Loading run`, `cannot load the file`, `failed to load the
+  following files`, `cannot read the` (`diann_quant_postcheck_script`). The log is written
+  through a pipe to `tee`, as in `DIANN_CALIBRATE`, so that it is complete when it is read.
+- **File names are sorted in the channel that feeds those steps**
+  (`ms_file_ch.map { it.name }.toSortedList()`) and again in the script. DIA-NN's output
+  depends on run order (its author, issue 914). And a `val` list is hashed in order: an
+  unsorted one would make `-resume` repeat the step, and everything after it, on every run.
+- **The summary's report is paired with the speclib of the library that was searched;
+  `--gen-spec-lib` is not passed there.** BlibBuild fails with "could not find precursorId"
+  when a single-pass report is paired with a library generated in that same step (measured).
+- **`--direct-quant` in the assemble step and `--no-prot-inf` in the summary step, on
+  versions that write parquet.** Ours entirely: with them the library and the report are
+  byte-identical to built-in MBR on 2.3.0. The assemble step decides from the image tag
+  (`diann_writes_parquet()`; DIA-NN 1.8.1 does not know `--direct-quant`). The summary step
+  decides from the type of the library file it was given, at run time
+  (`diann_summary_names_script()`, shared by script and stub), so a stub run tests the
+  hand-off between the halves.
+- **The narrow-window library is built with `--rt-profiling`**, as every other library is.
+  It was `--id-profiling` until 2026-12. The maintainer chose the mode on 2026-12-01 from a
+  comparison on real narrow-window data (more precursors in the search of the files to be
+  quantified on both DIA-NN versions, and library retention times closer to the observed
+  ones); DIA-NN's author has made no statement about narrow-window data for either mode that
+  we found. It is set in one place, `narrow_library_profiling()` in
+  `subworkflows/diann/main.nf`; the numbers are in the docs page.
 - **`CARAFE_DIANN_SEARCH` is never calibrated.** It is one job, so its files already share
   one value. It gets the wide-window flags only when the user set all three, appended to its
   parameter string in `workflows/carafe.nf`; its script is untouched.
@@ -661,11 +728,45 @@ Output naming by DIA-NN version:
   name from it, so the staged files are renamed to a pair BlibBuild matches explicitly
   (`<name>-lib.parquet.skyline.speclib` + `<name>.parquet`, or `<name>-lib.tsv.speclib` +
   `<name>-report.tsv`). The `.blib` has the same name either way.
+- between the halves the empirical library is `<name>.tsv.speclib` (1.8.x) or
+  `<name>.parquet` (later), and the assemble step's own report `<name>_report.tsv` or
+  `<name>_report.parquet`; `<name>` is `subset_library` for the narrow-window search. The
+  report has its own name because on 2.x the library and the report would otherwise both be
+  `<name>.parquet`. `DIANN_SUMMARY` emits `quant.tsv` + `quant.tsv.speclib` (a `cp -L` of the
+  library it searched) or `quant.parquet` + `quant.parquet.skyline.speclib` (the file DIA-NN
+  writes whenever it loads a parquet library), the names `DIANN_MBR` emits, so
+  `BLIB_BUILD_LIBRARY` and everything after it are unchanged. DIA-NN 1.9.2 writes both
+  `report.tsv` and `report.parquet` in every step, so versions are told apart by the library
+  file, never by which report exists.
+- DIA-NN names a per-file result after the whole MS file name (`a.mzML.quant`,
+  `a.raw.quant`, `a.d.quant`) and looks for exactly that beside `--f a.mzML`. The stub of the
+  per-file search writes the same name, so stub runs test the pairing.
 - under `-stub-run` the DIA-NN stubs pick the set from the version in the `images.diann` tag
-  (`diann_stub_output_names()`): a version below 1.9 gives the 1.8.x names, anything else the
+  (`diann_stub_output_names()`, `diann_writes_parquet()`): a version below 1.9 gives the 1.8.x names, anything else the
   newer names. Stub configs that keep the default image therefore cover the 1.8.x names, and
   `test-diann-v2-naming.config` covers the newer names. The `BLIB_BUILD_LIBRARY` stub runs the
   same renaming as the real script, so a consumer that handles only one set fails in CI.
+
+Published layout (`<result_dir>/diann/`):
+
+| Location | Contents |
+|---|---|
+| `diann/` | `quant.*`, `quant.*.speclib`, the `.quant` file and log of each file to be quantified, `diann.stdout` / `diann.stderr` of the last step, `diann_version.txt`, `output_file_stats.txt`, the `.blib`, the predicted speclib and its logs |
+| `diann/calibration/` | per-file calibration logs and `calibration.tsv` |
+| `diann/subset_library/` | everything from the narrow-window search: first-pass `.quant` files and logs, the assemble logs, the library, its report, and its own `calibration/` |
+
+The per-file search, `DIANN_ASSEMBLE_LIBRARY` and `DIANN_CALIBRATE` publish to different
+places depending on where they are called, so they take a `val publish_subdir` input and
+their `publishDir` path is a closure over it (works on the three Nextflow versions of the
+matrix). The files uploaded to Panorama keep their names; the uploaded `.quant` files are
+the second-pass ones when there is narrow-window data.
+
+File checksums: the steps that have no MS files cannot hash them, so `DIANN_SECOND_PASS`
+writes one record per MS file (`val hash_ms_file`; name, md5, size, in the format of
+`output_file_stats.txt`; a `.d` directory is skipped), and the subworkflow's
+`search_file_stats` is the summary's `output_file_stats.txt` plus those records.
+`file_checksums.tsv` has the same rows as before. The narrow-window files are not hashed,
+as before.
 
 Capabilities:
 
@@ -1150,7 +1251,7 @@ Changing a process script:
 - This is why two scripts that would otherwise have been tidied were left exactly as they
   were. `DIANN_BUILD_LIB` feeds the whole DIA-NN search, and `PANORAMA_GET_FILE` /
   `PANORAMA_GET_SKYR_FILE` download the FASTA, library and template: re-running either moves
-  its output to a new work directory, and `DIANN_QUANT` and `ENCYCLOPEDIA_SEARCH_FILE` would
+  its output to a new work directory, and `DIANN_FIRST_PASS` and `ENCYCLOPEDIA_SEARCH_FILE` would
   then run again for every file. Comments explaining them are placed above `script:`.
 - A fix that does have to change a script is still worth making; just say in the commit
   message which steps a resumed run will repeat.

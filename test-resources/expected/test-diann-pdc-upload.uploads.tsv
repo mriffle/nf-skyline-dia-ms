@@ -14,12 +14,12 @@ test-pdc-metadata.tsv	<RUN>/input-files
 test.fasta	<RUN>/input-files
 test.predicted.speclib	<RUN>/results/diann
 test_pdc_file1.mzML	<RUN>/results/msconvert/BatchA
-test_pdc_file1.quant	<RUN>/results/diann
+test_pdc_file1.mzML.quant	<RUN>/results/diann
 test_pdc_file2.mzML	<RUN>/results/msconvert/BatchA
-test_pdc_file2.quant	<RUN>/results/diann
+test_pdc_file2.mzML.quant	<RUN>/results/diann
 test_pdc_file3.mzML	<RUN>/results/msconvert/BatchB
-test_pdc_file3.quant	<RUN>/results/diann
+test_pdc_file3.mzML.quant	<RUN>/results/diann
 test_pdc_file4.mzML	<RUN>/results/msconvert/BatchB
-test_pdc_file4.quant	<RUN>/results/diann
+test_pdc_file4.mzML.quant	<RUN>/results/diann
 test_pdc_study_BatchA_annotated.sky.zip	<RUN>/results/skyline
 test_pdc_study_BatchB_annotated.sky.zip	<RUN>/results/skyline
