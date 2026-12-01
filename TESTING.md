@@ -154,8 +154,8 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 `.github/workflows/push-stub-run.yml` is the suite: 52 positive configs (each followed by the
 upload-manifest check and the [stub-expectations](#stub-expectations) check), 24 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
-warning, all on Nextflow 24.10.5, 25.10.4 and 26.04.0, plus the quoting check and the
-calibration-parser test. That is 239 jobs.
+warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 242 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -275,6 +275,26 @@ It runs the log parser of `DIANN_CALIBRATE` (`modules/diann_calibration_parser.s
 saved logs in `test-resources/diann-logs/` and takes a second. Run it after touching the
 parser. When DIA-NN's log wording is checked for another version or instrument, add that log
 there and a line to the script.
+
+### The resource-caps check
+
+```bash
+test-resources/check-resource-caps.sh          # NXF_VER picks the Nextflow version
+```
+
+It makes ten stub runs **without** `ci.config`, each setting the resource caps another way
+(nothing, `params.max_*` at the top level of a `-c` file, inside `profiles.standard`, on the
+command line, `process.resourceLimits` in a `-c` file, and the `slurm` and `aws` profiles
+with a local executor), and reads from the trace what `DIANN_BUILD_LIB`, which asks for 32
+CPUs and 60 GB, was given. It also checks that the low-cap warning appears exactly when a
+cap is below the default. `ci.config` cannot be used here, and no ordinary stub config can
+test this, because both set `process.resourceLimits` themselves. Run it after touching
+`conf/base.config`, the profiles, or the `max_*` parameters. About two minutes on an idle
+machine. `KEEP=1` keeps the launch directories.
+
+On Nextflow 26.04 the case that gives `--max_cpus` on the command line is skipped: 26.04
+passes command-line values on as strings and the schema rejects a number given that way
+(audit item R24), as it does the booleans mentioned above.
 
 ### Docs
 

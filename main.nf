@@ -158,6 +158,9 @@ workflow {
               "  skips msconvert, so no files would be converted."
     }
 
+    // Say so when the resource caps will cut down what the larger steps ask for.
+    warn_about_low_resource_caps()
+
     // Fail fast on Carafe param-combination errors before any process runs.
     carafe_enabled()
 
@@ -682,6 +685,65 @@ def check_diann_search_params() {
             log.warn "${unused.join(', ')} ${unused.size() == 1 ? 'is' : 'are'} set but will be ignored: " +
                      "there is no narrow-window search because 'chromatogram_library_spectra_dir' is not set."
         }
+    }
+}
+
+/**
+ * The resource caps in effect: a Map with `cpus`, `memory` and `time`.
+ *
+ * `process.resourceLimits` is a closure over `params.max_*` unless a config file replaced it
+ * (conf/base.config). When it was replaced, by the config GUI's output for example, the map
+ * the user wrote is the cap and `params.max_*` play no part. The session's config is not a
+ * documented interface (the same caveat as `run_is_aborted()` in modules/utils.nf); if it
+ * cannot be read, the caps are taken from `params.max_*`.
+ */
+def resource_caps_in_effect() {
+    try {
+        def limits = nextflow.Global.session?.config?.process?.resourceLimits
+        if (limits instanceof Map) {
+            return limits
+        }
+    } catch (Exception e) {
+        log.debug "Could not read process.resourceLimits from the session (${e.class.simpleName})"
+    }
+    return [cpus: params.max_cpus, memory: params.max_memory, time: params.max_time]
+}
+
+/**
+ * Warn when a cap is lower than the workflow's default for the profile in use.
+ *
+ * A cap is not an error: Nextflow cuts a request down to it and the task runs. But the DIA-NN
+ * search steps ask for at least 16 GB and 8 CPUs and BLIB_BUILD_LIBRARY for at least 32 GB,
+ * so with a low cap they run with less than they were written for, and a step that needs the
+ * memory fails with nothing pointing here. No warning at the default itself, or every
+ * default run would warn. The example pipeline.config shipped 8 GB and 4 CPUs, which had no
+ * effect until the caps were made to work on 2026-11-30; a config copied from it gets this
+ * warning now.
+ */
+def warn_about_low_resource_caps() {
+    try {
+        def defaults = ['aws': [cpus: 32, memory: '250.GB']]
+        def shipped = defaults[workflow.profile] ?: [cpus: 8, memory: '12.GB']
+        def caps = resource_caps_in_effect()
+        def low = []
+        if (caps.cpus != null && (caps.cpus as Integer) < shipped.cpus) {
+            low << "${caps.cpus} CPUs (default ${shipped.cpus})"
+        }
+        if (caps.memory != null &&
+                nextflow.util.MemoryUnit.of(caps.memory.toString()) < nextflow.util.MemoryUnit.of(shipped.memory)) {
+            low << "${nextflow.util.MemoryUnit.of(caps.memory.toString())} of memory " +
+                   "(default ${nextflow.util.MemoryUnit.of(shipped.memory)})"
+        }
+        if (low) {
+            log.warn "The resource caps for this run are lower than the default for the " +
+                     "'${workflow.profile}' profile: ${low.join(' and ')} per task. Steps that ask " +
+                     "for more are cut down to the cap: the DIA-NN search steps ask for at least " +
+                     "16 GB and 8 CPUs, and BLIB_BUILD_LIBRARY for at least 32 GB. Raise " +
+                     "params.max_cpus and params.max_memory (or process.resourceLimits) if the " +
+                     "machine allows it."
+        }
+    } catch (Exception e) {
+        log.debug "Could not compare the resource caps with the defaults (${e.class.simpleName})"
     }
 }
 

@@ -956,6 +956,39 @@ Profiles defined in `nextflow.config`:
 - `aws`
 - `slurm`
 
+Resource caps:
+
+- `params.max_cpus`, `params.max_memory` and `params.max_time` cap what any one task may
+  request. `conf/base.config` turns them into `process.resourceLimits`, as a **closure**:
+  `resourceLimits = { [cpus: params.max_cpus, ...] }`. The closure is evaluated when a task is
+  created, after every config file has been read, so the three parameters work wherever they
+  are set: at the top level of a `-c` file, inside a profile there, or on the command line.
+- It was a plain map until 2026-11-30, and a plain map is evaluated while `nextflow.config`
+  is being parsed, before any `-c` file is read. A user's `params.max_*` in a config file was
+  then ignored without a word and the profile's 8 CPUs and 12 GB stayed in force, although
+  the docs and the example config told users to set them there. Moving the `includeConfig`
+  or the assignment does not help; only the closure does. The form with lazy values inside
+  a map (`[cpus: { params.max_cpus }, ...]`) is rejected by Nextflow 24.10, 25.10 and 26.04
+  when a task starts. Audit item R11 (`result_dir` and `report_dir`) has the same cause and
+  is not fixed.
+- a config file that sets `process.resourceLimits` itself replaces the closure. The config
+  GUI's output, `test-resources/ci.config` and `test-resources/real-runs/machine.config` all
+  do that and leave `params.max_*` alone.
+- the defaults are 12 GB, 8 CPUs and 240 h in the `params` block, the `standard` and `slurm`
+  profiles, the schema, the docs and `resources/pipeline.config` (the `aws` profile has 250 GB
+  and 32 CPUs). The `params` block and the example config said 8 GB and 4 CPUs until the caps
+  worked; those values had never been in effect.
+- `warn_about_low_resource_caps()` in `main.nf` warns at startup when the cap in effect is
+  below the default for the profile in use, because the larger steps are then cut down (the
+  DIA-NN search steps ask for at least 16 GB and 8 CPUs, `BLIB_BUILD_LIBRARY` for at least
+  32 GB). It does not warn at the default. The cap in effect is the user's
+  `process.resourceLimits` map when there is one, read from the session's config
+  (`resource_caps_in_effect()`; not a documented interface, with `params.max_*` as the
+  fallback), and `params.max_*` otherwise.
+- `test-resources/check-resource-caps.sh` (CI job `resource-caps`) runs a stub config each of
+  these ways, without `ci.config`, and reads from the trace what a task that asks for 32 CPUs
+  and 60 GB was given.
+
 Global reporting configured in `nextflow.config`:
 
 - execution timeline
@@ -1226,6 +1259,11 @@ name contains `nocal` is recorded as one DIA-NN could not calibrate, and the fix
 the fallback rounds are exercised. A `calibration-parser` job runs
 `test-resources/check-calibration-parser.sh`, the only test that shows the parser a real
 DIA-NN log.
+
+A `resource-caps` job runs `test-resources/check-resource-caps.sh` on each Nextflow version:
+stub runs without `ci.config` that set the caps in every supported way and on every profile,
+and check what a large task was given and whether the low-cap warning appeared (see
+"Resource caps" under Configuration Model).
 
 A `slack-stub-run` job covers the opposite guarantee: with `slack.enabled = true` and the
 `SLACK_WEBHOOK_URL` secret missing, malformed, or pointing at an unreachable address, the run

@@ -4,8 +4,8 @@ Run every job of .github/workflows/push-stub-run.yml on this machine.
 
 The job list is read from the workflow file, so this cannot drift from CI: every positive
 config (with its upload-manifest check and its stub-expectations check), every negative case,
-every Slack case, on every Nextflow version in the matrix, plus the script-quoting check and
-the calibration-parser test.
+every Slack case and the resource-caps check, on every Nextflow version in the matrix, plus
+the script-quoting check and the calibration-parser test.
 
 Each job runs in its own throw-away copy of the working tree (uncommitted and untracked
 files included, since those are what you are testing), with its own secrets file, so nothing
@@ -63,12 +63,16 @@ def read_ci_jobs():
     for case in ci['slack-stub-run']['strategy']['matrix']['case']:
         jobs.append({'kind': 'slack', 'name': case['name'], 'expect': case['expect'],
                      'config': 'test-slack-notifications.config', 'secret': case['secret']})
+    if 'resource-caps' in ci:
+        jobs.append({'kind': 'caps', 'name': 'check-resource-caps.sh'})
     return versions, jobs
 
 
 def run_job(job, version, base_dir, keep_failed):
     """Run one job the way CI does. Returns (passed, note, seconds)."""
     started = time.time()
+    if job['kind'] == 'caps':
+        return run_caps_job(version, base_dir, keep_failed, started)
     job_dir = tempfile.mkdtemp(prefix='job-', dir=base_dir)
     repo_copy = os.path.join(job_dir, 'repo')
     shutil.copytree(REPO, repo_copy, symlinks=True, ignore=NOT_COPIED)
@@ -144,6 +148,33 @@ def run_job(job, version, base_dir, keep_failed):
     return passed, note, time.time() - started
 
 
+def run_caps_job(version, base_dir, keep_failed, started):
+    """The CI job `resource-caps`: a script that makes its own stub runs, one per case."""
+    job_dir = tempfile.mkdtemp(prefix='job-', dir=base_dir)
+    repo_copy = os.path.join(job_dir, 'repo')
+    shutil.copytree(REPO, repo_copy, symlinks=True, ignore=NOT_COPIED)
+    env = dict(os.environ, NXF_VER=version, NXF_ANSI_LOG='false', TMPDIR=job_dir)
+    if keep_failed:
+        env['KEEP'] = '1'
+    try:
+        run = subprocess.run(['test-resources/check-resource-caps.sh'], cwd=repo_copy, env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             timeout=JOB_TIMEOUT_SECONDS * 2)
+    except subprocess.TimeoutExpired:
+        if not keep_failed:
+            shutil.rmtree(job_dir, ignore_errors=True)
+        return False, 'no result after %d s' % (JOB_TIMEOUT_SECONDS * 2), time.time() - started
+    lines = run.stdout.strip().splitlines()
+    failed_cases = [line for line in lines if line.startswith('FAIL')]
+    passed = run.returncode == 0
+    note = lines[-1] if passed and lines else ' | '.join(failed_cases) or 'exit=%d' % run.returncode
+    if passed or not keep_failed:
+        shutil.rmtree(job_dir, ignore_errors=True)
+    else:
+        note += ' (kept: %s)' % job_dir
+    return passed, note, time.time() - started
+
+
 def main():
     parser = argparse.ArgumentParser(description='Run the CI stub suite locally.')
     parser.add_argument('--versions')
@@ -160,11 +191,12 @@ def main():
         if not jobs:
             sys.exit('No job name contains any of: ' + ', '.join(args.only))
     counts = {kind: sum(1 for job in jobs if job['kind'] == kind)
-              for kind in ('positive', 'negative', 'slack')}
+              for kind in ('positive', 'negative', 'slack', 'caps')}
     print('CI matrix: Nextflow %s' % ', '.join(ci_versions))
-    print('Running %d positive, %d negative and %d Slack jobs on Nextflow %s, %d at a time'
-          % (counts['positive'], counts['negative'], counts['slack'], ', '.join(versions),
-             args.jobs), flush=True)
+    print('Running %d positive, %d negative, %d Slack and %d resource-caps jobs on Nextflow %s, '
+          '%d at a time'
+          % (counts['positive'], counts['negative'], counts['slack'], counts['caps'],
+             ', '.join(versions), args.jobs), flush=True)
 
     started = time.time()
     rows = []

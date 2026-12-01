@@ -682,8 +682,8 @@ The example configuration file includes this ``profiles`` section:
         // your system resources (that you are willing to devote to running
         // workflow jobs).
         standard {
-            params.max_memory = '8.GB'
-            params.max_cpus = 4
+            params.max_memory = '12.GB'
+            params.max_cpus = 8
             params.max_time = '240.h'
 
             params.mzml_cache_directory = '/data/mass_spec/nextflow/nf-skyline-dia-ms/mzml_cache'
@@ -692,6 +692,28 @@ The example configuration file includes this ``profiles`` section:
     }
 
 These parameters describe the capability of your local computer for running the steps of the workflow. Below is a description of each parameter:
+
+The three ``max_`` parameters are caps: a step that asks for more memory, CPUs or time than a cap is given the cap instead.
+They can be set here, at the top level of the ``params`` section, or on the command line (``--max_cpus 16``); all three ways work, on every profile.
+(Nextflow 26.04 does not accept a number given on the command line for any parameter of this workflow; with that version set ``max_cpus`` in the configuration file.)
+If you set a cap below the workflow's default (12 GB or 8 CPUs; 250 GB or 32 CPUs on the ``aws`` profile), the workflow prints a warning when it starts, because the larger steps will then run with less than they ask for: the DIA-NN search steps ask for at least 16 GB and 8 CPUs, and ``BLIB_BUILD_LIBRARY`` for at least 32 GB.
+
+.. note::
+
+    Until December 2026 these three parameters had no effect when they were set in a configuration file. The run kept the defaults (12 GB and 8 CPUs) whatever the file said; only the command-line form worked.
+    The example configuration file of that time set ``params.max_memory = '8.GB'`` and ``params.max_cpus = 4``, so a configuration copied from it has in fact been running with 12 GB and 8 CPUs.
+    Now that the parameters work, such a configuration really is limited to 8 GB and 4 CPUs, and the workflow warns about it at startup.
+    If the machine has the resources, raise the two values to ``'12.GB'`` and ``8`` or more.
+
+A configuration file may instead set Nextflow's own ``process.resourceLimits`` directive, which is what the configuration builder writes. It takes the place of the three parameters:
+
+.. code-block:: groovy
+
+    profiles {
+        standard {
+            process.resourceLimits = [ cpus: 8, memory: '12.GB', time: '240.h' ]
+        }
+    }
 
 .. list-table:: Parameters for the ``profiles/standard`` section
    :widths: 5 20 75
@@ -702,10 +724,10 @@ These parameters describe the capability of your local computer for running the 
      - Description
    * - ✓
      - ``params.max_memory``
-     - The maximum amount of RAM that may be used by steps of the workflow. Default: 8 gigabytes.
+     - The most RAM any one step of the workflow may request. Default: 12 gigabytes (250 on the ``aws`` profile).
    * - ✓
      - ``params.max_cpus``
-     - The number of cores that may be used by the workflow. Default: 4 cores.
+     - The most cores any one step of the workflow may request. Default: 8 cores (32 on the ``aws`` profile).
    * - ✓
      - ``params.max_time``
      - The maximum amount of a time a step in the workflow may run before it is stopped and error generated. Default: 240 hours.

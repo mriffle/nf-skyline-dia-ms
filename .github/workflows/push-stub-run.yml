@@ -247,6 +247,38 @@ jobs:
     - name: Run the DIA-NN calibration log parser on saved logs
       run: test-resources/check-calibration-parser.sh
 
+  # params.max_cpus, max_memory and max_time must cap what a task gets however they are set:
+  # in a -c file, inside a profile there, or on the command line. For a long time only the
+  # command line worked and a config file was ignored without a word. Each case is a stub run
+  # without ci.config (which sets process.resourceLimits itself and would hide the others),
+  # and the check reads the CPUs and memory a 32-CPU, 60 GB task was given from the trace.
+  resource-caps:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nextflow-version: ['24.10.5', '25.10.4', '26.04.0']
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v2
+
+    - name: Set up Java 21
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '21'
+
+    - name: Check the resource caps (nf ${{ matrix.nextflow-version }})
+      env:
+        NXF_VER: ${{ matrix.nextflow-version }}
+      run: |
+        echo "Installing Nextflow ${NXF_VER}:"
+        curl -s https://get.nextflow.io | bash
+        chmod +x nextflow
+        export PATH="$PWD:$PATH"
+        test-resources/check-resource-caps.sh
+
   # Slack notifications must never fail a run. With slack.enabled = true, each case below sets
   # the SLACK_WEBHOOK_URL secret to something unusable (or leaves it unset) and expects the run
   # to succeed anyway, log a specific warning, and never print the secret's value. No request
