@@ -286,7 +286,9 @@ And elsewhere:
 *Our measurements*, against DIA-NN's own one-job MBR on the same files with the same
 tolerances:
 
-* **DIA-NN 2.3.0:** the report and the empirical library are byte-for-byte identical.
+* **DIA-NN 2.3.0:** the report and the empirical library are byte-for-byte identical, with a
+  library predicted from the FASTA (three files, and six files with the full human FASTA),
+  with vendor raw input, and with a Carafe library.
 * **DIA-NN 1.8.1:** the empirical library is identical; the report is not quite. A small
   share of its rows (a run and a precursor) is in one report and not in the other:
 
@@ -319,11 +321,44 @@ tolerances:
   with six files a twentieth of them had a q-value below 0.0005, and with the Carafe library
   below 0.0002. With the Carafe library the rows the two reports share also differed more
   than elsewhere (``Precursor.Quantity`` by more than two-fold in 1.3% of them, against 0.04%
-  and 0.16% in the first two rows of the table). The cause was not found (library format,
-  FASTA, protein inference and thread count were ruled out). The maintainer accepted the
-  difference (known as about 0.6% of rows, at the threshold, when he decided) in exchange for
-  one way of running DIA-NN on every version; there is no parameter to switch back to the
-  one-job second pass.
+  and 0.16% in the first two rows of the table). For the small differences of the first two
+  rows the cause was not found (library format, FASTA, protein inference and thread count
+  were ruled out). The maintainer accepted these differences, the Carafe one included
+  (2026-12-01), in exchange for one way of running DIA-NN on every version; there is no
+  parameter to switch back to the one-job second pass.
+
+**DIA-NN 1.8.1 with a Carafe library: the second pass scores with fewer fragments.** This is
+the one case where the two forms were found to do something different, not merely to land on
+either side of a threshold. *Our measurement,* three files, the same Carafe library and
+tolerances on both sides:
+
+* In 62% of the rows the two reports share (17,911 of 29,070), the new per-file second pass
+  quantified the precursor with fewer fragment ions than the one-job form had, and in no row
+  with more: 9.1 fragments per row on average against 10.1. With a library predicted by
+  DIA-NN the two forms used the same number of fragments in every row.
+* The one-job form used up to 12 of the fragments the Carafe library lists for the precursor
+  (a Carafe library entry has a median of 12 fragments and up to 20). The per-file form used
+  the fragments of the empirical library that DIA-NN wrote to disk after the first pass, and
+  that library has fewer for many precursors (9.7 on average). *Our reading of this, not
+  something DIA-NN's author has said:* in one job, DIA-NN 1.8.1 runs the second pass from the
+  library it holds in memory, with the original fragment lists, while a separate second pass
+  can only load what was saved. Why DIA-NN saves fewer fragments was not established.
+* What it changed: precursors at 1% global q-value in DIA-NN's report 12,517 with the one-job
+  form and 12,473 with the per-file form (0.35% fewer); precursors in the Skyline document
+  11,531 and 11,498 (0.3% fewer). Of the precursor and replicate pairs in both Skyline
+  documents, 1.2% had a fragment peak area more than 10% apart and 0.09% more than two-fold;
+  0.3% had a retention time more than 0.1 minute apart. DIA-NN's own quantities differed
+  more than that, but the workflow does not use them: Skyline integrates the peaks, and the
+  spectra it is given are the same in both forms.
+* **DIA-NN 2.3.0 does not show this.** With a Carafe library its two forms gave byte-identical
+  reports, although the saved empirical library is shorter than the Carafe library there too.
+* Not measured: a user-supplied library in a text format with long fragment lists, on 1.8.1.
+  It may behave as the Carafe library does. A user-supplied ``.blib`` library did not (one
+  row of 21,277 differed).
+
+**What it means for you.** If you use Carafe with the default DIA-NN image (1.8.1), expect
+about 0.3% fewer precursors than the one-job second pass gave, on the evidence of one
+three-file test. With a DIA-NN 2.x image there is no difference.
 
 **The library is made with** ``--rt-profiling``. In the author's cluster recipe that is the
 mode "which I strongly recommend", and the README from 1.9.2 on says "IDs, RT & IM profiling is

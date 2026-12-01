@@ -673,7 +673,11 @@ comment at the place each is made in the source says the same in a few lines.
   report are missing from the other (0.3% with three files, 0.6% with six and the full
   FASTA, 0.8 to 0.9% with a Carafe library, one row with a user-supplied library), most of
   them just under the 1% q-value threshold, which the maintainer accepted. The table is in
-  the docs page.
+  the docs page. The Carafe case on 1.8.1 has a cause of its own: the per-file second pass
+  loads the empirical library DIA-NN saved, whose entries have fewer fragments than the
+  Carafe library's, where one job scored from the library in memory (fewer fragments in 62%
+  of report rows; about 0.3% fewer precursors; audit item R47, accepted). On 2.3.0 the two
+  forms are byte-identical with a Carafe library as well.
 - **`--rt-profiling` for the main library**, the mode the author recommends (the quantms
   recipe; README from 1.9.2 on), and what the MBR job was given before.
 - **The narrow-window search stops after building its library** (half A only, no second
