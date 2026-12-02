@@ -10,9 +10,12 @@
 //   half A (build_library.nf)          DIANN_FIRST_PASS per file, then DIANN_ASSEMBLE_LIBRARY
 //   half B (search_and_summarise.nf)   DIANN_SECOND_PASS per file, then DIANN_SUMMARY
 //
-// DIA-NN's author recommends exactly this for large experiments. README (2.3 and master):
-// "MBR is just a convenience feature, for large experiments we recommend to reproduce it
-// with a two-step procedure". Issue 1669: "first and second MBR passes can definitely be run
+// For large experiments DIA-NN's author recommends reproducing MBR in two steps. README
+// (2.3 and master): "MBR is just a convenience feature, for large experiments we recommend
+// to reproduce it with a two-step procedure". What the README describes there is a library
+// made from a selection of runs and then a search with it; building the library from every
+// file, one task per file, is the layout of his cluster recipe
+// (https://github.com/bigbio/quantms/issues/164), and combining the two is ours. Issue 1669: "first and second MBR passes can definitely be run
 // separately on different instances" (https://github.com/vdemichev/DiaNN/issues/1669).
 // Our measurements: on DIA-NN 2.3.0 the report and the library are byte-identical to
 // built-in MBR. On 1.8.1 the library is identical and 0.3 to 0.9% of the rows of either

@@ -14,9 +14,11 @@ Two kinds of reason appear below and they are kept apart:
   because the ``master`` copy changes; a statement is only attributed to the versions whose
   README contains it.
 * **What we measured.** Where a choice is the workflow's own, it says so. The measurements were
-  made on 2026-11-30 with DIA-NN 1.8.1 (the default image) and 2.3.0, on six human DIA files
-  from PDC study PDC000504 (Thermo Orbitrap). No other DIA-NN version, and no timsTOF or Sciex
-  data, was tested.
+  made on 2026-11-30 and 2026-12-01 with DIA-NN 1.8.1 (the default image) and 2.3.0. Unless a
+  section says otherwise the data was three or six human DIA files from PDC study PDC000504
+  (Thermo Orbitrap); the sections on narrow-window data used six gas-phase-fractionation files
+  and three wide-window files of human CSF (Orbitrap Exploris 480). No other DIA-NN version,
+  and no timsTOF or Sciex data, was tested.
 
 .. contents:: On this page
    :local:
@@ -216,7 +218,15 @@ Setting the three parameters avoids all of this.
   parameters.
 * *Resuming a run started with an earlier version of the workflow.* The tolerance flags are
   new on every DIA-NN command, so a resumed run repeats every DIA-NN search step. Library
-  prediction is not repeated.
+  prediction is repeated as well, unless your configuration sets ``diann.fasta_digest_params``
+  itself: its default changed at the same time (see `The default digest: charge 2 and 3, and
+  no methionine excision`_). This follows from what each step is given; it was not measured by
+  resuming a run made with the earlier version.
+* *Error strategies.* If a configuration sets ``errorStrategy = 'ignore'`` for
+  ``DIANN_CALIBRATE`` and a calibration task fails, no values can be chosen and that search
+  does not start: the run ends without DIA-NN results (with Skyline on, it stops with a
+  ``Join mismatch`` error). It never searches without the three values. Set the three
+  parameters, or leave the error strategy at its default, which stops the run on the failure.
 
 
 Why a separate calibration step
@@ -224,12 +234,14 @@ Why a separate calibration step
 
 DIA-NN's author describes a cheaper way to get the same three numbers. In his step-by-step
 recipe for running DIA-NN on a cluster
-(`quantms issue 164 <https://github.com/bigbio/quantms/issues/164>`__, 2022, DIA-NN 1.8.1) the
+(`quantms issue 164 <https://github.com/bigbio/quantms/issues/164>`__, April 2022) the
 per-file step is run in automatic mode with ``--individual-mass-acc`` and
 ``--individual-windows``, and the library step then prints one line to read: "Averaged
-recommended settings for this experiment". The README on ``master``
+recommended settings for this experiment". Done that way it needs no extra searches. The README
+on ``master``
 (`DIA-NN 2.8 <https://github.com/vdemichev/DiaNN/blob/2e412e78714c472cf461c34ca331139100c4e918/README.md>`__)
-points users at that line. It needs no extra searches.
+points users at the same line, there as the result of a separate run on several representative
+files.
 
 The workflow does not do it that way. These reasons are **ours**:
 
@@ -259,8 +271,8 @@ one after another.
 
 **Why.** One job for the second pass searches the files in series, needs every MS file on one
 machine, and cannot be resumed part-way; with hundreds of files it becomes the longest step of
-the run. DIA-NN's author recommends splitting it for large experiments. README of the 2.3
-release and on ``master``
+the run. For large experiments DIA-NN's author recommends reproducing MBR in two steps. README
+of the 2.3 release and on ``master``
 (`2.3-era README <https://github.com/vdemichev/DiaNN/blob/6a082525fd/README.md>`__; not in
 earlier READMEs):
 
@@ -282,6 +294,12 @@ And elsewhere:
   identical but will be similar in performance)."
 * `quantms issue 164 <https://github.com/bigbio/quantms/issues/164>`__ (2022) gives the steps
   one by one.
+
+What the README describes "above" that sentence is an empirical library made from a selection
+of 20 to 100 good runs, then a search of the whole experiment with it. The workflow keeps the
+two steps but builds the library from every file and runs each step as one task per file,
+which is the layout of the quantms recipe. That combination is **ours**, not a recommendation
+of the author's.
 
 *Our measurements*, against DIA-NN's own one-job MBR on the same files with the same
 tolerances:
@@ -367,11 +385,13 @@ instead). It is also what the workflow passed to its one-job second pass before.
 
 **How much each step asks for.** The per-file steps ask for 8 CPUs; the second pass asks for
 less memory than the first (at least 8 GB against 16 GB), because it searches a small library.
-The author on this
+On how many cores such a search can use, the author
 (`issue 1669 <https://github.com/vdemichev/DiaNN/issues/1669>`__): "Library-based, second-pass,
 etc - it will often be that the actual search takes just several seconds, and the time-limiting
 steps are raw data load from disk, NN training, etc - in this case instances with may cores
-make little sense." (the typo is the original's). *Our measurements,* six files and a library
+make little sense." (the typo is the original's). He is speaking of searches that load raw
+data, not of the library and summary steps, and not of memory; those figures are ours.
+*Our measurements,* six files and a library
 of 3.1 million precursors: the second pass stayed under 1.2 GB and stopped getting faster
 beyond 8 threads on 2.3.0 and 4 on 1.8.1; the library and summary steps used at most 3 GB and 5
 cores. Their memory with hundreds of files has not been measured.
@@ -462,9 +482,20 @@ library made from DIA data, and DIA-NN's author says, repeatedly, not to use MBR
 made from them): with MBR on, 52,829 precursors against 53,985 with it off on DIA-NN 2.3.0, and
 43,295 against 48,581 on 1.8.1.
 
+*Our measurement of the whole change,* on real narrow-window data (the CSF files described
+under `The profiling mode of the narrow-window library`_, the earlier code against this one,
+tolerances the same on both sides): precursors at 1% global q-value in DIA-NN's report went
+from 2,580 to 3,686 on DIA-NN 1.8.1 and from 3,395 to 3,589 on 2.3.0. Two things about those
+numbers. On 1.8.1 most of the step is not new identifications: the earlier report held 3,243
+precursors in all, of which its second pass left 2,580 under 1% global q-value, and a single
+pass has the same 3,243 under it; only the rest, 3,243 to 3,686, comes from the profiling
+mode. And on 2.3.0 the number of precursors found in **all three** files fell, from 3,040 to
+2,826 (on 1.8.1 it rose, from 2,485 to 3,000): a single pass does not fill in across runs as
+MBR did.
+
 **What it means for you.**
 
-* Results of runs with narrow-window data change.
+* Results of runs with narrow-window data change, as measured above on one dataset.
 * The narrow-window search's files are published under ``diann/subset_library/``, and the
   library has a new name there (see :doc:`results`).
 * The ``.quant`` files in ``diann/``, which are also what is uploaded to Panorama, are those of
@@ -540,11 +571,16 @@ three wide-window files against each library gave:
      - 3,000
      - 2,776
      - 2,826
-   * - Protein groups at 1% global q-value
+   * - Protein groups those precursors belong to
      - 416
      - 477
      - 408
      - 412
+   * - Protein groups at 1% global protein-group q-value (``Global.PG.Q.Value``)
+     - 329
+     - 401
+     - 372
+     - 380
    * - Precursors in the Skyline document
      - 3,014
      - 3,423
@@ -594,7 +630,7 @@ that we found. The third follows from something he has said.
   are byte-for-byte what DIA-NN's built-in match-between-runs writes on 2.3.0.
   ``--direct-quant`` skips the training of DIA-NN's QuantUMS quantification, which nothing
   downstream uses: Skyline does the quantification. On DIA-NN 1.8.1 neither flag is passed and
-  protein inference stays on; the author says it happens at the final step there
+  protein inference stays on; in the author's recipe it happens at the final step
   (`quantms issue 164 <https://github.com/bigbio/quantms/issues/164>`__).
 * **File names are sorted before every step that takes more than one file.** DIA-NN's author
   says that the order of the runs affects the library made from DIA data (a minor effect) and
@@ -621,8 +657,9 @@ costs, DIA-NN's author, asked whether limiting the charge range to 2-3 reduces i
 (`discussion 446 <https://github.com/vdemichev/DiaNN/discussions/446>`__, 2022, about a
 phosphopeptide search with DIA-NN 1.8.1): "No or 1-2% loss of IDs in most cases".
 
-**Why not** ``--met-excision``. DIA-NN's README for the 2.x releases
-(`2.3-era README <https://github.com/vdemichev/DiaNN/blob/6a082525fd/README.md>`__) says of
+**Why not** ``--met-excision``. DIA-NN's README
+(`2.3-era README <https://github.com/vdemichev/DiaNN/blob/6a082525fd/README.md>`__; the 2.0
+README has the same sentence, and later ones say it in slightly different words) says of
 this option: "Always use this when the database contains actual proteins, rather than just a
 set of individual peptides." The workflow still leaves it out, and this is **our** choice:
 Skyline builds its peptide list by digesting the FASTA itself, and its digest has no N-terminal
@@ -639,6 +676,10 @@ enhancements.
   (or never searched) without a message.
 * If you want methionine-excised peptides in DIA-NN's own report, add ``--met-excision`` to
   ``diann.fasta_digest_params``. They will not reach the Skyline document.
+* **With a Carafe library the charge limit does not apply.** These parameters shape only the
+  library DIA-NN predicts. Carafe's own defaults still produce charge-4 precursors (600 of the
+  13,362 precursors of the final library in *our* one test, three files on DIA-NN 2.3.0), and
+  the default Skyline template drops them as before.
 * **A configuration made with the configuration builder keeps the old digest string.** The
   builder writes ``diann.fasta_digest_params`` into every DIA-NN configuration, so an existing
   file pins the value it was made with, and loading it into the new builder keeps it. To get

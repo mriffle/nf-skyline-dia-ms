@@ -1,0 +1,13 @@
+# Two calibration tasks complete; the third fails and its failure is ignored.
+tasks	DIANN_CALIBRATE	2
+file	diann/calibration/cf_a.stdout
+file	diann/calibration/cf_c.stdout
+# No values were chosen, so nothing may be searched: before the fix three first-pass
+# tasks ran here with "--qvalue 0.01" and no tolerance flag.
+no-file	diann/calibration/calibration.tsv
+tasks	DIANN_FIRST_PASS	0
+tasks	DIANN_ASSEMBLE_LIBRARY	0
+tasks	DIANN_SECOND_PASS	0
+tasks	DIANN_SUMMARY	0
+no-file	diann/first_pass/*
+no-file	diann/*.quant

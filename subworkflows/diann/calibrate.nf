@@ -250,6 +250,15 @@ workflow diann_calibrate {
             // The medians over every usable file found. In a `map`, so that its error is
             // printed as written, and silent when the run is being stopped, where the lists
             // hold only what had arrived (SPECIFICATION.md, "Checks inside channels").
+            //
+            // When the records are incomplete this yields no flags at all (see the filter
+            // below), never an empty flag string. Records are also incomplete in a run that
+            // is not being stopped: a calibration task that failed under
+            // `errorStrategy = 'ignore'` returns nothing and the run carries on. Nothing
+            // here can tell the two cases apart (Nextflow's session flags are set too late
+            // to rely on), so neither may let a search start: an empty string would run
+            // every DIA-NN step of the search with no tolerance flag, which is the
+            // behaviour the fixed values exist to prevent.
             calibration = ranked_files.combine(round_1).combine(round_2).combine(round_3)
                 .map { files, first, second, third ->
                     def records = first + second + third
@@ -274,7 +283,9 @@ workflow diann_calibrate {
                 .collectFile(name: 'calibration.tsv',
                              storeDir: "${params.output_directories.diann}/${publish_subdir}")
 
-            tolerance_flags = calibration.map { it.flags }
+            // No flags when calibration did not produce them: the value channel then stays
+            // empty and no search task of this search is created.
+            tolerance_flags = calibration.filter { it.flags }.map { it.flags }
         }
 
     emit:

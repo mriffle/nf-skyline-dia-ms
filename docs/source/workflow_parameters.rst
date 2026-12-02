@@ -237,7 +237,7 @@ The values a run used are written to ``calibration.tsv`` (see :doc:`results`), i
 
 Two things to know when resuming a run with ``-resume``:
 
-* A run that was started with a version of the workflow from before these parameters existed repeats every DIA-NN search step (not the library prediction), because the tolerance flags are new on every DIA-NN command.
+* A run that was started with a version of the workflow from before these parameters existed repeats every DIA-NN search step, because the tolerance flags are new on every DIA-NN command. Library prediction is repeated as well unless the configuration sets ``diann.fasta_digest_params`` itself, because that parameter's default changed at the same time.
 * If files are added to a run whose values were calibrated, a new file can be among the largest and move a median. The whole search then runs again, not only the new file. This is always possible when the run has no more files than ``diann.calibration_n_files``. To prevent it, copy the values from ``calibration.tsv`` into the parameters of that search before resuming.
 
 .. list-table:: Parameters for DIA-NN. All parameters in this section are optional.

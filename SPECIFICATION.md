@@ -666,9 +666,12 @@ comment at the place each is made in the source says the same in a few lines.
   search task starts until every file of the search is converted and calibration is done.
 - **The second pass is a per-file step, not one MBR job, on every DIA-NN version, with no
   opt-out parameter.** One job searched the files in series, needed every MS file on one
-  machine and could not be resumed part-way. The author recommends the two-step procedure
-  for large experiments (README 2.3 and `master`; issue 1669; discussions 1414 and 616; the
-  quantms recipe). Measured: on 2.3.0 the report and the library are byte-identical to
+  machine and could not be resumed part-way. For large experiments the author recommends
+  reproducing MBR in two steps, an empirical library and then a search with it (README 2.3
+  and `master`, where the library is made from a selection of runs); he says the two passes
+  can run on separate machines (issue 1669) and that MBR can be reproduced by hand
+  (discussions 1414 and 616). One task per file is the layout of his quantms recipe.
+  Building the library from every file in that layout is ours. Measured: on 2.3.0 the report and the library are byte-identical to
   built-in MBR; on 1.8.1 the library is identical and 0.3 to 0.9% of the rows of either
   report are missing from the other (0.3% with three files, 0.6% with six and the full
   FASTA, 0.8 to 0.9% with a Carafe library, one row with a user-supplied library), most of
@@ -749,6 +752,15 @@ Calibration mechanics worth knowing before changing them:
   channels without marking the session as aborted, and `toList` hands on what had arrived.
   Without the count, a failure in any other step was followed by a false "DIA-NN could not
   calibrate any file"
+- when the count is short the summary hands on **no** flags (`tolerance_flags` is filtered
+  and stays an empty value channel), never an empty flag string, so no search task of that
+  search is created. The count is also short in a run that is not stopping: a calibration
+  task that failed under `errorStrategy = 'ignore'` returns no record. An empty string there
+  ran every DIA-NN step of the search with no tolerance flag, exit status 0 and no
+  `calibration.tsv` (audit item R48, found by the pre-merge review).
+  `test-diann-calibration-failure-ignored.config` is the test; its stub marker is `calfail`.
+  With Skyline on, such a run ends with the `Join mismatch` lines of R23, because the
+  library Skyline waits for never arrives
 - a calibrated value is never rounded below one step (1 ppm, 0.5 ppm, 1 scan): DIA-NN reads
   0 as "choose automatically"
 - `DIANN_CALIBRATE` pipes DIA-NN's standard output to `tee` instead of using `> >(tee ...)`
@@ -1412,7 +1424,9 @@ from the execution trace, text in the published stub logs, and text in the rende
 script of a task. The calibration stubs make the interesting cases reachable: a file whose
 name contains `nocal` is recorded as one DIA-NN could not calibrate, and the fixture files in
 `test-resources/calibration-*-window/` differ in size, so the choice of the largest files and
-the fallback rounds are exercised. A `calibration-parser` job runs
+the fallback rounds are exercised. A file whose name contains `calfail` makes the calibration
+stub fail; `test-diann-calibration-failure-ignored.config` uses it, with the failure
+ignored, to show that no search starts without tolerance values. A `calibration-parser` job runs
 `test-resources/check-calibration-parser.sh`, the only test that shows the parser a real
 DIA-NN log.
 

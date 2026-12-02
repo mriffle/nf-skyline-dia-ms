@@ -153,11 +153,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 56 positive configs (each followed by the
+`.github/workflows/push-stub-run.yml` is the suite: 57 positive configs (each followed by the
 upload-manifest check and the [stub-expectations](#stub-expectations) check), 25 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 257 jobs.
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 260 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -269,6 +269,10 @@ Two things a stub can stand in for, and how:
   contains `nocal` as unusable (`test-resources/calibration-fallback-window/`,
   `calibration-nocal-window/`). Every other file "calibrates" to 14.6 / 4.3 / 7, which the
   workflow rounds to 15 / 4.5 / 7.
+- **A calibration task that fails.** The same stub exits 1 for a file whose name contains
+  `calfail` (`test-resources/calibration-failure-window/`).
+  `test-diann-calibration-failure-ignored.config` ignores that failure and checks that no
+  search task follows.
 - **File sizes.** Calibration takes the largest files. msconvert's stub writes empty mzML
   files, so configs that start from `.raw` cannot test the ordering; the mzML fixtures in
   `test-resources/calibration-window/` and the two `.d` directories in `ddir-window/` differ
@@ -326,7 +330,7 @@ npm run regen-schema && npm run typecheck && npm test
 
 Its coverage test fails if a schema parameter is unaccounted for. The diagram logic in
 `src/workflow/computeWorkflowGraph.ts` is mirrored by hand and nothing checks it. Measured:
-`npm test`, 643 tests, 20 seconds. That repository's `CLAUDE.md` is the authority.
+`npm test`, 658 tests, 20 seconds. That repository's `CLAUDE.md` is the authority.
 
 ## 5. The quoting check
 
@@ -605,8 +609,11 @@ Notes on these:
 - **GPF data volume.** `gpf` downloads all six narrow and three wide files (3.8 GB) and
   converts them to 5.5 GB of mzML. It has not been tried on a subset; a chromatogram library
   built from fewer than the six m/z ranges would not be a realistic one anyway.
-- **DIA-NN versions.** `gpf` and `local carafe` were run with the default DIA-NN 1.8.1 and
-  `local-batches` and `vendor-raw` with 2.3.0. The other combination of each is untested.
+- **DIA-NN versions.** `local-batches` and `vendor-raw` were run with DIA-NN 2.3.0 only.
+  `gpf` and `local carafe` have run with both images since the DIA-NN restructuring of
+  2026-12, but `gpf` on 2.3.0 only with both sets of tolerances pinned: calibration against
+  a parquet narrow-window library (`gpf + diann-2.3.0` with no tolerance set) has not been
+  run.
 - **DIA-NN tolerances.** With no tolerance parameter set, a DIA-NN scenario calibrates first:
   three more DIA-NN tasks for `local` and `pdc`, nine for `gpf` (six narrow, three wide).
   Add `diann-tolerances-pdc-181` or `diann-tolerances-pdc-230` (the second with

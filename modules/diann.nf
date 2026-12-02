@@ -358,8 +358,9 @@ process CARAFE_DIANN_SEARCH {
 //
 // The command is the per-file search command without any tolerance flag, the one form of an
 // automatic run that was tested. The values are read from DIA-NN's log, as its README tells
-// users to do ("it prints its recommendations"); 2.x READMEs name the lines: "Optimised mass
-// accuracy" and "Recommended MS1 mass accuracy". When DIA-NN cannot calibrate a file it still
+// users to do ("it prints its recommendations"); the READMEs of DIA-NN 2.0 and 2.3 name the
+// lines: "Optimised mass accuracy" and "Recommended MS1 mass accuracy" (later READMEs point
+// at another line, "Averaged recommended settings for this experiment"). When DIA-NN cannot calibrate a file it still
 // exits 0, so the task succeeds and records the file as unusable. Which log lines mark a file
 // as unusable is in the header of modules/diann_calibration_parser.sh.
 //
@@ -408,10 +409,18 @@ process DIANN_CALIBRATE {
 
     // Fixed values, so that the arithmetic done on them shows in the flags of the later
     // steps. A file whose name contains `nocal` is recorded as one DIA-NN could not
-    // calibrate, which is how the stub configs reach the fallback rounds.
+    // calibrate, which is how the stub configs reach the fallback rounds. A file whose name
+    // contains `calfail` makes the stub fail, which is how
+    // test-diann-calibration-failure-ignored.config gets a calibration task that returns no
+    // record.
     stub:
         def unusable = ms_file.name.contains('nocal')
+        def fail = ms_file.name.contains('calfail')
         """
+        if ${fail} ; then
+            echo "stub: the file name contains calfail" >&2
+            exit 1
+        fi
         touch "${ms_file.baseName}.stderr"
         echo "diann_params: ${diann_params}" > "${ms_file.baseName}.stdout"
         if ${unusable} ; then
@@ -568,11 +577,11 @@ process DIANN_ASSEMBLE_LIBRARY {
                failOnError: true, mode: 'copy'
     // This step and DIANN_SUMMARY read only the .quant files and the library. Measured on
     // six files with a 3.1-million-precursor starting library: at most 3 GB and 5 cores
-    // here, under 0.8 GB and 5 cores in the summary. DIA-NN's author on steps like these:
-    // "the time-limiting steps are raw data load from disk, NN training, etc - in this case
-    // instances with may cores make little sense" (the typo is his;
-    // https://github.com/vdemichev/DiaNN/issues/1669). Their memory with hundreds of files
-    // has not been measured, hence the multiplication by the attempt number.
+    // here, under 0.8 GB and 5 cores in the summary. These figures are our measurement;
+    // DIA-NN's author has said nothing about these two steps that we found (his remark in
+    // issue 1669, quoted at the per-file search, is about searches that load raw data).
+    // Their memory with hundreds of files has not been measured, hence the multiplication
+    // by the attempt number.
     cpus   8
     memory { (Math.max(16.0, ((spectral_library.size() + get_total_file_sizes(quant_files)) / (1024 ** 3)) * 2.0) * task.attempt).GB }
     time   { 4.h * task.attempt }
@@ -653,7 +662,7 @@ process DIANN_ASSEMBLE_LIBRARY {
 //
 // `--no-prot-inf` is passed for a parquet library. Ours entirely: with it the report is
 // byte-identical to the one built-in match-between-runs writes on DIA-NN 2.3.0. On 1.8.1
-// protein inference stays on; the author says it happens at this final step there
+// protein inference stays on; in the author's cluster recipe it happens at this final step
 // (https://github.com/bigbio/quantms/issues/164). Which case applies is read from the type
 // of the library file at run time (diann_summary_names_script), not from the image tag.
 //

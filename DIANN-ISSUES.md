@@ -1140,3 +1140,42 @@ One departure in how the gates were run: in gates 4.3, 4.4 and 4.5 the DIA-NN ta
 sides were found in the cache left by gate 4.1 (the same three files and settings, in the same
 lanes), so those three gates show the PDC, metadata, minimize and batch paths with the new
 structure but are not a second execution of DIA-NN.
+
+## 11. Pre-merge review (2026-12-01)
+
+An independent review of the branch (workflow `0d7fb2f`, GUI `219b1cc`) was made before the
+merge to `main`. Its findings were checked one by one and dealt with in the commit that
+added this section. The sections above are left as written; where they disagree with this
+list, this list and the documents it names are right.
+
+- **One code defect, fixed** (audit item R48): with `errorStrategy = 'ignore'` on
+  `DIANN_CALIBRATE`, a failed calibration task let the whole search run with no tolerance
+  flags. An incomplete calibration now starts no search.
+  `test-diann-calibration-failure-ignored.config` is its test.
+- **Statements corrected in the docs, `SPECIFICATION.md` and source comments:** a run
+  resumed across this work does repeat library prediction when the digest default is in use
+  (two places said it does not); the README's two-step advice for large experiments is
+  about a library made from a selection of runs, so the per-file layout is the quantms
+  recipe's and the combination is ours (it was called "exactly this"); the issue 1669
+  remark on cores is about searches that load raw data, not about the library and summary
+  steps; the README versions that name the calibration log lines and that carry the
+  `--met-excision` sentence word for word are 2.0 and 2.3, not every 2.x; quantms issue 164
+  names no DIA-NN version; the sentence in section 7 that DIA-NN's author calls
+  demultiplexing unnecessary has no saved source (audit item R34 no longer says it).
+- **Numbers relabelled or added:** the "protein groups" row of the profiling table counted
+  the groups of precursors under 1% precursor q-value, and the counts at 1% protein-group
+  q-value are now beside it; the narrow-window section now says that on 1.8.1 most of the
+  rise in precursors is the old second pass no longer re-scoring them, and that on 2.3.0
+  fewer precursors are found in all three files.
+- **About the evidence, not the code.** The gates of items 3 to 5 were run on working copies
+  made before the commits. Compared with the committed tree, and leaving comments aside,
+  the item 5 copy differs in two places only: the profiling mode of the narrow-window
+  library (`--id-profiling` there; gates 3.1 and 3.3 ran that mode too) and the "Too few
+  confident identifications" rule of the calibration parser. The item 3 and item 4 copies
+  also had `concat` where the commits have `mix`. In the scale check and the timing table
+  of gate 4.2 only `DIANN_BUILD_LIB` and the old `DIANN_MBR` had 12 CPUs and 28 GB; every
+  other DIA-NN step ran with its own request (8 CPUs). The row counts of gate 4.x count rows
+  missing from one report, not rows whose quantity differs. The review's report is kept
+  with the rest of the evidence (`REVIEW-2026-12-01.md` beside `CLOSING-NOTE.md`).
+- **Not run on the final code:** narrow-window data on DIA-NN 2.x with no tolerance set,
+  that is, calibration against a parquet narrow-window library.

@@ -63,6 +63,7 @@ jobs:
           'test-diann-partial-tolerances.config',
           'test-diann-calibration-n-files.config',
           'test-diann-calibration-fallback.config',
+          'test-diann-calibration-failure-ignored.config',
           'test-diann-search-params-null.config',
           'test-diann-carafe-fixed-tolerances.config',
           'test-diann-narrow-window-tolerances.config',
