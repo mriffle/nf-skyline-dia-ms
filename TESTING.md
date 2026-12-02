@@ -611,9 +611,10 @@ Notes on these:
   built from fewer than the six m/z ranges would not be a realistic one anyway.
 - **DIA-NN versions.** `local-batches` and `vendor-raw` were run with DIA-NN 2.3.0 only.
   `gpf` and `local carafe` have run with both images since the DIA-NN restructuring of
-  2026-12, but `gpf` on 2.3.0 only with both sets of tolerances pinned: calibration against
-  a parquet narrow-window library (`gpf + diann-2.3.0` with no tolerance set) has not been
-  run.
+  2026-12. `gpf diann-2.3.0` with no tolerance set (so with calibration against the parquet
+  narrow-window library) took 10 minutes with the downloads and mzML cached, beside one other
+  workflow: 36 tasks, `diann/subset_library/subset_library.parquet`, and a `final.sky.zip`
+  with 418 proteins, 2,936 peptides and 3,333 precursors (2026-12-01).
 - **DIA-NN tolerances.** With no tolerance parameter set, a DIA-NN scenario calibrates first:
   three more DIA-NN tasks for `local` and `pdc`, nine for `gpf` (six narrow, three wide).
   Add `diann-tolerances-pdc-181` or `diann-tolerances-pdc-230` (the second with

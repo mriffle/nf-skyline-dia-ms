@@ -1177,5 +1177,17 @@ list, this list and the documents it names are right.
   other DIA-NN step ran with its own request (8 CPUs). The row counts of gate 4.x count rows
   missing from one report, not rows whose quantity differs. The review's report is kept
   with the rest of the evidence (`REVIEW-2026-12-01.md` beside `CLOSING-NOTE.md`).
-- **Not run on the final code:** narrow-window data on DIA-NN 2.x with no tolerance set,
-  that is, calibration against a parquet narrow-window library.
+- **Real runs made after the review**, with the maintainer's go-ahead, on the review commit
+  (`1697373`), Nextflow 25.10.4, all exit 0 with only the expected DIA-NN warnings:
+  - `gpf diann-2.3.0` with no tolerance set, the one combination no earlier run had covered
+    (calibration against a parquet narrow-window library). 36 tasks; all five narrow-window
+    and all three wide-window calibration files usable; values 14 / 17 / 7 and 20 / 10 / 5;
+    document 418 proteins, 2,936 peptides, 3,333 precursors.
+  - `local` with one raw file renamed to contain spaces, on 1.8.1 and on 2.3.0, tolerances
+    calibrated: every DIA-NN step completed, and the documents have the counts of the same
+    runs without the space (10,379 and 11,393 precursors).
+  - `local` on `main` (`3ff33ab`), then resumed in the same lane on the branch (1.8.1): only
+    the metadata placeholder and one checksum task were cached. Library prediction (807,182
+    to 581,528 precursors), calibration, both passes, BlibBuild and Skyline all ran; the
+    mzML files came from the conversion cache. Document precursors 10,585 to 10,379.
+  The archives are under `review-2026-12-01/` beside the review report.

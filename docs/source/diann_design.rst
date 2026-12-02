@@ -220,8 +220,10 @@ Setting the three parameters avoids all of this.
   new on every DIA-NN command, so a resumed run repeats every DIA-NN search step. Library
   prediction is repeated as well, unless your configuration sets ``diann.fasta_digest_params``
   itself: its default changed at the same time (see `The default digest: charge 2 and 3, and
-  no methionine excision`_). This follows from what each step is given; it was not measured by
-  resuming a run made with the earlier version.
+  no methionine excision`_). *Our measurement* (three files, DIA-NN 1.8.1, default digest): a
+  run made with the earlier version and resumed with this one repeated library prediction and
+  every DIA-NN, BlibBuild and Skyline step. Only the converted mzML files, which are kept in
+  a cache of their own, were reused.
 * *Error strategies.* If a configuration sets ``errorStrategy = 'ignore'`` for
   ``DIANN_CALIBRATE`` and a calibration task fails, no values can be chosen and that search
   does not start: the run ends without DIA-NN results (with Skyline on, it stops with a

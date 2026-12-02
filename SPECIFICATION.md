@@ -1307,7 +1307,12 @@ that passes a tool a file name that does not exist still passes every stub confi
 Tools that needed nothing: msconvert, DIA-NN (1.8.1 and 2.3.0), EncyclopeDIA's per-file
 search and library conversion, BlibBuild, Carafe, Cascadia, `dia_qc validate` and
 `metadata_convert`, `PDC_client` and SkylineCmd all accept names with spaces when they are
-given them correctly.
+given them correctly. After the DIA-NN restructuring of 2026-12 this was checked again for
+the steps it added, with real runs on DIA-NN 1.8.1 and 2.3.0 in which one MS file had
+spaces in its name: `DIANN_CALIBRATE`, both per-file passes and the two steps that are given
+file names instead of files (`DIANN_ASSEMBLE_LIBRARY`, `DIANN_SUMMARY`, which must find
+`<MS file name>.quant` by that name) all completed, and the documents had the same counts
+as with the plain name.
 
 Changing a process script:
 
