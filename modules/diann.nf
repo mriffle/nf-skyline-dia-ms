@@ -239,8 +239,13 @@ parse_diann_calibration_log '${log_name}' '${ms_file_name}' > '${record_name}'
 """
 }
 
+// Published with the search it belongs to: Carafe's own DIA-NN search when it is called from
+// the Carafe workflow (task name `carafe:DIANN_BUILD_LIB`), the main search otherwise. The
+// path is a closure over the task name and not over a new input, because a new input would
+// change the task hash and make a resumed run repeat library prediction and all that follows.
 process DIANN_BUILD_LIB {
-    publishDir params.output_directories.diann, failOnError: true, mode: 'copy'
+    publishDir path: { task.process.startsWith('carafe:') ? "${params.result_dir}/carafe/diann_search" : params.output_directories.diann },
+               failOnError: true, mode: 'copy'
     label 'process_high'
     container params.images.diann
     cache 'deep' // base this on file content
@@ -275,12 +280,14 @@ process DIANN_BUILD_LIB {
         """
 }
 
-// Published to its own directory. It used to publish to the top level of the DIA-NN
-// results, where its diann.stdout and diann.stderr and those of the main search overwrote
-// each other. A publishDir change does not alter the task hash, so this does not make a
-// resumed run repeat Carafe's search or training.
+// Published under Carafe's results, beside the library it predicts from (DIANN_BUILD_LIB,
+// above), so that the DIA-NN results directory holds the main search only. It used to
+// publish to the top level of the DIA-NN results, where its diann.stdout and diann.stderr
+// and those of the main search overwrote each other, and then to diann/carafe_search/. A
+// publishDir change does not alter the task hash, so this does not make a resumed run repeat
+// Carafe's search or training.
 process CARAFE_DIANN_SEARCH {
-    publishDir "${params.output_directories.diann}/carafe_search", failOnError: true, mode: 'copy'
+    publishDir "${params.result_dir}/carafe/diann_search", failOnError: true, mode: 'copy'
     label 'process_high'
     container params.images.diann
     cache 'lenient'

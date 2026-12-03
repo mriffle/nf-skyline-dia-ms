@@ -123,10 +123,6 @@ This directory contains the output of DIA-NN when ``search_engine = 'diann'``. T
   (``sample.mzML.quant``). These are the results of the second pass: the search against the
   empirical library (or against the subset library, when a chromatogram-library / subset search
   was performed). Before December 2026 the files here were the first-pass results.
-- ``carafe_search/`` - When Carafe makes the library and runs its own DIA-NN search first: the
-  report of that search (``carafe_input.tsv`` or ``carafe_input.parquet``) and its logs. Before
-  December 2026 these were written to ``diann/`` itself, where the logs and those of the main
-  search overwrote each other.
 - ``first_pass/`` - The first half of the search: the ``.quant`` file and log of each file's
   search against the starting library, the empirical library built from them
   (``first_pass_library.tsv.speclib`` with DIA-NN 1.8.1, ``first_pass_library.parquet`` with
@@ -153,6 +149,40 @@ This directory contains the output of DIA-NN when ``search_engine = 'diann'``. T
   ``calibration/`` above. Its values belong in the ``diann.chrom_lib_*`` parameters.
 
 When the Skyline branch is enabled, DIA-NN's results are also packaged into a ``.blib`` for Skyline import.
+
+When Carafe makes the library, the DIA-NN search it runs first is not published here but in
+``carafe/diann_search`` (below), so this directory holds the main search only.
+
+``carafe`` Subdirectory
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+This directory is present when Carafe makes the spectral library (``carafe.spectra_file``,
+``carafe.spectra_dir``, ``carafe.pdc_files`` or ``carafe.pdc_n_files`` is set). It contains:
+
+- ``carafe_spectral_library.tsv`` - The spectral library Carafe made, which the search then uses.
+- ``carafe.stdout`` / ``carafe.stderr`` - The command-line and error output of Carafe.
+- ``parameter.txt`` - The parameters Carafe ran with, as Carafe wrote them.
+- ``carafe_version.txt`` - The version of Carafe used.
+
+``carafe/diann_search`` Subdirectory
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Carafe is trained on the results of a DIA-NN search of its input files. Unless you supply those
+results yourself (``carafe.peptide_results_file``), the workflow runs that search first and
+publishes it here. This is a separate search from the one in ``diann``, and it is published here
+whichever ``search_engine`` is used. It contains:
+
+- ``carafe_input.tsv`` or ``carafe_input.parquet`` - The precursor report of the search, which is
+  what Carafe is given (``.tsv`` with DIA-NN 1.8.1, ``.parquet`` with DIA-NN 2.x).
+- ``*.predicted.speclib`` - The library DIA-NN predicted from the FASTA file for this search,
+  named after the FASTA file.
+- ``predict_lib.stdout`` / ``predict_lib.stderr`` - The output of DIA-NN while predicting that library.
+- ``diann.stdout`` / ``diann.stderr`` - The output of DIA-NN during the search.
+- ``output_file_stats.txt`` - The checksum and size of the MS files searched and of the report.
+
+Before December 2026 these files were written to ``diann``: the report and logs to ``diann``
+itself at first, where the logs and those of the main search overwrote each other, then to
+``diann/carafe_search``; the predicted library and its logs to ``diann`` itself. Resuming a run
+that was started before the change writes them to the new place without repeating the search,
+and leaves the old copies where they were.
 
 ``msconvert`` Subdirectory
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

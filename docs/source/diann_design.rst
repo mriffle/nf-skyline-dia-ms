@@ -725,5 +725,7 @@ Carafe's search and training run again when the run is resumed. And Carafe's tra
 be different data from the files being quantified, so values that suit one may not suit the
 other.
 
-The outputs of this search are published in ``diann/carafe_search/``. They used to be written
-to ``diann/`` itself, where its logs and those of the main search overwrote each other.
+The outputs of this search, and the library DIA-NN predicts for it, are published in
+``carafe/diann_search/``, so that ``diann/`` holds the main search only. The search outputs used
+to be written to ``diann/`` itself, where its logs and those of the main search overwrote each
+other, and for a short time to ``diann/carafe_search/``.

@@ -461,6 +461,8 @@ Current Carafe behavior:
   - `carafe.peptide_results_file`
 - if `carafe.peptide_results_file` is absent, a small DIA-NN build-lib + search step creates
   the peptide-results input
+  - both steps publish to `<result_dir>/carafe/diann_search/`, not to `diann/`; Carafe itself
+    publishes to `<result_dir>/carafe/`
 - the output library format is chosen from `params.search_engine`
   - `diann` if the search engine is DIA-NN
   - `diann` by default when `search_engine == null`
@@ -812,21 +814,26 @@ Output naming by DIA-NN version:
   `test-diann-v2-naming.config` covers the newer names. The `BLIB_BUILD_LIBRARY` stub runs the
   same renaming as the real script, so a consumer that handles only one set fails in CI.
 
-Published layout (`<result_dir>/diann/`):
+Published layout (`<result_dir>/diann/`, and `<result_dir>/carafe/diann_search/` for Carafe's own search):
 
 | Location | Contents |
 |---|---|
-| `diann/` | `quant.*`, `quant.*.speclib`, the second-pass `.quant` file and log of each file to be quantified, `diann.stdout` / `diann.stderr` of the summary step, `diann_version.txt`, `output_file_stats.txt`, the `.blib`, the predicted speclib and its logs |
+| `diann/` | `quant.*`, `quant.*.speclib`, the second-pass `.quant` file and log of each file to be quantified, `diann.stdout` / `diann.stderr` of the summary step, `diann_version.txt`, `output_file_stats.txt`, the `.blib`, the predicted speclib and its logs (the main search's: see `carafe/diann_search/`) |
 | `diann/calibration/` | per-file calibration logs and `calibration.tsv` |
 | `diann/first_pass/` | without narrow-window data: first-pass `.quant` files and logs, the assemble logs, the empirical library (`first_pass_library.*`) and its report |
-| `diann/carafe_search/` | `CARAFE_DIANN_SEARCH` outputs (they used to land in `diann/` and overwrite the main search's logs) |
+| `carafe/diann_search/` | not under `diann/`: Carafe's own DIA-NN search. `CARAFE_DIANN_SEARCH` outputs, and the predicted speclib and logs of the `DIANN_BUILD_LIB` call in `workflows/carafe.nf`. (The search outputs used to land in `diann/` and overwrite the main search's logs, and then in `diann/carafe_search/`; the speclib was in `diann/` until 2026-12-03) |
 | `diann/subset_library/` | everything from the narrow-window search: first-pass `.quant` files and logs, the assemble logs, the library, its report, and its own `calibration/` |
 
 The per-file search, `DIANN_ASSEMBLE_LIBRARY` and `DIANN_CALIBRATE` publish to different
 places depending on where they are called, so they take a `val publish_subdir` input and
 their `publishDir` path is a closure over it (works on the three Nextflow versions of the
-matrix). The files uploaded to Panorama keep their names; the uploaded `.quant` files are
-the second-pass ones (they were the first-pass ones while `DIANN_MBR` existed).
+matrix). `DIANN_BUILD_LIB` does too, but its closure reads the task name
+(`task.process.startsWith('carafe:')`) and it has no such input: a new input would change its
+task hash, and a resumed run would repeat library prediction and everything after it. If the
+Carafe workflow is ever renamed or nested, that test must change with it
+(`test-diann-carafe-fixed-tolerances.config` checks where the files land). The files
+uploaded to Panorama keep their names; the uploaded `.quant` files are the second-pass ones
+(they were the first-pass ones while `DIANN_MBR` existed).
 
 File checksums: the steps that have no MS files cannot hash them, so `DIANN_SECOND_PASS`
 writes one record per MS file (`val hash_ms_file`; name, md5, size, in the format of
