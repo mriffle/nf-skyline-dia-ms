@@ -235,6 +235,42 @@ Calibration adds run time (the calibration files are searched twice, and no sear
 The values a run used are written to ``calibration.tsv`` (see :doc:`results`), in a form that can be copied into these parameters.
 :doc:`diann_design` explains how this works, what it costs and why it is done this way.
 
+DIA-NN's author publishes mass accuracies for some instruments in the DIA-NN README.
+These are his values, not measurements made with this workflow, and the READMEs that give them are for DIA-NN 2.x (the workflow's default DIA-NN is 1.8.1, whose README has no such list):
+
+.. list-table:: Mass accuracies from the DIA-NN README, in ppm (read 2026-11-30)
+   :widths: 34 16 16 34
+   :header-rows: 1
+
+   * - Instrument
+     - MS2 (``diann.mass_acc``)
+     - MS1 (``diann.mass_acc_ms1``)
+     - In the README of
+   * - timsTOF
+     - 15
+     - 15
+     - DIA-NN 2.0 and later
+   * - Orbitrap Astral
+     - 10
+     - 4
+     - DIA-NN 2.0 and later. From 2.5 on the README adds that the MS1 value assumes 240k MS1 resolution.
+   * - TripleTOF 6600, ZenoTOF
+     - 20
+     - 20
+     - DIA-NN 2.5 and later. The READMEs of 2.0 to 2.3 gave 12 for MS1.
+   * - Orbitrap at 240k / 120k / 60k / 30k resolution
+     - 4 / 7 / 10 / 15
+     - 4 / 7 / 10 / 15
+     - DIA-NN 2.5 and later, as "a good starting point". The README of 2.8 says to use the resolution of the MS1 scans for MS1 and that of the MS/MS scans for MS2.
+
+The versions quoted are the `2.3-era README <https://github.com/vdemichev/DiaNN/blob/6a082525fd/README.md>`__ and the README of `DIA-NN 2.8 <https://github.com/vdemichev/DiaNN/blob/2e412e78714c472cf461c34ca331139100c4e918/README.md>`__.
+For other instruments (the 2.3-era README names Q Exactive and Exploris), or to get the best values for a particular method, the README says to run DIA-NN on several representative runs and read what it reports; that is what the workflow's calibration does, and ``calibration.tsv`` has the result.
+No scan window is published per instrument: the README describes it as "the approximate number of DIA cycles during the elution time of an average peptide".
+If you set the two mass accuracies and leave ``diann.scan_window`` unset, calibration still runs, and your two values are used with the calibrated scan window.
+
+The values calibration arrives at need not equal the published ones.
+They depend on the library that is searched and on the DIA-NN version as well as on the instrument: for the Orbitrap test data of this workflow the calibrated MS2 value ranged from 10 to 20 ppm.
+
 Two things to know when resuming a run with ``-resume``:
 
 * A run that was started with a version of the workflow from before these parameters existed repeats every DIA-NN search step, because the tolerance flags are new on every DIA-NN command. Library prediction is repeated as well unless the configuration sets ``diann.fasta_digest_params`` itself, because that parameter's default changed at the same time.
