@@ -330,7 +330,7 @@ npm run regen-schema && npm run typecheck && npm test
 
 Its coverage test fails if a schema parameter is unaccounted for. The diagram logic in
 `src/workflow/computeWorkflowGraph.ts` is mirrored by hand and nothing checks it. Measured:
-`npm test`, 658 tests, 20 seconds. That repository's `CLAUDE.md` is the authority.
+`npm test`, 715 tests (2026-12-03), 20 seconds. That repository's `CLAUDE.md` is the authority.
 
 ## 5. The quoting check
 
