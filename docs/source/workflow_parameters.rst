@@ -115,7 +115,7 @@ The ``params`` Section
        Default: ``'encyclopedia'``.
    * -
      - ``replicate_metadata``
-     - Metadata annotations for each ``raw`` or ``mzML`` file. Can be in ``tsv`` or ``csv`` format. See the :ref:`replicate_metadata` section for details of how the file should be formatted. If a metadata file is specified it will be used to add annotations to the final Skyline document and can be used to color PCA plots in the QC report by specifying the ``qc_report.color_vars`` parameter. If this parameter is set to ``null`` the skyline document annotation step is skipped.
+     - Metadata annotations for each ``raw`` or ``mzML`` file. Can be in ``tsv`` or ``csv`` format. See the :ref:`replicate_metadata` section for details of how the file should be formatted, and of the check made on it at the start of the run. If a metadata file is specified it will be used to add annotations to the final Skyline document and can be used to color PCA plots in the QC report by specifying the ``qc_report.color_vars`` parameter. If this parameter is set to ``null`` the skyline document annotation step is skipped.
    * -
      - ``msconvert_only``
      - If set to ``true``, the workflow resolves MS inputs (downloading and converting RAW or extracting Bruker ``.d.zip`` as needed), optionally uploads them to PanoramaWeb if ``panorama.upload`` is also set, and then exits. No search, Skyline document, QC report, or library generation is performed. Useful for pre-staging mzML files. Default: ``false``.
@@ -691,7 +691,7 @@ Differences in result files in multi batch mode
 Providing replicate metadata
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The ``replicate_metadata`` file can be a ``tsv`` or ``csv`` file where the first column has the header ``Replicate``. The values under the replicate column should match exactly the names of the mzML or raw files which will be in the Skyline document. The headers of subsequent columns are the names of each metadata variable and the values in each column are the annotations corresponding to each replicate.
+The ``replicate_metadata`` file can be a ``tsv`` or ``csv`` file where the first column has the header ``Replicate``. The values under the replicate column should match exactly the names of the mzML or raw files which will be in the Skyline document, with or without the file extension. The headers of subsequent columns are the names of each metadata variable and the values in each column are the annotations corresponding to each replicate.
 
 .. list-table:: Example replicate metadata file format
    :widths: 20 20 20
@@ -709,6 +709,50 @@ The ``replicate_metadata`` file can be a ``tsv`` or ``csv`` file where the first
    * - replicate_3.raw
      - IBQC
      - Pool
+
+The file is checked at the start of the run, before the search, so that a problem with it
+stops the run in the first minute and not hours later when the Skyline document is annotated.
+
+Some problems are repaired for you. The run goes on with a cleaned copy of the file, and your
+own file is not changed:
+
+- completely blank rows, and blank lines above the header;
+- columns that have no header and no values (a spreadsheet export often ends with a few);
+- spaces before or after a column name or a replicate name;
+- the byte-order mark that Excel puts at the start of a file saved as "CSV UTF-8".
+
+Everything else stops the run, with a message that names the line or the column:
+
+- a row with fewer or more cells than the header;
+- two columns with the same name, or a column that has values but no name;
+- the same replicate on two rows, or a row with values but no replicate name;
+- an MS file of the run that has no row. Rows for samples that are not in the run are fine: one
+  metadata file can serve several runs;
+- a first column that is not named ``Replicate`` (the capital R matters);
+- a double quote or a line break in a column name, a replicate name or a value. Skyline cannot
+  import either. Commas, spaces and non-English letters are fine;
+- a file with no annotation columns, a file that is not UTF-8 text, or a file whose name does
+  not end in ``.tsv`` or ``.csv`` in lower case;
+- a metadata variable named by ``qc_report.color_vars`` or one of the ``batch_report``
+  parameters that is not a column of the file.
+
+After fixing the file, start the workflow again with ``-resume``; the work already done is kept.
+
+The cleaned copy and a report listing every repair are written to the ``replicate_metadata``
+subdirectory of the results (see :doc:`results`). The cleaned copy is what the annotations are
+made from, and what is uploaded to PanoramaWeb with the run.
+
+.. note::
+
+    A replicate name may contain a dot: for ``Sample_1.5ug.raw`` write either ``Sample_1.5ug``
+    or ``Sample_1.5ug.raw``. In the cleaned copy such a name is always written with its
+    extension, which is how the step that follows needs it.
+
+.. note::
+
+    Two more formats are accepted, though seldom needed: a ``.json`` file of the form
+    ``{"replicate": {"variable": value}}``, and an annotations ``.csv`` exported from Skyline
+    (its first header is ``ElementLocator``).
 
 
 The ``profiles`` Section

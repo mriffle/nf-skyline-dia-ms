@@ -1,0 +1,12 @@
+# Replicate metadata from Panorama: fetched by the authenticated step, then validated, and
+# known by its decoded name from there on.
+tasks	PANORAMA_GET_REPLICATE_METADATA	1
+tasks	PANORAMA_PUBLIC_GET_REPLICATE_METADATA	0
+tasks	VALIDATE_REPLICATE_METADATA	1
+script-contains	VALIDATE_REPLICATE_METADATA	validated/my replicate metadata.tsv
+file	replicate_metadata/my replicate metadata.tsv
+file	replicate_metadata/my replicate metadata.validation_report.txt
+no-file	replicate_metadata/validated/**
+file	skyline/import-spectra/my replicate metadata.annotations.csv
+file	skyline/final_documents/final_annotated.sky.zip
+log-contains	replicate_metadata/validate_metadata.stdout	metadata_validate_options: 

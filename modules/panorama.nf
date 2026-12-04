@@ -206,6 +206,47 @@ process PANORAMA_GET_FILE {
     """
 }
 
+/*
+ * One file that is not an MS file, from Panorama Public: the replicate metadata.
+ *
+ * The same download as PANORAMA_GET_FILE, with Panorama's published public key instead of
+ * the user's. There is no storeDir, unlike the MS file downloads: the file is small, and a
+ * cached copy would hide an edit made to it between two runs.
+ */
+process PANORAMA_PUBLIC_GET_FILE {
+    label 'process_low_constant'
+    label 'error_retry'
+    container params.images.panorama_client
+    publishDir params.output_directories.panorama, failOnError: true, mode: 'copy', pattern: "*.stdout"
+    publishDir params.output_directories.panorama, failOnError: true, mode: 'copy', pattern: "*.stderr"
+
+    input:
+        val(web_dav_url)
+
+    output:
+        path("${panorama_file_name(web_dav_url)}"), emit: panorama_file
+        path("*.stdout"), emit: stdout
+        path("*.stderr"), emit: stderr
+
+    script:
+        file_name = panorama_file_name(web_dav_url)
+        """
+        echo "Downloading ${file_name} from Panorama Public..."
+            ${exec_java_command(task.memory)} \
+            -d \
+            -w "${panorama_request_url(web_dav_url)}" \
+            -k "${params.panorama.public.key}" \
+            > >(tee "panorama-get-${file_name}.stdout") 2> >(tee "panorama-get-${file_name}.stderr" >&2)
+        echo "Done!" # Needed for proper exit
+        """
+
+    stub:
+    """
+    touch "${panorama_file_name(web_dav_url)}"
+    touch stub.stderr stub.stdout
+    """
+}
+
 process PANORAMA_GET_MS_FILE {
     label 'process_low_constant'
     label 'error_retry'

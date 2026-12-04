@@ -688,6 +688,10 @@
           "type": "string",
           "default": "quay.io/mauraisa/dia_qc_report:2.6.0"
         },
+        "metadata_validate": {
+          "type": "string",
+          "default": "quay.io/protio/nf-skyline-dia-ms-metadata-validate:0.1.0"
+        },
         "proteowizard": {
           "type": "string",
           "default": "quay.io/mauraisa/pwiz-skyline-i-agree-to-the-vendor-licenses:skyline_daily_25.0.9.97-ae4c997"

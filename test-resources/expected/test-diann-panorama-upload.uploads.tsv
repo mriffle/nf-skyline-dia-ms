@@ -11,6 +11,7 @@ stub.stdout	<RUN>/results/diann
 template.sky.zip	<RUN>/input-files
 test-diann-panorama-upload.config	<RUN>
 test-replicate-metadata.tsv	<RUN>/input-files
+test-replicate-metadata.validation_report.txt	<RUN>/input-files
 test.fasta	<RUN>/input-files
 test.predicted.speclib	<RUN>/results/diann
 test_narrow1.mzML	<RUN>/results/msconvert/Plate1

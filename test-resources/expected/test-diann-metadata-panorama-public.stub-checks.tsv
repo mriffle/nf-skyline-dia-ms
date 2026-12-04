@@ -1,0 +1,9 @@
+# Replicate metadata from Panorama Public: fetched with the public key, then validated.
+tasks	PANORAMA_PUBLIC_GET_REPLICATE_METADATA	1
+tasks	PANORAMA_GET_REPLICATE_METADATA	0
+tasks	VALIDATE_REPLICATE_METADATA	1
+file	replicate_metadata/replicate_metadata.csv
+file	replicate_metadata/replicate_metadata.validation_report.txt
+file	skyline/import-spectra/replicate_metadata.annotations.csv
+# Every report parameter reaches the validator, one option per value, each value quoted.
+log-contains	replicate_metadata/validate_metadata.stdout	metadata_validate_options: --batch1 'Plate' --batch2 'Donor'\''s age' --color-var 'Condition' --color-var 'Sample Type' --covariate-var 'Sex' --control-key 'Sample Type' --control-value 'QC' --control-value 'Pool 1'

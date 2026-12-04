@@ -6,10 +6,14 @@
 #
 #   check        show free space, tools and what the cache already holds
 #   fetch        download the FASTA and the Skyline report templates; build the reduced FASTA
-#                and the replicate metadata table
+#                and the replicate metadata tables
+#   metadata     (re)write the replicate metadata tables only: the plain one, and the ones
+#                that test the metadata validator (a damaged copy it must repair, one with a
+#                repeated column it must refuse, one for MS files with a dot in their names)
 #   local-raw    copy the PDC raw files the workflow downloaded into data/raw
 #   derived      make the inputs that are cut from the cached mzML files: the short mzML
-#                files for Cascadia, the Carafe input, and the synthetic Bruker .d.zip
+#                files for Cascadia (and the same files under names with a dot in them), the
+#                Carafe input, and the synthetic Bruker .d.zip
 #   keep-lib <case>   keep the .blib a DIA-NN case published as the library for the
 #                EncyclopeDIA and no-search scenarios
 #   images <core|all>  pull the container images and record their digests
@@ -37,6 +41,9 @@ PDC_FILES=(
     'CPTAC_PDA_BioTEXT_DIA_JHU_C3N-02754_NAT_bulk.raw'
     'CPTAC_PDA_BioTEXT_DIA_JHU_C3N-02996_Stroma_Tumor_curls.raw'
 )
+
+# The short mzML files again, under names with a dot before the extension (dotted-names.config).
+DOTTED_NAMES=('PDA_NAT_curls_0.5ug' 'PDA_NAT_bulk_1.5ug')
 
 case "$HOME_DIR" in
     /tmp/*|/var/tmp/*) echo "NFDIA_TEST_HOME is in a temporary directory: $HOME_DIR" >&2; exit 1 ;;
@@ -102,20 +109,56 @@ cmd_fetch() {
             mv "$DATA/skyr/$name.part" "$DATA/skyr/$name"
         fi
     done
-    # Replicate metadata for the three raw files (replicate = file name without .raw).
-    mkdir -p "$DATA/metadata"
-    {
-        printf 'Replicate\tsample_type\tprep\n'
-        printf '%s\tNAT\tcurls\n' "${PDC_FILES[0]%.raw}"
-        printf '%s\tNAT\tbulk\n' "${PDC_FILES[1]%.raw}"
-        printf '%s\tTumor\tcurls\n' "${PDC_FILES[2]%.raw}"
-    } > "$DATA/metadata/replicate_metadata.tsv"
+    write_metadata
     # Batch assignment for the PDC files (pdc.batch_file).
     {
         printf 'file_name\tbatch\n'
         printf '%s\tBatchA\n' "${PDC_FILES[0]}" "${PDC_FILES[1]}"
         printf '%s\tBatchB\n' "${PDC_FILES[2]}"
     } > "$DATA/metadata/pdc_batches.tsv"
+    cmd_manifest
+}
+
+write_metadata() {
+    mkdir -p "$DATA/metadata"
+    # Replicate metadata for the three raw files (replicate = file name without .raw).
+    {
+        printf 'Replicate\tsample_type\tprep\n'
+        printf '%s\tNAT\tcurls\n' "${PDC_FILES[0]%.raw}"
+        printf '%s\tNAT\tbulk\n' "${PDC_FILES[1]%.raw}"
+        printf '%s\tTumor\tcurls\n' "${PDC_FILES[2]%.raw}"
+    } > "$DATA/metadata/replicate_metadata.tsv"
+    # The same table as a spreadsheet might export it, with everything the metadata validator
+    # repairs: a byte-order mark, Windows line endings, two empty trailing columns, spaces
+    # around a column name and around two replicate names, and a blank row. Cleaned, it holds
+    # exactly what the table above holds, so the annotations of a run must be the same.
+    {
+        printf '\xef\xbb\xbf'
+        printf 'Replicate,sample_type, prep ,,\r\n'
+        printf '%s ,NAT,curls,,\r\n' "${PDC_FILES[0]%.raw}"
+        printf ',,,,\r\n'
+        printf ' %s,NAT,bulk,,\r\n' "${PDC_FILES[1]%.raw}"
+        printf '%s,Tumor,curls,,\r\n' "${PDC_FILES[2]%.raw}"
+    } > "$DATA/metadata/replicate_metadata_damaged.csv"
+    # A table the validator must refuse: the same column name twice.
+    {
+        printf 'Replicate\tsample_type\tprep\tprep\n'
+        printf '%s\tNAT\tcurls\tx\n' "${PDC_FILES[0]%.raw}"
+        printf '%s\tNAT\tbulk\ty\n' "${PDC_FILES[1]%.raw}"
+        printf '%s\tTumor\tcurls\tz\n' "${PDC_FILES[2]%.raw}"
+    } > "$DATA/metadata/replicate_metadata_duplicate_column.tsv"
+    # For the MS files whose names have a dot in them: the replicate names without the
+    # extension, as the documentation says to write them.
+    {
+        printf 'Replicate\tsample_type\tprep\n'
+        printf '%s\tNAT\tcurls\n' "${DOTTED_NAMES[0]}"
+        printf '%s\tNAT\tbulk\n' "${DOTTED_NAMES[1]}"
+    } > "$DATA/metadata/replicate_metadata_dotted.tsv"
+}
+
+cmd_metadata() {
+    write_metadata
+    ls -l "$DATA/metadata" | sed 's/^/  /'
     cmd_manifest
 }
 
@@ -164,6 +207,10 @@ cmd_derived() {
     done
     # msconvert writes as root in this image; hand the files back.
     docker run --rm -v "$DATA/mzml-short:/out" ubuntu:22.04 chown -R "$(id -u):$(id -g)" /out
+    # The two short files again under names with a dot in them. Hard links: no extra space.
+    mkdir -p "$DATA/mzml-dotted"
+    ln -f "$DATA/mzml-short/$(basename "${first%.mzML}")_4min.mzML" "$DATA/mzml-dotted/${DOTTED_NAMES[0]}.mzML"
+    ln -f "$DATA/mzml-short/$(basename "${second%.mzML}")_4min.mzML" "$DATA/mzml-dotted/${DOTTED_NAMES[1]}.mzML"
     # A Bruker .d.zip with no spectra in it: enough for the extraction step, nothing more.
     for name in synthetic_1 synthetic_2; do
         [ -s "$DATA/bruker-synthetic/$name.d.zip" ] && continue
@@ -193,7 +240,7 @@ cmd_images() {
     set_name="${1:?usage: test-data.sh images <core|all>}"
     image_of() { sed -n "s/^ *$1: *'\([^']*\)'.*/\1/p" "$REPO/container_images.config"; }
     # core: what the two core scenarios use. all: every image the workflow can run.
-    images=(ubuntu proteowizard diann pdc_client qc_pipeline)
+    images=(ubuntu proteowizard diann pdc_client qc_pipeline metadata_validate)
     extra=('quay.io/mauraisa/diann:I_agree_to_the_DiaNN_2.3.0_license')
     if [ "$set_name" = all ]; then
         images+=(encyclopedia encyclopedia3_mriffle panorama_client bibliospec carafe cascadia cascadia_utils)
@@ -274,6 +321,7 @@ case "$command" in
     derived) cmd_derived ;;
     keep-lib) cmd_keep_lib "$@" ;;
     images) cmd_images "$@" ;;
+    metadata) cmd_metadata ;;
     manifest) cmd_manifest ;;
     verify) cmd_verify ;;
     *) sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;

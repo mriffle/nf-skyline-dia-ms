@@ -29,6 +29,8 @@ jobs:
           'test-msconvert-only-pdc.config',
           'test-msconvert-only-local.config',
           'test-diann-multi-batch-metadata.config',
+          'test-diann-metadata-panorama.config',
+          'test-diann-metadata-panorama-public.config',
           'test-diann-minimize.config',
           'test-diann-minimize-no-metadata.config',
           'test-diann-document-name-results.config',

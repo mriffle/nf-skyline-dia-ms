@@ -124,7 +124,7 @@ workflow get_ms_files {
             .set{ batched_paths_ch }
 
         // Collapse list of files into a JSON string
-        // The string is passed to qc_report.VALIDATE_METADATA
+        // The string is passed to VALIDATE_REPLICATE_METADATA (modules/metadata.nf)
         if (multi_batch) {
             file_json = batched_paths_ch
                 .groupTuple()

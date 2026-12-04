@@ -90,7 +90,8 @@ passed. They are described in [section 6](#6-real-runs).
 | `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
 | `SKYLINE_ANNOTATE_DOCUMENT`, `ANNOTATION_TSV_TO_CSV` | `local + metadata`, or `pdc` |
-| `VALIDATE_LOCAL_METADATA` | `local + metadata` |
+| `VALIDATE_REPLICATE_METADATA` | `local + metadata`. `local + metadata-damaged` for its repairs (the annotations must equal those of `local + metadata`); `dotted-names` for replicate names with a dot in them; `local + metadata-duplicate-column` for a file it must refuse (that run is expected to fail there). `local-batches + diann-2.3.0 + metadata` for the batch form of the MS file list (349 s cold, 2026-12-04: both batch documents annotated). The program itself is tested in its own repository, `nf-skyline-dia-ms-metadata-validate`; these runs test that the workflow gives it what it needs and that the later steps accept what it writes |
+| `PANORAMA_PUBLIC_GET_FILE`, and `PANORAMA_GET_FILE` fetching the replicate metadata (shown in logs as `PANORAMA_PUBLIC_GET_REPLICATE_METADATA` and `PANORAMA_GET_REPLICATE_METADATA`) | `local + metadata-panorama-public`, `local + metadata-panorama-auth`. Both are expected to fail at `VALIDATE_REPLICATE_METADATA`, after the download; see [known gaps](#9-known-gaps) |
 | `SKYLINE_MINIMIZE_DOCUMENT` | `local + metadata + minimize` |
 | Per-batch documents | `pdc + pdc-batches`, or `local-batches` |
 | `PANORAMA_PUBLIC_GET_MS_FILE_LIST`, `PANORAMA_PUBLIC_GET_MS_FILE` | `panorama-public` (one file), or `gpf` |
@@ -154,11 +155,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 59 positive configs (each followed by the
+`.github/workflows/push-stub-run.yml` is the suite: 61 positive configs (each followed by the
 upload-manifest check and the [stub-expectations](#stub-expectations) check), 26 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 269 jobs.
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 275 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -181,7 +182,8 @@ fails in CI: check `git status` before pushing), and Java is whatever `JAVA_HOME
 Measured: 184 jobs, 0 failed, 8.9 minutes at 6 jobs at a time on an otherwise idle
 machine (the suite as it was on 2026-11-27; the 193 jobs of 2026-11-28 took 9.6 minutes
 with a few other stub runs beside them); 16.4 minutes (the suite then had 181 jobs) while
-two real workflows were running beside it. One version alone takes about a third of that. A job that produces no result in
+two real workflows were running beside it; 21.7 minutes for the 275 jobs of 2026-12-04, with
+one or two real workflows beside them for most of that time. One version alone takes about a third of that. A job that produces no result in
 15 minutes is counted as failed.
 
 **Before committing a tier 1 change or higher, run the whole suite, all three versions.**
@@ -368,7 +370,7 @@ outside every git repository and outside `/tmp` (the script refuses otherwise):
 $NFDIA_TEST_HOME/
   MANIFEST.sha256      checksum of every file under data/
   IMAGES.*.tsv         the container images pulled, with digests
-  data/                inputs: fasta/ skyr/ metadata/ raw/ raw-batches/ lib/ mzml/ mzml-short/ bruker-synthetic/
+  data/                inputs: fasta/ skyr/ metadata/ raw/ raw-batches/ lib/ mzml/ mzml-short/ mzml-dotted/ bruker-synthetic/
   nf-cache/panorama/   the workflow's download cache (panorama_cache_directory)
   nf-cache/mzml/       the workflow's mzML cache (mzml_cache_directory)
   runs/<lane>/         launch directories: work/, .nextflow/  (disposable)
@@ -420,9 +422,10 @@ alone is 9.3 GB, so use `images core` unless you need Cascadia or Carafe.
 | Human Swiss-Prot FASTA (`data/fasta/human_sp_full.fasta`) | `https://rest.uniprot.org/uniprotkb/stream?query=(organism_id:9606)+AND+(reviewed:true)&format=fasta` | 13.7 MB, 20,429 entries | changes with every UniProt release; for release 2026_04 (4 November 2026) the SHA-256 was `13852e174364bf1c705206c38eacae57210f5bca9955f05be6b4ff48f727d37b` |
 | Reduced FASTA (`human_sp_q4.fasta`) | every fourth entry of the above (`awk '/^>/{n++} n%4==1'`) | 3.4 MB, 5,108 entries | follows the above; `d36308f8f893928bc1becc6adaadae11b6381e9bbd4a4395a85da408446fb5e5` for 2026_04 |
 | `precursor_quality.skyr`, `replicate_quality.skyr` (`data/skyr`) | `https://raw.githubusercontent.com/ajmaurais/DIA_QC_report/8604660754c01d0b081c7798d828564ea9a5b8b4/resources/` (pinned to a commit; the workflow's own QC defaults point at the same files on `master`) | 1.1 kB, 0.3 kB | SHA-256 `6729768739e30276e71356021b59f576b31b831adac74de831ec17bad43c7de0` and `de0eb34ac14bff1ecef8021b9e0cd334bef6d99e4cb3061a63cd7c62302c2b43` |
-| Replicate metadata and PDC batch table (`data/metadata`) | written by `test-data.sh fetch` | under 1 kB | |
+| Replicate metadata and PDC batch table (`data/metadata`) | written by `test-data.sh fetch` (`test-data.sh metadata` rewrites the metadata tables alone). Four metadata tables: the plain one; `replicate_metadata_damaged.csv`, the same content with everything the metadata validator repairs; `replicate_metadata_duplicate_column.tsv`, which it must refuse; `replicate_metadata_dotted.tsv` for `data/mzml-dotted` | under 1 kB | |
 | Library for EncyclopeDIA, no-search and `library-blib` (`data/lib/final_diann_lib.blib`) | the `.blib` published by the `pdc` (or `local`) DIA-NN run | 4.9 MB | differs per run |
 | Two mzML files cut to four minutes (`data/mzml-short`) | cut from the cached mzML with msconvert, `--filter "scanTime [2400,2640]"` | 24 MB each | not fixed |
+| The same two files under names with a dot in them (`data/mzml-dotted`: `PDA_NAT_curls_0.5ug.mzML`, `PDA_NAT_bulk_1.5ug.mzML`) | hard links made by `test-data.sh derived` | no extra space | |
 | Carafe input (`data/mzml/carafe_input.mzML`) | a copy of one cached mzML | 302 MB | |
 | Synthetic Bruker archives (`data/bruker-synthetic`) | made by `test-data.sh derived`; no spectra in them | under 1 kB | |
 | Narrow-window (GPF) and wide-window raw files, human CSF, Exploris 480 | Panorama Public, project "MacCoss - Stellar highly multiplex fluid assays" (ProteomeXchange PXD065471). Folders `…/%40files/RawFiles/Exploris_CSF_GPF_DIA/` (6 files) and `…/Exploris_CSF_DIA_MMCC/` (the 3 `_N01_` files). Full URLs are in `scenarios/gpf.config`; the workflow downloads them. | 2.30 GB + 1.52 GB | sizes below |
@@ -467,7 +470,7 @@ non-zero when anything fails to match or a file under `data/` is not in the mani
 `IMAGES.all.tsv` record the digest of each as pulled. To tell whether a tag has moved since,
 compare with `docker image inspect --format '{{index .RepoDigests 0}}' <image>`. The DIA-NN
 2.3.0 image's tag states that pulling it accepts the DIA-NN license. As pulled on 2026-11-27
-(`core` is the first six):
+(`core` is the first six and the last):
 
 | Image | Size | Digest (`sha256:`) |
 |---|---|---|
@@ -484,6 +487,7 @@ compare with `docker image inspect --format '{{index .RepoDigests 0}}' <image>`.
 | `quay.io/protio/carafe:2.0.0-3` | 2.94 GB | `7de8563b0fa43923233a0f22301f4350b938fe91c8b405a4a4225095655104fd` |
 | `quay.io/protio/cascadia:0.0.8` | 9.27 GB | `5fd4010e0cdd57208cbc56a6dbe523c88585fedd7e2a86cdcd59065bacf911be` |
 | `quay.io/protio/cascadia-utils:0.0.4` | 0.28 GB | `7b1dffe956d34cb15e295adfc3d064d16b9f152851fff3427b63c8fa881a8a5e` |
+| `quay.io/protio/nf-skyline-dia-ms-metadata-validate:0.1.0` | 0.13 GB | `98e974df3d8769e3aa8998237dbddd6513d53477c32b9943206e4627ef316837` (pulled 2026-12-04, the day it was released) |
 
 #### No room for a cache
 
@@ -589,6 +593,10 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local skip-skyline` | `skyline.skip`: the run ends after the search. | 9 s warm | exit 0; `diann/` outputs and no `skyline/` directory. `compare-runs.sh` has nothing to compare here; look at `diann/` yourself. |
 | `bruker-unzip` | `UNZIP_DIRECTORY` on two synthetic `.d.zip` archives. | 9 s | exit 0; `synthetic_1.d` and `synthetic_2.d` in `nf-cache/scratch-bruker` (delete it afterwards) |
 | `local qc-report` | The QC report steps. | 2 min warm | exit 0; `qc_report/final_qc_report.qmd` and `qc_report_data.db3`. No HTML is published; that is audit item R1, not your change. |
+| `local metadata-damaged` | `VALIDATE_REPLICATE_METADATA` repairing a file: the metadata of `metadata` as a spreadsheet might export it (byte-order mark, Windows line endings, two empty trailing columns, spaces around names, a blank row). | 82 s in a lane that had run `local metadata` (2026-12-04) | `final_annotated.sky.zip` with the same annotation names and values as `local metadata` (read them from the `.sky` file; `compare-runs.sh` counts annotations only); `replicate_metadata/replicate_metadata_damaged.validation_report.txt` lists five repairs; the published `.csv` is the cleaned file |
+| `local metadata-duplicate-column` | `VALIDATE_REPLICATE_METADATA` refusing a file. Run it in a lane of its own with `NFDIA_NO_RESUME=1`, or the cached search hides how early it stops. | 16 s | **exit 1**, at `VALIDATE_REPLICATE_METADATA`; `nextflow.out` has `ERROR [duplicate-column]` and `'prep': columns 3, 4`; `tasks.txt` shows `DIANN_BUILD_LIB` as `ABORTED`; nothing is published |
+| `dotted-names` | MS files with a dot in their names (`PDA_NAT_curls_0.5ug.mzML`) and metadata that names them without the extension: the validator writes the names so that the conversion step does not cut them at the dot. No search (two four-minute mzML files and the kept library). | 79 s cold | `final_annotated.sky.zip` with replicates `PDA_NAT_bulk_1.5ug` and `PDA_NAT_curls_0.5ug`, each carrying `prep` and `sample_type`; the report lists one `replicate-extension` repair |
+| `local metadata-panorama-public`, `local metadata-panorama-auth` | The replicate metadata fetched from Panorama, by `PANORAMA_PUBLIC_GET_FILE` and by `PANORAMA_GET_FILE`. No public metadata table matches the test data, so a small XML file is fetched instead. | 67 s and 22 s warm | **exit 1** in both; `tasks.txt` shows the download (`…GET_REPLICATE_METADATA`) as `COMPLETED` and `VALIDATE_REPLICATE_METADATA` as `FAILED`, and `nextflow.out` has `ERROR [unknown-extension]`: the file arrived and was handed over, which is all these can show |
 | `local carafe` | Carafe on CPU: a small DIA-NN search of one file, Carafe training (10 to 13 min), then the normal search with the Carafe library. | 20 min | `final.sky.zip`; `carafe/carafe_spectral_library.tsv` |
 | `local carafe carafe-encyclopedia` | EncyclopeDIA searching the library Carafe makes, with no `spectral_library`: `ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`, then three searches of a library predicted for the whole FASTA. | 36 min in a lane where Carafe's three steps were cached (conversion 40 to 50 s and 4.9 GB; each search 27 to 33 min, three at once on 4 CPUs each); about 50 min without | `final.sky.zip` holding `wide-combined-results.elib`, 1,212 proteins and 8,455 peptides; `encyclopedia/convert-carafe/carafe_spectral_library.dlib` with 845,627 entries; no `diann/` directory |
 | `cascadia cascadia-gpu` | Cascadia de novo search of two four-minute files, scan-number fix, `.blib`, FASTA. | 8 min with a GPU (3.7 min per file) | `final.sky.zip` holding `lib.blib`; a few dozen peptides (26 here) |
@@ -790,8 +798,8 @@ What cannot be tested with this guide, and what each would take:
 |---|---|---|
 | Panorama upload and Skyline import (`UPLOAD_FILE`, `IMPORT_SKYLINE`) | They need an account that can write to a Panorama folder. The stub suite checks only the upload plan. | An API key and a scratch folder from the maintainer; then `panorama.upload = true` with `panorama.upload_url`, the key in a private secrets file given as `NFDIA_SECRETS_FILE`. Ask first. |
 | Downloads of private Panorama files | Only public files were fetched, through both the public and the authenticated steps. | The same account. |
-| `PANORAMA_GET_SKYR_FILE`, replicate metadata read from Panorama | No public `.skyr` or matching metadata table was looked for. | A `.skyr` and a metadata TSV in a public Panorama folder, addressed with the lower-case `panorama%20public` trick. |
-| Real Bruker `.d` data in DIA-NN and Skyline | No real `.d.zip` was at hand; the synthetic one tests extraction only. | A small public diaPASEF `.d.zip` (several GB) and a DIA-NN image that reads it. |
+| `PANORAMA_GET_SKYR_FILE`; a run that *passes* with replicate metadata read from Panorama | No public `.skyr` or matching metadata table was looked for. For the metadata, the two downloads and the hand-over to the validator are tested (`metadata-panorama-public`, `metadata-panorama-auth`), with a file the validator then refuses; a file it accepts, annotating a document, is not. | A `.skyr`, and `data/metadata/replicate_metadata.tsv`, in a public Panorama folder (the `.skyr` addressed with the lower-case `panorama%20public` trick); then point the two metadata scenarios at the table. |
+| Real Bruker `.d` data in DIA-NN and Skyline | No real `.d.zip` was at hand; the synthetic one tests extraction only. One consequence: that Skyline names the replicate of `x.d.zip` `x`, which the metadata validator assumes, is unconfirmed (audit item R59). | A small public diaPASEF `.d.zip` (several GB) and a DIA-NN image that reads it. |
 | DIA-NN calibration on anything but Orbitrap data with DIA-NN 1.8.1 and 2.3.0 | The three log lines calibration reads, and the two that mark a file as unusable, were checked on those logs only. Not checked: timsTOF and Sciex logs, any DIA-NN after 2.3 (the 2.8 README says mass accuracies are then taken from the instrument settings for unconverted raw files; whether the lines are still printed is not known), and the size of a `.d` directory in S3 (`get_ms_input_size`). A real file that DIA-NN cannot calibrate among good ones was not available either; a stub config and the parser test stand in. | One calibration log per instrument and version, added to `test-resources/diann-logs/`; a run on AWS Batch with `.d.zip` input. |
 | AWS Batch (`-profile aws`), including the Secrets Manager steps and S3 staging | No AWS account was used. Copy staging can be imitated locally (`process.stageInMode = 'copy'`), nothing else. | A Batch queue and bucket to test in. |
 | SLURM and Apptainer or Singularity, including Cascadia's `--nv` path | No cluster was used. | A cluster account. |
@@ -862,5 +870,6 @@ When a process, parameter or branch is added: add its stub config to the CI matr
 expectations file if the point is how often a step runs or what reaches its command), add a
 row to [the table of processes](#which-scenario-runs-which-process), and add a scenario file
 if no existing one executes it. A new DIA-NN process writes its parameter string into its
-stub log. When you measure something that contradicts a number here,
+stub log, and so does the stub of `VALIDATE_REPLICATE_METADATA`
+(`metadata_validate_options: ...`). When you measure something that contradicts a number here,
 change the number and the date at the top.

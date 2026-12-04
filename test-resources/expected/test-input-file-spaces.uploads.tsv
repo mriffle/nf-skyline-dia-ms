@@ -13,6 +13,7 @@ test fasta.predicted.speclib	<RUN>/results/diann
 test narrow1.mzML	<RUN>/results/msconvert
 test narrow2.mzML	<RUN>/results/msconvert
 test replicate metadata.tsv	<RUN>/input-files
+test replicate metadata.validation_report.txt	<RUN>/input-files
 test report.skyr	<RUN>/input-files
 test skyline.fasta	<RUN>/input-files
 test template.sky.zip	<RUN>/input-files

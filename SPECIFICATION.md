@@ -258,7 +258,8 @@ It emits:
   Only mzMLs produced by msconvert.
 
 - `file_json`
-  JSON-like file-name metadata consumed by replicate-metadata validation.
+  The names of the MS files, as a JSON list (or a JSON map of batch name to list), consumed
+  by replicate-metadata validation.
 
 Channel convention:
 
@@ -406,21 +407,66 @@ Relevant files:
 
 ### 8. Replicate metadata resolution
 
-For non-PDC runs, `subworkflows/get_replicate_metadata.nf` validates replicate metadata.
+For non-PDC runs, `subworkflows/get_replicate_metadata.nf` fetches the replicate metadata,
+then checks and cleans it. It runs at the start of the run, beside the conversion of the MS
+files, so that a file the later steps cannot use stops the run in its first minute and not
+at the annotation step, after the search.
 
-Supported branches in the code:
+Where the file comes from:
 
-- local metadata files
-- authenticated Panorama metadata URLs
-- Panorama Public metadata URLs
-- an empty placeholder file when metadata is omitted
+- a local file: used where it is
+- an authenticated Panorama URL: fetched by `PANORAMA_GET_FILE` (shown in logs as
+  `PANORAMA_GET_REPLICATE_METADATA`)
+- a Panorama Public URL: fetched by `PANORAMA_PUBLIC_GET_FILE` (shown as
+  `PANORAMA_PUBLIC_GET_REPLICATE_METADATA`), with Panorama's public key. That process has
+  no `storeDir`, unlike the MS file downloads: a cached copy would hide an edit to the file
+- no metadata: an empty placeholder file named `EMPTY`, and no validation
 
-The validation step compares metadata against `file_json` from the MS-input resolver.
+The check is `VALIDATE_REPLICATE_METADATA` (`modules/metadata.nf`). It runs
+`metadata-validate`, a program of this project with its own repository
+(`mriffle/nf-skyline-dia-ms-metadata-validate`) and image (`images.metadata_validate`). The
+program is given the metadata file, `file_json` from the MS-input resolver, and the report
+parameters that name metadata columns or values (`qc_report.color_vars`, and
+`batch_report.batch1`, `batch2`, `covariate_vars`, `control_key` and `control_values`). It:
+
+- repairs what is safe to repair: a byte-order mark, blank lines and rows, spaces around
+  column and replicate names, and columns with no name and no values (what an Excel export
+  with empty trailing columns has)
+- stops the run, exit status 1, for what is not: rows with too few or too many cells,
+  repeated column names or replicates, an MS file with no row, a report parameter naming a
+  column that does not exist, and the characters the later steps cannot carry (a double
+  quote or a line break in a name or a value). Every problem is listed, with its line
+- writes the cleaned file, under the name of the input, and a report of what it repaired
+  (`<name>.validation_report.txt`). A file that needed no repair is copied byte for byte
+
+**The cleaned file replaces the user's file from here on**: it is what
+`ANNOTATION_TSV_TO_CSV`, the QC report and the Panorama upload are given. Both files are
+published to `replicate_metadata/` in the results.
+
+One repair exists only because of the step that follows. `dia_qc metadata_convert`
+(`ANNOTATION_TSV_TO_CSV`) drops whatever follows the last dot of a replicate name, whether
+or not it is a file extension, so the replicate `S_1.5ug` would reach Skyline as `S_1`. The
+validator writes such a name with the extension of its MS file (`S_1.5ug.raw`), which
+the conversion step then cuts back to the right name. The program's README has the rules and
+the experiment that set them.
+
+`metadata-validate` replaced `dia_qc validate params` on 2026-12-04. That tool accepted
+files with empty unnamed columns, repeated column names, ragged rows and repeated
+replicates, each of which failed or went wrong only later; the first of them stopped a run
+at `SKYLINE_ANNOTATE_DOCUMENT` after its search (audit item R56).
+
+What a stub run tests of this: the wiring and the names. The stub of
+`VALIDATE_REPLICATE_METADATA` copies the file as the program does when nothing needs
+repair, and writes the options it was given into its log
+(`metadata_validate_options: ...`), so a stub expectation can check that a report parameter
+reached the command line (`test-diann-metadata-panorama-public.config`). The program's own
+behaviour is tested in its repository.
 
 Relevant files:
 
 - `subworkflows/get_replicate_metadata.nf`
-- `modules/qc_report.nf`
+- `modules/metadata.nf`
+- `modules/panorama.nf`
 
 ### 9. Optional Carafe library generation
 
@@ -1085,7 +1131,8 @@ For full analysis runs, Panorama upload includes:
   one given with `-c` (`run_config_file()` in `main.nf`; see "The uploaded config file" below)
 - `input-files/`: the set assembled by `main.nf` under `if(params.panorama.upload)` -- the
   user-supplied FASTAs (`params.fasta` and `params.skyline.fasta`, deduplicated), the user or
-  Carafe spectral library, `.skyr` files, the Skyline template, the replicate metadata, and any
+  Carafe spectral library, `.skyr` files, the Skyline template, the replicate metadata (as the
+  validator cleaned it, with the validator's report of what it repaired), and any
   user-authored PDC inputs (`pdc.batch_file`, `pdc.gene_level_data`, `pdc.metadata_tsv`). On PDC
   runs where the metadata was fetched from the API rather than supplied, the study's flattened
   metadata JSON is included as well: a study's file set can change over time, and that file is
@@ -1111,7 +1158,9 @@ govern it:
 - the replicate metadata channel carries an empty placeholder file when no metadata was
   supplied and the run is not a PDC study, so it is uploaded only when
   `params.replicate_metadata` or `params.pdc.study_id` is set. On PDC runs the uploaded file is
-  the annotations CSV generated from the study metadata, not a user-supplied file
+  the annotations CSV generated from the study metadata, not a user-supplied file. Otherwise
+  it is the file as `VALIDATE_REPLICATE_METADATA` cleaned it, which is what the annotations
+  were made from, and that step's report is uploaded beside it
 - the search FASTA is deliberately not the source for `input-files/`. On Cascadia runs it is a
   search product and is already uploaded under `results/cascadia/`; the user-supplied FASTAs are
   taken from `get_input_files` instead
@@ -1277,7 +1326,6 @@ Current implementation support is uneven by input type:
 
 - `replicate_metadata`:
   local, authenticated Panorama, Panorama Public
-  note: Panorama Public validation is currently miswired as described above
 
 - `fasta`, `spectral_library`, `skyline.template_file`:
   local and authenticated Panorama only
@@ -1343,9 +1391,9 @@ in `modules/` and runs in CI. It is needed because stub blocks only `touch` file
 that passes a tool a file name that does not exist still passes every stub config.
 
 Tools that needed nothing: msconvert, DIA-NN (1.8.1 and 2.3.0), EncyclopeDIA's per-file
-search and library conversion, BlibBuild, Carafe, Cascadia, `dia_qc validate` and
-`metadata_convert`, `PDC_client` and SkylineCmd all accept names with spaces when they are
-given them correctly. After the DIA-NN restructuring of 2026-12 this was checked again for
+search and library conversion, BlibBuild, Carafe, Cascadia, `metadata-validate`,
+`dia_qc metadata_convert`, `PDC_client` and SkylineCmd all accept names with spaces when
+they are given them correctly. After the DIA-NN restructuring of 2026-12 this was checked again for
 the steps it added, with real runs on DIA-NN 1.8.1 and 2.3.0 in which one MS file had
 spaces in its name: `DIANN_CALIBRATE`, both per-file passes and the two steps that are given
 file names instead of files (`DIANN_ASSEMBLE_LIBRARY`, `DIANN_SUMMARY`, which must find
@@ -1383,9 +1431,12 @@ Panorama downloads:
   `%20` before the URL is handed to the client by `PANORAMA_GET_MS_FILE` and
   `PANORAMA_PUBLIC_GET_MS_FILE`. Those two have a `storeDir`, so changing their script does
   not make a resumed run download anything again
-- replicate metadata on Panorama is fetched by `dia_qc validate` itself, to an output path the
-  workflow chooses, and keeps the URL's spelling (`my%20metadata.tsv`). That works and is left
-  alone, so as not to rename the files such a run publishes
+- replicate metadata on Panorama is fetched by the same client as every other input
+  (`PANORAMA_GET_FILE`, or `PANORAMA_PUBLIC_GET_FILE` for Panorama Public), so it is known by
+  its decoded name too: `my%20metadata.tsv` in the URL is `my metadata.tsv` in the results
+  and in the upload. Until 2026-12-04 it was fetched by `dia_qc validate` and kept the URL's
+  spelling; a run that used such a URL publishes its metadata files under the new name
+  (`test-diann-metadata-panorama.config`)
 
 Not covered: characters other than spaces. A file name with a quote, `$`, a backtick or
 another shell metacharacter is not checked and may not work.

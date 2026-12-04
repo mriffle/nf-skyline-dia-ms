@@ -327,6 +327,7 @@ workflow {
             log.warn "PDC metadata will override params.replicate_metadata"
         }
         replicate_metadata = get_pdc_files.out.annotations_csv
+        replicate_metadata_report = Channel.empty()
     } else {
         get_replicate_metadata(
             quant_spectra_file_json,
@@ -334,6 +335,7 @@ workflow {
             aws_secret_id
         )
         replicate_metadata = get_replicate_metadata.out.validated_metadata
+        replicate_metadata_report = get_replicate_metadata.out.validation_report
     }
     fasta = get_input_files.out.fasta
     skyline_template_zipfile = get_input_files.out.skyline_template_zipfile
@@ -446,8 +448,12 @@ workflow {
         // The replicate metadata channel holds an empty placeholder file when no metadata was
         // supplied and the run is not a PDC study, so it is only uploaded when real metadata
         // exists. On PDC runs this is the annotations CSV generated from the study metadata.
+        // Otherwise it is the file as the metadata validator cleaned it, which is what the
+        // annotations were made from; the validator's report of what it repaired goes with
+        // it (that channel is empty on PDC runs).
         if(params.replicate_metadata != null || params.pdc.study_id != null) {
-            panorama_input_files = panorama_input_files.concat(replicate_metadata)
+            panorama_input_files = panorama_input_files.concat(replicate_metadata,
+                                                               replicate_metadata_report)
         }
 
         // Study metadata fetched from the PDC API is the record of which files this run
