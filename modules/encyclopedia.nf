@@ -48,9 +48,12 @@ process ENCYCLOPEDIA_SEARCH_FILE {
     join -t\$'\\t' hashes.txt sizes.txt > output_file_stats.txt
     """
 
+    // The stub log names the library the search was given, so that
+    // test-resources/check-stub-expectations.py can tell which library reached it.
     stub:
     """
-    touch stub.stderr stub.stdout
+    touch stub.stderr
+    echo "library: ${spectra_library_file.name}" > stub.stdout
     touch ${mzml_file}.elib
     touch "${mzml_file.baseName}.dia"
     touch ${mzml_file}.features.txt
@@ -158,6 +161,78 @@ process ENCYCLOPEDIA_BLIB_TO_DLIB {
     """
     touch stub.stderr stub.stdout
     touch "${blib.baseName}.dlib"
+    """
+}
+
+// Carafe's library for EncyclopeDIA (`-lf_type encyclopedia`) is a tab-separated file with
+// Spectronaut-style columns, not an EncyclopeDIA library: EncyclopeDIA 2.12.30 stops with
+// "Can't read library file type" when given it as `-l`. This turns it into a .dlib with the
+// converter EncyclopeDIA has for such tables. (Its OpenSWATH converter ran out of memory on
+// the same file.) Measured on a library of 845,627 precursors, 1.8 GB: 45 seconds, a 432 MB
+// .dlib with every precursor in it.
+//
+// Two things the converter does without failing, both seen in real runs:
+//   - a library entry whose peptide is not in the FASTA is dropped (the log says how many);
+//   - a modification name it does not know becomes a modification of mass zero, written
+//     `[+0.0]`, and the precursor m/z is worked out without it.
+// Carafe's names for carbamidomethylation and oxidation are known to the converter. Its
+// names for phosphorylation (carafe.include_phosphorylation) are not: it writes
+// "[Phosphorylation (ST)]" and "[Phosphorylation (Y)]", and the converter knows
+// "[Phospho (STY)]". The script therefore writes a copy of the table with those two names
+// replaced, converts the copy and removes it. Checked on a phospho library of 2,309,510
+// precursors (5.7 GB): every entry converted, 1,677,600 of them with +79.966331, the
+// fragments with a neutral loss kept, in under two minutes within a 10 GB heap.
+// As a safeguard for any other name, the script fails the task when the .dlib holds a
+// `[+0.0]`, because the library would be wrong. The .dlib is an SQLite file and the image
+// has no sqlite3, so the check is a `grep` for the text: SQLite stores the modified sequence
+// as plain text.
+process ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB {
+    publishDir params.output_directories.encyclopedia.convert_carafe, failOnError: true, mode: 'copy'
+    label 'process_medium'
+    label 'process_high_memory'
+    container params.images.encyclopedia
+
+    input:
+        path fasta
+        path carafe_tsv
+
+    output:
+        path("*.stderr"), emit: stderr
+        path("*.stdout"), emit: stdout
+        path("${carafe_tsv.baseName}.dlib"), emit: dlib
+
+    script:
+    """
+    sed -e 's/\\[Phosphorylation (ST)\\]/[Phospho (STY)]/g' \\
+        -e 's/\\[Phosphorylation (Y)\\]/[Phospho (STY)]/g' \\
+        ${carafe_tsv} > "${carafe_tsv.baseName}.for_encyclopedia.tsv"
+
+    ${exec_java_command(task.memory)} \\
+        -numberOfThreadsUsed ${task.cpus} \\
+        -convert \\
+        -prositcsvtolibrary \\
+        -o "${carafe_tsv.baseName}.dlib" \\
+        -i "${carafe_tsv.baseName}.for_encyclopedia.tsv" \\
+        -f ${fasta} \\
+        > >(tee "encyclopedia-convert-carafe.stdout") 2> >(tee "encyclopedia-convert-carafe.stderr" >&2)
+
+    rm "${carafe_tsv.baseName}.for_encyclopedia.tsv"
+
+    if [ ! -s "${carafe_tsv.baseName}.dlib" ]; then
+        echo "EncyclopeDIA did not write a library from Carafe's file. Its log is above." >&2
+        exit 1
+    fi
+
+    if grep -q -a -F '[+0.0]' "${carafe_tsv.baseName}.dlib"; then
+        echo "The converted library has modifications of mass zero ([+0.0]): Carafe's library names a modification that EncyclopeDIA's converter does not know. The library would be wrong, so the run stops here." >&2
+        exit 1
+    fi
+    """
+
+    stub:
+    """
+    touch stub.stderr stub.stdout
+    touch "${carafe_tsv.baseName}.dlib"
     """
 }
 

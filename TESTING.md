@@ -81,6 +81,7 @@ passed. They are described in [section 6](#6-real-runs).
 | `DIANN_BUILD_LIB`, `DIANN_FIRST_PASS`, `DIANN_ASSEMBLE_LIBRARY`, `DIANN_SECOND_PASS`, `DIANN_SUMMARY`, `BLIB_BUILD_LIBRARY` (diann). Shown in logs as `diann_build_library:DIANN_FIRST_PASS`, `diann_search_and_summarise:DIANN_SECOND_PASS` and so on | `local`, once as it is (DIA-NN 1.8.1) and once `+ diann-2.3.0`: the two versions name the library and the report differently, and only on 2.3.0 is the result byte-identical to DIA-NN's own one-job MBR. Add the version's `diann-tolerances-pdc-*` modifier to leave calibration out, which is what a comparison of anything else wants |
 | `DIANN_CALIBRATE` (shown in logs as `diann_calibrate_quant:DIANN_CALIBRATE`, and `diann_calibrate_subset:…` for the narrow-window search) | `local` with no tolerance set (all three files are calibrated); `local + diann-calibration-2` for the choice of the largest files; `gpf` for both calibrations in one run. Its fallback rounds (`DIANN_CALIBRATE_ROUND_2`, `_3`) run only when DIA-NN cannot calibrate a file, which no scenario's data does: the stub config `test-diann-calibration-fallback.config` and the parser test stand in |
 | `ENCYCLOPEDIA_BLIB_TO_DLIB`, `ENCYCLOPEDIA_DLIB_TO_TSV` | `local + library-blib` |
+| `ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB` (Carafe's library converted for EncyclopeDIA) | `local + carafe + carafe-encyclopedia`. Slow: the searches that follow take about 30 minutes each |
 | `ENCYCLOPEDIA_SEARCH_FILE`, `ENCYCLOPEDIA_CREATE_ELIB` | `local + encyclopedia`; with narrow-window data `gpf + gpf-encyclopedia` |
 | The narrow-window (subset library) part of the DIA-NN branch: the first half of the search on the narrow-window files, the second on the files to be quantified | `gpf`, once as it is and once `+ diann-2.3.0` |
 | A change to `DIANN_ASSEMBLE_LIBRARY` or `DIANN_SUMMARY` that could make them need an MS file | the scenario above that runs them, `+ copy-staging` |
@@ -153,11 +154,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 57 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 25 negative
+`.github/workflows/push-stub-run.yml` is the suite: 59 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 26 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 260 jobs.
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 269 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -330,7 +331,7 @@ npm run regen-schema && npm run typecheck && npm test
 
 Its coverage test fails if a schema parameter is unaccounted for. The diagram logic in
 `src/workflow/computeWorkflowGraph.ts` is mirrored by hand and nothing checks it. Measured:
-`npm test`, 715 tests (2026-12-03), 20 seconds. That repository's `CLAUDE.md` is the authority.
+`npm test`, 718 tests (2026-12-04), 20 seconds. That repository's `CLAUDE.md` is the authority.
 
 ## 5. The quoting check
 
@@ -589,6 +590,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `bruker-unzip` | `UNZIP_DIRECTORY` on two synthetic `.d.zip` archives. | 9 s | exit 0; `synthetic_1.d` and `synthetic_2.d` in `nf-cache/scratch-bruker` (delete it afterwards) |
 | `local qc-report` | The QC report steps. | 2 min warm | exit 0; `qc_report/final_qc_report.qmd` and `qc_report_data.db3`. No HTML is published; that is audit item R1, not your change. |
 | `local carafe` | Carafe on CPU: a small DIA-NN search of one file, Carafe training (10 to 13 min), then the normal search with the Carafe library. | 20 min | `final.sky.zip`; `carafe/carafe_spectral_library.tsv` |
+| `local carafe carafe-encyclopedia` | EncyclopeDIA searching the library Carafe makes, with no `spectral_library`: `ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`, then three searches of a library predicted for the whole FASTA. | 36 min in a lane where Carafe's three steps were cached (conversion 40 to 50 s and 4.9 GB; each search 27 to 33 min, three at once on 4 CPUs each); about 50 min without | `final.sky.zip` holding `wide-combined-results.elib`, 1,212 proteins and 8,455 peptides; `encyclopedia/convert-carafe/carafe_spectral_library.dlib` with 845,627 entries; no `diann/` directory |
 | `cascadia cascadia-gpu` | Cascadia de novo search of two four-minute files, scan-number fix, `.blib`, FASTA. | 8 min with a GPU (3.7 min per file) | `final.sky.zip` holding `lib.blib`; a few dozen peptides (26 here) |
 | `panorama-public` | The two Panorama Public steps on one MS file (316 MB), then stop. | 24 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-public` (delete it afterwards) |
 | `gpf` | Real narrow-window data from Panorama Public: both public Panorama steps, msconvert with demultiplexing, the DIA-NN narrow-window (subset library) search, then the wide files. | 20 min cold before the DIA-NN restructuring of 2026-12, of which 1 min download (3.8 GB) and about 10 min conversion; 8 to 12 min with the downloads and mzML cached (36 tasks then, 8 of them calibration) | `final.sky.zip` with three `…MMCC_N01_…` replicates; `diann/subset_library/subset_library.tsv.speclib` |
@@ -798,6 +800,7 @@ What cannot be tested with this guide, and what each would take:
 | Real runs on Nextflow 24.10 and 26.04 beyond the `local` scenario | `local` matched on all three versions; nothing else was run on the other two. | `NXF_VER=… run-case.sh …` for the scenario in question. |
 | Scale | Three files per run. Run time, scratch use and the memory directives (several are capped by `resourceLimits` here) are untested at hundreds of files. | A real project run by the maintainer. |
 | Full-length Cascadia files | 44 minutes each with a GPU. | Time. |
+| An EncyclopeDIA search of a Carafe phospho library (`carafe.include_phosphorylation` with `search_engine = 'encyclopedia'`) | Only the conversion was checked, by hand on a library Carafe made in phospho mode from the cached Carafe input (80 minutes): 2,309,510 precursors, the phospho masses right. A search of a library that size would take hours per file here, and the test data has no phosphopeptides to find. | A phospho-enriched dataset and a run of `local carafe carafe-encyclopedia` with the option set. |
 | Ways of launching a run other than CI's: no `-c` file, a `nextflow.config` in the launch directory, a user-wide `$NXF_HOME/config` | Every stub job runs from the workflow directory with two `-c` files. Which config file is uploaded depends on this (SPECIFICATION.md, "The uploaded config file"); it was checked by hand on 2026-11-28. | A job kind, in the CI file and in `run-stub-suite.py`, that launches from another directory. |
 | Slack delivery, completion email | The stub jobs prove only that a Slack failure never fails a run. | A webhook in a test channel; an SMTP account. |
 | PDC options: `pdc.gene_level_data`, `carafe.pdc_files`, `carafe.pdc_n_files`, `pdc.s3_download`, `pdc.metadata_tsv` (and with it `METADATA_TO_SKY_ANNOTATIONS`), a `.d.zip` study | Not run for this guide (the first is QC report code). Stub configs exist for most. | One `pdc` run each with the option set. |

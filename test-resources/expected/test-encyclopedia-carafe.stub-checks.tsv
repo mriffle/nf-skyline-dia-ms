@@ -1,0 +1,10 @@
+# EncyclopeDIA with Carafe's library and no spectral_library: the library is converted once,
+# the blib conversion does not run, and the search is given the converted .dlib.
+tasks	ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB	1
+tasks	ENCYCLOPEDIA_BLIB_TO_DLIB	0
+tasks	ENCYCLOPEDIA_SEARCH_FILE	2
+file	encyclopedia/convert-carafe/carafe_spectral_library.dlib
+log-contains	encyclopedia/search-file/stub.stdout	library: carafe_spectral_library.dlib
+# Carafe's own DIA-NN search is under carafe/, and there are no DIA-NN results.
+file	carafe/diann_search/carafe_input.tsv
+no-file	diann/*

@@ -1,0 +1,7 @@
+# spectral_library names a .blib, but Carafe's library replaces it: the parameter's extension
+# must not send Carafe's table to the blib conversion.
+tasks	ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB	1
+tasks	ENCYCLOPEDIA_BLIB_TO_DLIB	0
+file	encyclopedia/convert-carafe/carafe_spectral_library.dlib
+no-file	encyclopedia/convert-blib/*
+log-contains	encyclopedia/search-file/stub.stdout	library: carafe_spectral_library.dlib

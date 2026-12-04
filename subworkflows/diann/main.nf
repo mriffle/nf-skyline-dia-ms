@@ -44,6 +44,7 @@ include { BLIB_BUILD_LIBRARY } from "../../modules/diann"
 
 // functions
 include { run_is_aborted } from "../../modules/utils.nf"
+include { carafe_library_requested } from "../../modules/utils.nf"
 
 // The library profiling mode of the narrow-window search (the `subset_library`).
 //
@@ -125,8 +126,7 @@ workflow diann {
             log.warn "The parameter 'encyclopedia.chromatogram.params' is set to a value (${params.encyclopedia.chromatogram.params}) but will be ignored."
         }
 
-        if (params.carafe.spectra_file || params.carafe.spectra_dir ||
-                params.carafe.pdc_files || params.carafe.pdc_n_files) {
+        if (carafe_library_requested()) {
             spectral_library_to_use = spectral_library
             predicted_speclib = Channel.empty()
         }

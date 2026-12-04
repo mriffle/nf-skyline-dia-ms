@@ -472,10 +472,17 @@ Main-workflow behavior:
 
 - if both Carafe and `params.spectral_library` are set, Carafe overrides the user library
 
-Important implementation quirks:
+Carafe's library and the search engines:
 
-- the EncyclopeDIA subworkflow still validates `params.spectral_library` directly, so a
-  Carafe-generated library does not fully replace `params.spectral_library` for that branch
+- the search-engine branches learn that the library they are handed is Carafe's from
+  `carafe_library_requested()` (`modules/utils.nf`), not from `params.spectral_library`,
+  which may be unset or may name a library Carafe's has replaced
+- DIA-NN reads Carafe's library (`-lf_type diann`) as it is
+- EncyclopeDIA cannot: Carafe's library for it (`-lf_type encyclopedia`) is a tab-separated
+  table, and EncyclopeDIA 2.12.30 stops with "Can't read library file type". The EncyclopeDIA
+  branch converts it to a `.dlib` first (`ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`; see that branch).
+  Until 2026-12-04 the branch required `params.spectral_library` and chose its conversion
+  from that parameter's extension, so this combination could not run (audit item C5)
 
 Relevant files:
 
@@ -528,8 +535,13 @@ Implemented in:
 Behavior:
 
 - requires `params.fasta`
-- requires `params.spectral_library`
-- converts `.blib` to `.dlib` when needed
+- requires a library: `params.spectral_library`, or Carafe's (`carafe_library_requested()`).
+  With neither, the run stops at startup
+- when the library is Carafe's, converts it to a `.dlib` with `ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`
+  (EncyclopeDIA's `-convert -prositcsvtolibrary`), published in
+  `encyclopedia/convert-carafe/`. `params.spectral_library` plays no part then, whatever
+  its extension
+- otherwise converts a `.blib` to `.dlib` when needed
 - if narrow-window data exists, searches narrow mzMLs and builds a chromatogram `.elib`
 - runs wide-window quantification using the chosen library
 - emits:
@@ -541,9 +553,28 @@ Constraint:
 
 - batch mode is not supported
 
-Important nuance:
+Converting Carafe's library, as seen in real runs (2026-12-04, EncyclopeDIA 2.12.30, Carafe
+2.0.0):
 
-- the branch validates `params.spectral_library`, not just the incoming library channel
+- 845,627 precursors (a 1.8 GB table) became a 432 MB `.dlib` in 45 seconds, none lost
+- the conversion is given the search FASTA, as the `.blib` conversion is. The converter
+  ignores the protein column of the table and looks every peptide up in that FASTA; an entry
+  whose peptide is not found is dropped, and the log says how many. So with a
+  `carafe.carafe_fasta` that differs from `fasta`, the library is cut down to `fasta`
+- a modification name the converter does not know becomes a modification of mass zero
+  (`[+0.0]`) without any message, and the precursor m/z is worked out without it. Carafe's
+  names for carbamidomethylation and oxidation are known. Its names for phosphorylation
+  (`carafe.include_phosphorylation`) are not: Carafe writes `[Phosphorylation (ST)]` and
+  `[Phosphorylation (Y)]`, the converter knows `[Phospho (STY)]`. The process converts a
+  copy of the table with those two names replaced. A phospho library of 2,309,510
+  precursors (5.7 GB) converted in under two minutes within a 10 GB heap, 1,677,600 entries
+  carrying +79.966331 and the neutral-loss fragments kept; no search was run with it
+- for any other unknown name the process fails: it stops when the `.dlib` contains a
+  `[+0.0]`
+- EncyclopeDIA's other table converter (`-openswathTSVToLibrary`) ran out of memory on the
+  same file
+- searching a library predicted for a whole FASTA is slow: 24 to 30 minutes per file on
+  4 CPUs with a 5,099-protein FASTA, against under a minute with a small `.blib` library
 
 ### DIA-NN branch
 

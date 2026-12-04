@@ -75,6 +75,19 @@ subsequent steps of the workflow. The files present in this directory will be:
 - ``encyclopedia-convert-blib.stderr`` - Any error output generated for the conversion.
 
 
+``encyclopedia/convert-carafe`` Subdirectory
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Present when EncyclopeDIA searches a library made by Carafe. The library Carafe writes for
+EncyclopeDIA (``carafe/carafe_spectral_library.tsv``) is a table that EncyclopeDIA cannot search
+directly, so EncyclopeDIA first converts it to a *dlib*, which is what the searches use. The files
+present in this directory will be:
+
+- ``carafe_spectral_library.dlib`` - The *dlib* that was generated from Carafe's library.
+- ``encyclopedia-convert-carafe.stdout`` - The command line output of EncyclopeDIA for the conversion.
+  It says how many library entries were read, and how many were left out because their peptide is
+  not in the FASTA file (``fasta``).
+- ``encyclopedia-convert-carafe.stderr`` - Any error output generated for the conversion.
+
 ``encyclopedia/search-file`` Subdirectory
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 This directory contains the output from EncyclopeDIA when searching individual scan files (mzML files). There will be
@@ -158,7 +171,8 @@ When Carafe makes the library, the DIA-NN search it runs first is not published 
 This directory is present when Carafe makes the spectral library (``carafe.spectra_file``,
 ``carafe.spectra_dir``, ``carafe.pdc_files`` or ``carafe.pdc_n_files`` is set). It contains:
 
-- ``carafe_spectral_library.tsv`` - The spectral library Carafe made, which the search then uses.
+- ``carafe_spectral_library.tsv`` - The spectral library Carafe made, which the search then uses
+  (DIA-NN reads it as it is; for EncyclopeDIA it is converted first, see ``encyclopedia/convert-carafe``).
 - ``carafe.stdout`` / ``carafe.stderr`` - The command-line and error output of Carafe.
 - ``parameter.txt`` - The parameters Carafe ran with, as Carafe wrote them.
 - ``carafe_version.txt`` - The version of Carafe used.

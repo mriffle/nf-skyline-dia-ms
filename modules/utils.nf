@@ -117,6 +117,18 @@ def get_ms_input_size(path) {
 }
 
 /**
+ * True when the run asks Carafe to make the spectral library: one of the four Carafe input
+ * parameters is set. main.nf's carafe_enabled() tests the same parameters and also checks
+ * that they do not contradict each other; this is for the search-engine branches, which
+ * only need to know that the library they are handed is Carafe's and not
+ * params.spectral_library.
+ */
+def carafe_library_requested() {
+    return params.carafe.spectra_file != null || params.carafe.spectra_dir != null ||
+           params.carafe.pdc_files != null || params.carafe.pdc_n_files != null
+}
+
+/**
  * True when Nextflow is already stopping the run because of an earlier error.
  *
  * A check that runs inside a channel operator must stay silent when this is true, because

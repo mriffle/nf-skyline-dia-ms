@@ -23,6 +23,8 @@ jobs:
           'test-carafe-dzip.config',
           'test-diann-ddir.config',
           'test-carafe-pdc.config',
+          'test-encyclopedia-carafe.config',
+          'test-encyclopedia-carafe-blib-param.config',
           'test-skip-dia-search.config',
           'test-msconvert-only-pdc.config',
           'test-msconvert-only-local.config',
@@ -141,6 +143,8 @@ jobs:
             expect: 'Parameter `quant_spectra_dir` contains the batch name'
           - config: 'test-vendor-raw-demultiplex.config'
             expect: 'Parameter `msconvert.do_demultiplex` cannot be true when `use_vendor_raw` is true'
+          - config: 'test-encyclopedia-no-library.config'
+            expect: "The parameter 'spectral_library' is required when using EncyclopeDIA, unless Carafe makes the library"
           - config: 'test-vendor-raw-encyclopedia.config'
             expect: "Parameter `use_vendor_raw` cannot be true when `search_engine` is 'encyclopedia'"
           - config: 'test-vendor-raw-cascadia.config'
