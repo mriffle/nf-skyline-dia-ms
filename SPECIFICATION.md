@@ -1455,7 +1455,9 @@ The workflow is containerized and wraps these major tools:
 - DIA QC report tooling
 - standard shell utilities such as `md5sum` and `stat`
 
-Container mappings live in `container_images.config`.
+Container mappings live in `container_images.config`. The defaults of `images.*` in
+`nextflow_schema.json` repeat them and nothing compares the two, so change an image in both
+(audit item R57).
 
 ## Testing and Validation
 
