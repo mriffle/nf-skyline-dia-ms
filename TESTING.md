@@ -87,7 +87,7 @@ passed. They are described in [section 6](#6-real-runs).
 | A change to `DIANN_ASSEMBLE_LIBRARY` or `DIANN_SUMMARY` that could make them need an MS file | the scenario above that runs them, `+ copy-staging` |
 | Run times, memory, or anything that depends on library size or file count | `pdc + pdc6-full-fasta` (six files, full FASTA), one workflow at a time |
 | `CASCADIA_*`, `BLIB_BUILD_LIBRARY` (cascadia) | `cascadia` (`+ cascadia-gpu`) |
-| `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` |
+| `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` for the CPU image; `+ carafe-gpu` for the GPU image and the container's GPU options (minutes instead of 20 to 30, so use it when the machine has a GPU and the change is not about the CPU image); `+ carafe-gpu + skip-skyline + apptainer` for the Apptainer options. See [Carafe and GPUs](#carafe-and-gpus) |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
 | `SKYLINE_ANNOTATE_DOCUMENT`, `ANNOTATION_TSV_TO_CSV` | `local + metadata`, or `pdc` |
 | `VALIDATE_REPLICATE_METADATA` | `local + metadata`. `local + metadata-damaged` for its repairs (the annotations must equal those of `local + metadata`); `dotted-names` for replicate names with a dot in them; `local + metadata-duplicate-column` for a file it must refuse (that run is expected to fail there). `local-batches + diann-2.3.0 + metadata` for the batch form of the MS file list (349 s cold, 2026-12-04: both batch documents annotated). The program itself is tested in its own repository, `nf-skyline-dia-ms-metadata-validate`; these runs test that the workflow gives it what it needs and that the later steps accept what it writes |
@@ -155,11 +155,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 61 positive configs (each followed by the
+`.github/workflows/push-stub-run.yml` is the suite: 62 positive configs (each followed by the
 upload-manifest check and the [stub-expectations](#stub-expectations) check), 26 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 275 jobs.
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 278 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -374,6 +374,7 @@ $NFDIA_TEST_HOME/
   nf-cache/panorama/   the workflow's download cache (panorama_cache_directory)
   nf-cache/mzml/       the workflow's mzML cache (mzml_cache_directory)
   runs/<lane>/         launch directories: work/, .nextflow/  (disposable)
+  apptainer/           images converted for Apptainer, only after an `apptainer` scenario  (disposable)
   out/<case>/          what each run produced, and its summary  (disposable)
   code/                worktrees of other commits, for comparisons
 ```
@@ -390,7 +391,7 @@ memory, the Java and Docker versions, and whether Docker can use a GPU. What is 
 | For | Test cache | Docker images |
 |---|---|---|
 | The core set | 3.3 GB | 13.5 GB |
-| Every scenario in this guide | 12.3 GB | 27.6 GB |
+| Every scenario in this guide | 12.3 GB | 33.8 GB (6.8 GB of it the Carafe GPU image) |
 | Each lane, while in use | about 1 GB per cold run, growing with each resumed case | |
 
 If there is room, build the cache as below and leave it in place: the next reader verifies it
@@ -411,7 +412,7 @@ $R/test-data.sh verify                # check everything against MANIFEST.sha256
 ```
 
 `images all` took 12 minutes to pull the 10.3 GB that was missing here; the Cascadia image
-alone is 9.3 GB, so use `images core` unless you need Cascadia or Carafe.
+alone is 9.3 GB and the Carafe GPU image 6.8 GB, so use `images core` unless you need Cascadia or Carafe.
 
 **Where each piece comes from:**
 
@@ -484,7 +485,8 @@ compare with `docker image inspect --format '{{index .RepoDigests 0}}' <image>`.
 | `quay.io/protio/encyclopedia:3.0.0-MRIFFLE` | 0.51 GB | `bc081c7ba6707bf825fe1d522e1f3a7f833fb5e61b477840103ca99062804011` |
 | `quay.io/protio/panorama-client:1.1.1` | 0.55 GB | `a6503c19577d038372da7159b014b5edd8737c20f1309693c0502405c5c41e0b` |
 | `quay.io/protio/bibliospec-linux:3.0` | 0.09 GB | `a62bdb92701ff789bc32e08e4d9d5345c42b094b0740ae4ce51d7bb5a80f648e` |
-| `quay.io/protio/carafe:2.0.0-3` | 2.94 GB | `7de8563b0fa43923233a0f22301f4350b938fe91c8b405a4a4225095655104fd` |
+| `quay.io/protio/carafe:2.2.0` | 2.38 GB | `5a1c5042d616f46c284b3c58158a8c342ff014aed75b7a7c3cfb8d042de3de9c` (2026-12-04) |
+| `quay.io/protio/carafe:2.2.0-gpu` | 6.76 GB | `0bbc489d75728e62dc8b91150878c8c86352fb093257963b0183db7d34cded09` (2026-12-04) |
 | `quay.io/protio/cascadia:0.0.8` | 9.27 GB | `5fd4010e0cdd57208cbc56a6dbe523c88585fedd7e2a86cdcd59065bacf911be` |
 | `quay.io/protio/cascadia-utils:0.0.4` | 0.28 GB | `7b1dffe956d34cb15e295adfc3d064d16b9f152851fff3427b63c8fa881a8a5e` |
 | `quay.io/protio/nf-skyline-dia-ms-metadata-validate:0.1.0` | 0.13 GB | `98e974df3d8769e3aa8998237dbddd6513d53477c32b9943206e4627ef316837` (pulled 2026-12-04, the day it was released) |
@@ -597,7 +599,9 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local metadata-duplicate-column` | `VALIDATE_REPLICATE_METADATA` refusing a file. Run it in a lane of its own with `NFDIA_NO_RESUME=1`, or the cached search hides how early it stops. | 16 s | **exit 1**, at `VALIDATE_REPLICATE_METADATA`; `nextflow.out` has `ERROR [duplicate-column]` and `'prep': columns 3, 4`; `tasks.txt` shows `DIANN_BUILD_LIB` as `ABORTED`; nothing is published |
 | `dotted-names` | MS files with a dot in their names (`PDA_NAT_curls_0.5ug.mzML`) and metadata that names them without the extension: the validator writes the names so that the conversion step does not cut them at the dot. No search (two four-minute mzML files and the kept library). | 79 s cold | `final_annotated.sky.zip` with replicates `PDA_NAT_bulk_1.5ug` and `PDA_NAT_curls_0.5ug`, each carrying `prep` and `sample_type`; the report lists one `replicate-extension` repair |
 | `local metadata-panorama-public`, `local metadata-panorama-auth` | The replicate metadata fetched from Panorama, by `PANORAMA_PUBLIC_GET_FILE` and by `PANORAMA_GET_FILE`. No public metadata table matches the test data, so a small XML file is fetched instead. | 67 s and 22 s warm | **exit 1** in both; `tasks.txt` shows the download (`…GET_REPLICATE_METADATA`) as `COMPLETED` and `VALIDATE_REPLICATE_METADATA` as `FAILED`, and `nextflow.out` has `ERROR [unknown-extension]`: the file arrived and was handed over, which is all these can show |
-| `local carafe` | Carafe on CPU: a small DIA-NN search of one file, Carafe training (10 to 13 min), then the normal search with the Carafe library. | 20 min | `final.sky.zip`; `carafe/carafe_spectral_library.tsv` |
+| `local carafe` | Carafe on CPU, in the CPU image: a small DIA-NN search of one file, Carafe training and prediction, then the normal search with the Carafe library. | 20 min alone (Carafe 10 to 13 min). Beside a second workflow that kept the CPUs busy, on 2026-12-04: 26 min cold with the mzML cached, Carafe 19 to 27 min of it | `final.sky.zip`; `carafe/carafe_spectral_library.tsv` (10.1 million rows with `diann-tolerances-pdc-181`); `carafe.stdout` has `Device: cpu` |
+| `local carafe carafe-gpu` | The same with `carafe.use_gpu`: the GPU image, `-device gpu`, and Docker's `--gpus all`. | 6 min with Carafe's two DIA-NN steps cached; Carafe itself 2.6 min on an RTX 4090 (2026-12-04) | `final.sky.zip`; `carafe.stdout` has `GPU is enabled!`; no warning about the CPU in `nextflow.out`. See [Carafe and GPUs](#carafe-and-gpus) for how it compares with the CPU run |
+| `local carafe carafe-gpu skip-skyline apptainer` | Carafe on the GPU under Apptainer; on WSL2 that is `--nv` plus the two options for the Windows driver libraries. No Skyline steps. | 16 min the first time, 10 of them Nextflow pulling and converting three images (3.6 GB, kept in `$NFDIA_TEST_HOME/apptainer`); Carafe 2.9 min | exit 0; `carafe/` and `diann/` and no `skyline/`; `carafe.stdout` has `GPU is enabled!`; the library is byte-identical to the Docker GPU run's |
 | `local carafe carafe-encyclopedia` | EncyclopeDIA searching the library Carafe makes, with no `spectral_library`: `ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`, then three searches of a library predicted for the whole FASTA. | 36 min in a lane where Carafe's three steps were cached (conversion 40 to 50 s and 4.9 GB; each search 27 to 33 min, three at once on 4 CPUs each); about 50 min without | `final.sky.zip` holding `wide-combined-results.elib`, 1,212 proteins and 8,455 peptides; `encyclopedia/convert-carafe/carafe_spectral_library.dlib` with 845,627 entries; no `diann/` directory |
 | `cascadia cascadia-gpu` | Cascadia de novo search of two four-minute files, scan-number fix, `.blib`, FASTA. | 8 min with a GPU (3.7 min per file) | `final.sky.zip` holding `lib.blib`; a few dozen peptides (26 here) |
 | `panorama-public` | The two Panorama Public steps on one MS file (316 MB), then stop. | 24 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-public` (delete it afterwards) |
@@ -607,6 +611,37 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 
 Notes on these:
 
+- <a id="carafe-and-gpus"></a>**Carafe and GPUs.** What the three Carafe scenarios showed on
+  2026-12-04 (RTX 4090, WSL2, Docker Desktop, Apptainer 1.4.5), all with
+  `diann-tolerances-pdc-181`:
+  - Check first that `carafe.stdout` says `GPU is enabled!`. Carafe falls back to the CPU
+    without failing; the workflow then prints
+    `WARN: carafe.use_gpu is true, but Carafe found no GPU it could use and ran on the CPU`
+    when Carafe has finished. To see that warning on purpose, add a config with
+    `process { withName: 'CARAFE' { containerOptions = '--nv' } }` to the Apptainer scenario
+    on WSL2: plain `--nv` gives the container no usable driver there (Carafe then took 39
+    minutes on 4 CPUs beside another workflow).
+  - The CPU image of Carafe 2.2.0 wrote a library byte-identical to that of Carafe 2.0.0
+    (`quay.io/protio/carafe:2.0.0-3`, the image before), and the run matched `main` exactly.
+  - Two GPU runs, one under Docker and one under Apptainer, wrote byte-identical libraries.
+  - A GPU library is not the CPU library: 99.8% of 844,000 precursors in common, retention
+    times correlated at 0.99997, median spectrum cosine 0.998 with 89.5% of precursors at
+    0.99 or above and 99.7% at 0.90 or above. The documents differ accordingly (1,438
+    proteins, 10,691 peptides and 11,642 precursors on the GPU against 1,437, 10,720 and
+    11,662 on CPU), so **`compare-runs.sh` between a GPU run and a CPU run is a `MISMATCH`
+    by nature**. Compare GPU with GPU and CPU with CPU.
+  - `local carafe carafe-gpu carafe-encyclopedia`: EncyclopeDIA converted and searched the
+    GPU library (47 min in a lane with Carafe's two DIA-NN steps cached; the three searches
+    took 33 to 40 min beside another workflow). The `.dlib` had 844,202 entries, one per
+    precursor of the library, and `final.sky.zip` 1,230 proteins and 8,722 peptides.
+  - Under Apptainer, Nextflow pulls each image from its registry and converts it; nothing
+    is taken from Docker's store. Remove `$NFDIA_TEST_HOME/apptainer` afterwards, and
+    Apptainer's own cache with `apptainer cache clean` (7 GB after this scenario).
+  - The Apptainer scenario stops before Skyline on purpose: on the `standard` profile the
+    msconvert and Skyline tasks are given Docker options (audit item R60).
+  - In a lane that had run the Docker scenario, the Apptainer run repeated Carafe's two
+    DIA-NN steps. `CARAFE` was made to run by moving its work directory aside first;
+    whether it would otherwise have been reported as cached was not checked.
 - **Cascadia and GPUs.** Use the GPU whenever there is one: `nvidia-smi` must work, and so
   must `docker run --rm --gpus all ubuntu:22.04 nvidia-smi` (`test-data.sh check` runs both).
   Then add `cascadia-gpu`. A full-length file took about 44 minutes on an RTX 4090, which is
@@ -802,7 +837,8 @@ What cannot be tested with this guide, and what each would take:
 | Real Bruker `.d` data in DIA-NN and Skyline | No real `.d.zip` was at hand; the synthetic one tests extraction only. One consequence: that Skyline names the replicate of `x.d.zip` `x`, which the metadata validator assumes, is unconfirmed (audit item R59). | A small public diaPASEF `.d.zip` (several GB) and a DIA-NN image that reads it. |
 | DIA-NN calibration on anything but Orbitrap data with DIA-NN 1.8.1 and 2.3.0 | The three log lines calibration reads, and the two that mark a file as unusable, were checked on those logs only. Not checked: timsTOF and Sciex logs, any DIA-NN after 2.3 (the 2.8 README says mass accuracies are then taken from the instrument settings for unconverted raw files; whether the lines are still printed is not known), and the size of a `.d` directory in S3 (`get_ms_input_size`). A real file that DIA-NN cannot calibrate among good ones was not available either; a stub config and the parser test stand in. | One calibration log per instrument and version, added to `test-resources/diann-logs/`; a run on AWS Batch with `.d.zip` input. |
 | AWS Batch (`-profile aws`), including the Secrets Manager steps and S3 staging | No AWS account was used. Copy staging can be imitated locally (`process.stageInMode = 'copy'`), nothing else. | A Batch queue and bucket to test in. |
-| SLURM and Apptainer or Singularity, including Cascadia's `--nv` path | No cluster was used. | A cluster account. |
+| SLURM, and Apptainer or Singularity beyond Carafe: Cascadia's `--nv` path, the msconvert and Skyline tasks, Apptainer's `--nv` on a Linux host that is not WSL2 | No cluster was used. Under Apptainer only the Carafe scenario was run, on WSL2, and it stops before Skyline (audit item R60). | A cluster account; R60 fixed. |
+| Carafe on a GPU under SLURM or AWS Batch | `carafe.use_gpu` chooses the image and the container options; it does not ask the executor for a GPU (no `accelerator`, no `clusterOptions`). Whether AWS Batch does anything with `--gpus all` in `containerOptions` is not known. Neither was run. | A GPU queue on each, and a `withName: 'CARAFE'` selector that requests the GPU. |
 | `skyline.use_hardlinks = true` | Refused under Docker here (`fs.protected_hardlinks = 1`, outputs owned by root). | A host where task outputs belong to the user, such as Apptainer. |
 | `MSCONVERT` (the process of that name) and Carafe with a `.raw` input or `carafe.spectra_dir` | The Carafe scenario gives Carafe an mzML file, and every other path converts with `MSCONVERT_MULTI_BATCH`. | One `local carafe` run with `carafe.spectra_file` set to a raw file in `data/raw` (about 25 minutes). |
 | Real runs on Nextflow 24.10 and 26.04 beyond the `local` scenario | `local` matched on all three versions; nothing else was run on the other two. | `NXF_VER=… run-case.sh …` for the scenario in question. |

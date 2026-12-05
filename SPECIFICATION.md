@@ -514,6 +514,44 @@ Current Carafe behavior:
   - `diann` by default when `search_engine == null`
   - Encyclopedia-style output for other search engines
 
+Carafe's image and device (`modules/carafe.nf`):
+
+- Carafe is published as two images that differ only in their PyTorch build
+  (https://github.com/mriffle/carafe-docker): `images.carafe`, CPU only, and
+  `images.carafe_gpu`, which adds the CUDA libraries and is more than 4 GB larger. The
+  process runs in the GPU image only when `carafe.use_gpu` is true (default false), so a run
+  without a GPU never pulls it
+- the process sets `containerOptions` itself, and a directive in a process replaces the one
+  `conf/base.config` sets for all processes. It therefore repeats that file's
+  `--user $(id -u):$(id -g)` for Docker on the `standard` profile, so that Carafe runs as the
+  invoking user as it did before, and leaves it out for other engines, which do not know the
+  option (audit item R60 is the same option reaching Apptainer from `conf/base.config`)
+- with `carafe.use_gpu` the process passes `-device gpu` and adds the options from
+  `gpu_container_options()` (`modules/utils.nf`): `--gpus all` for Docker, `--nv` for
+  Apptainer and Singularity. Under WSL2, recognised by the directory `/usr/lib/wsl/lib` on
+  the machine Nextflow runs on, Apptainer also gets
+  `--bind /usr/lib/wsl:/usr/lib/wsl --env LD_LIBRARY_PATH=/usr/lib/wsl/lib`: the driver
+  libraries are there, `--nv` does not bind them, and without them PyTorch finds no GPU.
+  Cascadia has its own copy of the Docker and `--nv` options and not the WSL2 part
+- without it the process passes `-device cpu`
+- Carafe does not fail when it is told to use a GPU and cannot (none exposed, driver too old,
+  an unsupported card): it prints `GPU is not available! Use CPU instead.` and runs on the
+  CPU. The script therefore records the device Carafe reported (`GPU is enabled!` in its
+  log) as the output value `device`, and `run_carafe` prints a warning when `carafe.use_gpu`
+  is true and that value is not `gpu`. The warning comes when Carafe has finished, not when
+  it starts, because the process's outputs are the only thing the workflow sees
+- the script sets `CUDA_CACHE_DISABLE=1`. On a GPU the NVIDIA runtime otherwise creates
+  `$HOME/.nv/ComputeCache`, and the script makes the task directory its `HOME`. When the
+  container runs as root (Docker on any profile but `standard`) that directory belongs to
+  root with mode 700, and Nextflow, which looks through the task directory for the outputs
+  as the user, stops with `AccessDeniedException: …/.nv` although Carafe exited 0 (seen in
+  a real run, 2026-12-04). The cache was empty after a whole run
+- the process does not ask the executor for a GPU (no `accelerator`, no `clusterOptions`).
+  On SLURM or AWS Batch the user sends the task to a GPU node with a `withName: 'CARAFE'`
+  selector. Not tested: see TESTING.md, "Known gaps"
+- the path of the JAR is built from `CARAFE_VERSION`, which the images set, so an image of
+  another Carafe version given as `images.carafe` needs no change to the script
+
 Main-workflow behavior:
 
 - if both Carafe and `params.spectral_library` are set, Carafe overrides the user library
@@ -1477,6 +1515,8 @@ configurations, including:
 - PDC input
 - PDC input with batch file
 - Carafe multi-file
+- Carafe with `carafe.use_gpu` (the GPU image and `-device gpu`; the container options that
+  expose the GPU can only be seen in a real run)
 - no-search mode
 - `msconvert_only`
 

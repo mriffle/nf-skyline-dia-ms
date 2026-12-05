@@ -1,0 +1,6 @@
+# carafe.use_gpu: the GPU image and -device gpu, and no warning that Carafe ran on the CPU
+# (the stub reports the device it was asked to use).
+tasks	CARAFE	1
+log-contains	carafe/stub.stdout	carafe_image: example.org/carafe:stub-gpu-image
+log-contains	carafe/stub.stdout	carafe_options: -device gpu
+log-lacks	carafe/stub.stdout	stub-cpu-image

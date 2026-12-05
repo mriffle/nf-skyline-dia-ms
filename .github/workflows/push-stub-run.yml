@@ -20,6 +20,7 @@ jobs:
           'test-encyclopedia-wide-only.config',
           'test-diann-pdc.config',
           'test-carafe-multi.config',
+          'test-carafe-gpu.config',
           'test-carafe-dzip.config',
           'test-diann-ddir.config',
           'test-carafe-pdc.config',

@@ -6,3 +6,6 @@ script-lacks	carafe:DIANN_SEARCH	--window
 tasks	diann_calibrate_quant:DIANN_CALIBRATE	2
 file	carafe/diann_search/stub.stdout
 log-lacks	carafe/diann_search/stub.stdout	--mass-acc
+# Without carafe.use_gpu Carafe runs in the CPU image and is told to use the CPU.
+log-contains	carafe/stub.stdout	carafe_options: -device cpu
+log-lacks	carafe/stub.stdout	-gpu

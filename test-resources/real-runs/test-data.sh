@@ -243,7 +243,7 @@ cmd_images() {
     images=(ubuntu proteowizard diann pdc_client qc_pipeline metadata_validate)
     extra=('quay.io/mauraisa/diann:I_agree_to_the_DiaNN_2.3.0_license')
     if [ "$set_name" = all ]; then
-        images+=(encyclopedia encyclopedia3_mriffle panorama_client bibliospec carafe cascadia cascadia_utils)
+        images+=(encyclopedia encyclopedia3_mriffle panorama_client bibliospec carafe carafe_gpu cascadia cascadia_utils)
     fi
     mkdir -p "$HOME_DIR"
     for key in "${images[@]}"; do extra+=("$(image_of "$key")"); done

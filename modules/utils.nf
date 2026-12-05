@@ -129,6 +129,33 @@ def carafe_library_requested() {
 }
 
 /**
+ * The container options that give a task the host's NVIDIA GPU.
+ *
+ * Docker needs `--gpus all` (and the NVIDIA Container Toolkit on the host), Apptainer and
+ * Singularity need `--nv`. Under WSL2 `--nv` is not enough: the driver libraries are in
+ * /usr/lib/wsl/lib, which `--nv` does not bind, so PyTorch finds no GPU and the tool falls
+ * back to the CPU without an error. Binding that directory and putting it on the library
+ * path fixes it. WSL2 is recognised by that directory, looked for on the machine Nextflow
+ * runs on, which under WSL2 is also the machine the task runs on.
+ *
+ * @param container_engine `workflow.containerEngine`
+ * @return The options, or an empty string for an engine with no known GPU option (or none).
+ */
+def gpu_container_options(container_engine) {
+    if (container_engine == 'docker') {
+        return '--gpus all'
+    }
+    if (container_engine == 'apptainer' || container_engine == 'singularity') {
+        def options = '--nv'
+        if (file('/usr/lib/wsl/lib').isDirectory()) {
+            options += ' --bind /usr/lib/wsl:/usr/lib/wsl --env LD_LIBRARY_PATH=/usr/lib/wsl/lib'
+        }
+        return options
+    }
+    return ''
+}
+
+/**
  * True when Nextflow is already stopping the run because of an earlier error.
  *
  * A check that runs inside a channel operator must stay silent when this is true, because

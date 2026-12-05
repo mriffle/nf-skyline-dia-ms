@@ -205,6 +205,10 @@
           "type": "string",
           "default": ""
         },
+        "use_gpu": {
+          "type": "boolean",
+          "default": false
+        },
         "include_phosphorylation": {
           "type": "boolean",
           "default": false
@@ -706,7 +710,11 @@
         },
         "carafe": {
           "type": "string",
-          "default": "quay.io/protio/carafe:2.0.0-3"
+          "default": "quay.io/protio/carafe:2.2.0"
+        },
+        "carafe_gpu": {
+          "type": "string",
+          "default": "quay.io/protio/carafe:2.2.0-gpu"
         }
       },
       "additionalProperties": false,
