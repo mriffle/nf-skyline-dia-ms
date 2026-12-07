@@ -264,8 +264,8 @@ its own directory or its own file names). The two names-only steps also write th
 sorted list of MS file names they were given (`ms_file_names: a.mzML | b.mzML`).
 
 The `SKYLINE_MERGE_RESULTS` stub does the same for the options that tell Skyline how to
-associate peptides with proteins or genes (`skyline_associate_proteins_args: …`, empty with
-the default settings). Script and stub take the string from one function,
+associate peptides with proteins or genes (`skyline_associate_proteins_args: …`; with the
+default settings it holds the one option that leaves the association as it is). Script and stub take the string from one function,
 `skyline_associate_proteins_args()` in `modules/skyline.nf`, so a `script-contains` check on
 that step shows what a real run would put on the command line.
 
@@ -594,11 +594,16 @@ from your tree in the same lanes (section 7).
 
 | Case | Cold | What a good result looks like |
 |---|---|---|
-| `pdc` | 37 tasks; 6 min with the download and the mzML cached (31 tasks then). Not timed cold since the DIA-NN restructuring of 2026-12; it was 13 min before | `CPTAC_PDAC_BioTExt_Proteome_annotated.sky.zip`; 3 replicates; 1,342 proteins, 9,493 peptides, 10,379 precursors; 66 published files; precursor report 31,138 lines |
-| `local + diann-2.3.0 + metadata + minimize` | 29 tasks; 8 min with the mzML cached | `final_annotated_minimized.sky.zip`; 3 replicates; 1,330 proteins, 10,404 peptides, 11,393 precursors; 68 published files |
+| `pdc` | 37 tasks; 6 min with the download and the mzML cached (31 tasks then). Not timed cold since the DIA-NN restructuring of 2026-12; it was 13 min before | `CPTAC_PDAC_BioTExt_Proteome_annotated.sky.zip`; 3 replicates; 1,342 proteins, 9,402 peptides, 10,288 precursors; 66 published files; precursor report 30,865 lines |
+| `local + diann-2.3.0 + metadata + minimize` | 29 tasks; 8 min with the mzML cached | `final_annotated_minimized.sky.zip`; 3 replicates; 1,330 proteins, 10,306 peptides, 11,295 precursors; 69 published files |
 
-The counts are from 2026-12-01, with no tolerance parameter set, so each run calibrates
-first (three more DIA-NN tasks). The times are for the two running side by side. The long
+The counts are from 2026-12-07, with no tolerance parameter set, so each run calibrates
+first (three more DIA-NN tasks). Until that day a document made with the default settings
+listed a peptide that occurs twice in a protein's sequence twice, so the peptide and
+precursor counts were about 1% higher (9,493 and 10,379 for `pdc`; audit item R74). The
+counts given below for `bruker-pdc`, `carafe-encyclopedia`, `gpf-encyclopedia` and `cascadia`
+were measured before that and have not been measured since: expect the same proteins and
+slightly fewer peptides and precursors. The times are for the two running side by side. The long
 steps are library prediction (3 to 5 minutes for this FASTA with `--max-pr-charge 3`), the
 three first-pass searches (about 2 minutes each, in parallel; the second pass takes
 seconds) and the three Skyline imports (about 1 minute each). With less else running, every one of these took
@@ -616,7 +621,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local diann-2.3.0 vendor-raw` | `use_vendor_raw`: no msconvert; DIA-NN and Skyline read the `.raw` files. | 5 min in a lane that had predicted the 2.3.0 library | `final.sky.zip`; the precursor report differs from the mzML run in about 10% of lines, which is expected |
 | `pdc pdc-batches` | Batch mode from `pdc.batch_file`. | 67 s warm | `…_BatchA_annotated.sky.zip` with two replicates and `…_BatchB_annotated.sky.zip` with one |
 | `local-batches` (`+ diann-2.3.0`) | Batch mode from a `quant_spectra_dir` map; `MSCONVERT_MULTI_BATCH`. | 59 s warm | `final_Plate1.sky.zip`, `final_Plate2.sky.zip` |
-| `local encyclopedia` | EncyclopeDIA, wide-window only: library conversion, three searches, the combined `.elib`. | 2.5 min warm | `final.sky.zip` holding `wide-combined-results.elib`; 8,845 peptides |
+| `local encyclopedia` | EncyclopeDIA, wide-window only: library conversion, three searches, the combined `.elib`. | 2.5 min warm | `final.sky.zip` holding `wide-combined-results.elib`; 8,756 peptides |
 | `local library-blib` | DIA-NN given a `.blib`: `ENCYCLOPEDIA_BLIB_TO_DLIB` and `ENCYCLOPEDIA_DLIB_TO_TSV`, then a full search. | 2.5 min warm | `final.sky.zip` |
 | `local no-search` | `search_engine = null`: Skyline with a supplied library. | 67 s warm | `final.sky.zip`, 20 published files |
 | `local msconvert-only` | The early exit. | 9 s with the mzML cached, 36 s without | three mzML files and `nextflow_run_details.txt`, nothing else |
@@ -624,7 +629,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local skip-skyline` | `skyline.skip`: the run ends after the search. | 9 s warm | exit 0; `diann/` outputs and no `skyline/` directory. `compare-runs.sh` has nothing to compare here; look at `diann/` yourself. |
 | `bruker-unzip` | `UNZIP_DIRECTORY` on two synthetic `.d.zip` archives. | 9 s | exit 0; `synthetic_1.d` and `synthetic_2.d` in `nf-cache/scratch-bruker` (delete it afterwards) |
 | `bruker-pdc diann-2.3.0` | Real Bruker data, through the PDC path: `GET_FILE` downloads two diaPASEF archives, checks them, extracts them and stores the `.d` directories; DIA-NN 2.3.0 searches the directories and Skyline imports them. Needs `test-data.sh bruker` once, `test-data.sh bruker-serve` before the run and `test-data.sh bruker-serve stop` after it; see [below](#real-bruker-data). | 15 to 17 min cold beside another workflow or the stub suite (2026-12-06), 25 tasks; about 2 min for the Skyline steps alone in a lane that has run it | `bruker_test_annotated.sky.zip` with replicates `C1DIA_Slot1-1_1_3174` and `C1DIA_copy_Slot1-1_1_3175`; 2,245 proteins, 23,381 peptides, 24,728 precursors; 49 published files; `nf-cache/scratch-bruker-pdc` holds the two `.d` directories and no `.d.zip` (delete it afterwards: 3.4 GB) |
-| `local no-search group-by-gene` (`+ qc-report`) | `skyline.group_by_gene` on its own, with a FASTA for Skyline in which proteins share a gene name: Skyline is given the gene-level option without the parsimony options. With `qc-report`, the QC step reads that document per gene; until 2026-12 this was the combination that stopped in `MERGE_REPORTS` (audit item R71). | 77 s warm with `qc-report`, beside another workflow (2026-12-07) | `final.sky.zip`; the precursor report has one protein per gene name: 1,330 distinct proteins (its first three columns), 10 of them two FASTA entries of one gene, such as `FLNA / FLNA` in `ProteinGene` and `Crap / Crap` for the two contaminants; 31,405 lines. With `qc-report`: exit 0, `MERGE_REPORTS` `COMPLETED`, 31 published files. Without `group-by-gene.config`'s `skyline.group_by_gene` (same FASTA, defaults) the report has 1,353 proteins and no gene or accession for any of them |
+| `local no-search group-by-gene` (`+ qc-report`) | `skyline.group_by_gene` on its own, with a FASTA for Skyline in which proteins share a gene name: Skyline is given the gene-level option without the parsimony options. With `qc-report`, the QC step reads that document per gene; until 2026-12 this was the combination that stopped in `MERGE_REPORTS` (audit item R71). | 77 s warm with `qc-report`, beside another workflow (2026-12-07) | `final.sky.zip`; the precursor report has one protein per gene name: 1,330 distinct proteins (its first three columns), 10 of them two FASTA entries of one gene, such as `FLNA / FLNA` in `ProteinGene` and `Crap / Crap` for the two contaminants; 31,405 lines. With `qc-report`: exit 0, `MERGE_REPORTS` `COMPLETED`, 31 published files. Without `group-by-gene.config`'s `skyline.group_by_gene` (same FASTA, defaults) the report has 1,355 proteins, each on its own, and no `X / X` gene |
 | `local qc-report` | The QC report steps. | 2 min warm | exit 0; `qc_report/final_qc_report.qmd` and `qc_report_data.db3`. No HTML is published; that is audit item R1, not your change. |
 | `local metadata-damaged` | `VALIDATE_REPLICATE_METADATA` repairing a file: the metadata of `metadata` as a spreadsheet might export it (byte-order mark, Windows line endings, two empty trailing columns, spaces around names, a blank row). | 82 s in a lane that had run `local metadata` (2026-12-04) | `final_annotated.sky.zip` with the same annotation names and values as `local metadata` (read them from the `.sky` file; `compare-runs.sh` counts annotations only); `replicate_metadata/replicate_metadata_damaged.validation_report.txt` lists five repairs; the published `.csv` is the cleaned file |
 | `local metadata-duplicate-column` | `VALIDATE_REPLICATE_METADATA` refusing a file. Run it in a lane of its own with `NFDIA_NO_RESUME=1`, or the cached search hides how early it stops. | 16 s | **exit 1**, at `VALIDATE_REPLICATE_METADATA`; `nextflow.out` has `ERROR [duplicate-column]` and `'prep': columns 3, 4`; `tasks.txt` shows `DIANN_BUILD_LIB` as `ABORTED`; nothing is published |

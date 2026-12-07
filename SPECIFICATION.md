@@ -1090,9 +1090,15 @@ Proteins and genes:
   to `dia_qc parse`, which then names each protein by its gene. That is only right when the
   document is gene-level, so the two must be decided by the same parameter and nothing else.
   They were not until 2026-12 (audit item R71)
-- with none of the three set, which is the default, Skyline is given `--import-fasta` alone
-  and the document carries no accession and no gene for any protein, and lists a peptide
-  that is repeated in a protein once per occurrence (audit item R74)
+- with none of the three set, which is the default, the function returns
+  `--associate-proteins-shared-peptides=DuplicatedBetweenProteins`. That value is Skyline's
+  own default and changes nothing about which protein gets which peptide; it is there
+  because any `--associate-proteins` option makes SkylineCmd run its association step.
+  Without that step the proteins are the ones the FASTA import left: the same proteins with
+  the same peptides, but with no accession, gene, species or preferred name, and with a
+  peptide that occurs twice in a protein's sequence listed twice, which `dia_qc` then
+  counted twice in the protein total. That was the default until 2026-12 (audit item R74).
+  So Skyline's association step now runs in every case, and the string is never empty
 
 Batch naming:
 

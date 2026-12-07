@@ -18,6 +18,14 @@ def minimized_basename(document_basename) {
 //   skyline.group_by_gene      peptides are associated with genes instead of proteins: one
 //                              target per gene name, whatever the accessions
 //   skyline.group_proteins     proteins that match the same set of peptides become one target
+// With none of the three, Skyline is still told to associate, with the one option that
+// changes nothing about the association itself: a peptide found in several proteins is kept
+// under each of them, which is what Skyline does when the option is not given. Any
+// --associate-proteins option makes SkylineCmd run its association step, and without that
+// step the proteins are the ones the FASTA import left: no accession, gene, species or
+// preferred name on any of them, and a peptide that occurs twice in a protein's sequence
+// listed twice, which the QC step then counted twice (audit item R74). The same proteins
+// hold the same peptides either way.
 // Until 2026-12 the gene option was only passed when parsimony was on as well, while the QC
 // step was told `--groupBy=gene` whenever skyline.group_by_gene was true. A protein-level
 // document was then read as a gene-level one, and `dia_qc parse` stopped on the first gene
@@ -37,6 +45,9 @@ def skyline_associate_proteins_args(protein_parsimony, group_by_gene, group_prot
     }
     if(group_proteins) {
         args << '--associate-proteins-group-proteins'
+    }
+    if(args.isEmpty()) {
+        args << '--associate-proteins-shared-peptides=DuplicatedBetweenProteins'
     }
     return args.join(' ')
 }

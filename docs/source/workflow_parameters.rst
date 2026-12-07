@@ -375,8 +375,10 @@ Cascadia has additional behavioral constraints worth knowing:
        the name of the zip file, itself. E.g., ``my-skyline-template.zip`` must contain ``my-skyline-template.sky``.
    * - ``skyline.group_proteins``
      - If ``true``, proteins that match the same set of peptides are combined into one protein group in the Skyline document. It has no effect when ``skyline.group_by_gene`` is ``true``. Default is ``false``.
+
+       When none of ``skyline.group_proteins``, ``skyline.protein_parsimony`` and ``skyline.group_by_gene`` is ``true``, every protein in the FASTA file that contains a peptide of the document is listed on its own, with all of its peptides. Before December 2026 the proteins of such a document had no accession and no gene name (the Protein Accession and Protein Gene columns of a Skyline report were empty), and a peptide that occurs more than once in the sequence of a protein was listed once for each occurrence, and counted that many times in the protein totals of the QC report. The proteins and the peptides of each are the same as before.
    * - ``skyline.protein_parsimony``
-     - If ``true``, protein parsimony is performed in Skyline. If ``false`` the protein assignments given by the search engine are used as protein groups. With ``skyline.group_by_gene`` the parsimony is applied to genes instead of proteins. Default is ``false``.
+     - If ``true``, protein parsimony is performed in Skyline: the smallest set of proteins that explains all of the peptides is kept. If ``false``, a peptide is listed under every protein of the FASTA file that contains it. With ``skyline.group_by_gene`` the parsimony is applied to genes instead of proteins. Default is ``false``.
    * - ``skyline.fasta``
      - The fasta file to use as a background proteome in Skyline. If ``null`` the same fasta file (``params.fasta``) used for the DIA search is used. Default is ``null``.
    * - ``skyline.group_by_gene``

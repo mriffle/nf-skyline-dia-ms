@@ -1,4 +1,7 @@
-# The defaults: Skyline is given no association option at all (one merge per batch).
+# The defaults: Skyline is told to associate, with the one option that leaves the association
+# as it is (one merge per batch).
 tasks	SKYLINE_MERGE_RESULTS	2
-script-contains	SKYLINE_MERGE_RESULTS	skyline_associate_proteins_args: "
-script-lacks	SKYLINE_MERGE_RESULTS	--associate-proteins
+script-contains	SKYLINE_MERGE_RESULTS	skyline_associate_proteins_args: --associate-proteins-shared-peptides=DuplicatedBetweenProteins"
+script-lacks	SKYLINE_MERGE_RESULTS	--associate-proteins-group-proteins
+script-lacks	SKYLINE_MERGE_RESULTS	--associate-proteins-gene-level-parsimony
+script-lacks	SKYLINE_MERGE_RESULTS	--associate-proteins-minimal-protein-list
