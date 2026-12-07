@@ -4,6 +4,10 @@ Written 2026-11-30 and revised the same day after an independent review (section
 committed until the maintainer says so. It is written for an agent that has not seen the
 investigation: everything needed to implement and test is here or in the files it points to.
 
+**Status, 2026-12-06.** The work was merged to `main` on 2026-12-03 (`850a4e2`). The evidence
+this plan cites was deleted on 2026-12-06; see "Evidence" in section 1 for what that covers
+and what is left. The plan is kept as the record of what was done and why.
+
 ## 0. Ground rules for the implementing agent
 
 - Read first: `nf-skyline-dia-ms/SPECIFICATION.md`, `nf-skyline-dia-ms/TESTING.md`, and
@@ -68,8 +72,31 @@ itself.
 
 ### Evidence
 
-Two directories hold the logs, commands, comparison tables and scripts. **Do not delete either
-while this plan is open.**
+**The evidence no longer exists.** It was deleted on 2026-12-06 at the maintainer's request,
+after the work had been merged, to free about 90 GB on the test machine. Deleted:
+
+- the two directories below (`EV` and `RV`), with their logs, commands, comparison tables,
+  scripts and probe inputs;
+- `$NFDIA_TEST_HOME/out/diann-issues/`: the gate records of section 6.4, the configs of
+  section 6.1, the scale check, the closing results note, and the review report and run
+  archives of section 11;
+- the published results (`out/<case>/results`) of every gate run, and the `runs/dd-*` lanes
+  with their work directories.
+
+So every `EV/...` and `RV/...` path in this document, and every path under
+`out/diann-issues/`, names a file that is gone. The paths are left as written, as the record
+of what each statement rested on. The results themselves are written out here (the facts
+below, sections 10 and 11), in `AUDIT-2026-04-14.md` and in the user docs
+(`docs/source/diann_design.rst`). The scripts and probe inputs are not: to repeat a probe,
+write it again from its description.
+
+What is left on the test machine is the small per-run record of each gate run, under
+`$NFDIA_TEST_HOME/out/<case>/` (cases `dd-*`, `i1-*`, `i3-*`, `i4-*`, `i5-*`, `scale-*`,
+`rv-*`): `run-info.txt`, the trace, the Nextflow log, and `summary/` with the document
+counts, the Skyline reports, the checksums and the list of published files. It holds no
+DIA-NN log, report or library.
+
+Two directories held the logs, commands, comparison tables and scripts:
 
 - `EV` = `~/nf-skyline-dia-ms-test/out/diann-deep-dive/` (the investigation)
 - `RV` = `~/nf-skyline-dia-ms-test/out/diann-issues-review/` (probes run by the independent
@@ -1005,7 +1032,8 @@ The `summary/` from `summarize-run.sh`; the trace; each DIA-NN task's `.command.
 warnings found by grepping the DIA-NN logs for `WARNING`, `ERROR`, `unrecognised`, `cannot`,
 `failed` (the only expected ones are the two in section 3 and
 `QuantUMS requires 6 or more runs` on three-file runs); and the comparison output. Keep them
-under `$NFDIA_TEST_HOME/out/diann-issues/<item>/<run>/`.
+under `$NFDIA_TEST_HOME/out/diann-issues/<item>/<run>/`. (Deleted on 2026-12-06; section 1,
+"Evidence".)
 
 ### 6.5 Scale check (after item 5; needs the maintainer's go-ahead before starting)
 
@@ -1175,8 +1203,10 @@ list, this list and the documents it names are right.
   also had `concat` where the commits have `mix`. In the scale check and the timing table
   of gate 4.2 only `DIANN_BUILD_LIB` and the old `DIANN_MBR` had 12 CPUs and 28 GB; every
   other DIA-NN step ran with its own request (8 CPUs). The row counts of gate 4.x count rows
-  missing from one report, not rows whose quantity differs. The review's report is kept
-  with the rest of the evidence (`REVIEW-2026-12-01.md` beside `CLOSING-NOTE.md`).
+  missing from one report, not rows whose quantity differs. The review's report was kept
+  with the rest of the evidence (`REVIEW-2026-12-01.md` beside `CLOSING-NOTE.md`) and was
+  deleted with it on 2026-12-06 (section 1, "Evidence"); its findings are the list in this
+  section.
 - **Real runs made after the review**, with the maintainer's go-ahead, on the review commit
   (`1697373`), Nextflow 25.10.4, all exit 0 with only the expected DIA-NN warnings:
   - `gpf diann-2.3.0` with no tolerance set, the one combination no earlier run had covered
@@ -1190,4 +1220,6 @@ list, this list and the documents it names are right.
     the metadata placeholder and one checksum task were cached. Library prediction (807,182
     to 581,528 precursors), calibration, both passes, BlibBuild and Skyline all ran; the
     mzML files came from the conversion cache. Document precursors 10,585 to 10,379.
-  The archives are under `review-2026-12-01/` beside the review report.
+  The archives were under `review-2026-12-01/` beside the review report, and were deleted
+  with it on 2026-12-06. The `summary/` of each of these runs is left
+  (`$NFDIA_TEST_HOME/out/rv-*`).
