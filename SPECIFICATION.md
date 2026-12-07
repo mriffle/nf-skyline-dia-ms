@@ -143,6 +143,11 @@ The implementation standardizes:
 - rejects `pdc.gene_level_data` when its file name contains whitespace and the gene report
   step will run (`reject_whitespace_in_file_name` in `modules/utils.nf`). It is the one input
   whose name cannot contain a space; see "Input File Names"
+- rejects `pdc.gene_level_data` without `skyline.group_by_gene` when the gene report step
+  will run (the same gate as the check above). That step reads the QC database and stops
+  with `Precursors in database must be grouped by gene!` unless `MERGE_REPORTS` built it
+  with `--groupBy=gene`, and it runs last, so the run would otherwise fail only after
+  everything else had finished (audit item R72; `test-pdc-gene-data-without-group-by-gene.config`)
 - registers the Slack notification handlers as the first statements of the workflow block,
   before `validateParameters()`, and sends the Slack "started" message as its last statement
   (see "Slack notifications" under Configuration Model)
@@ -1173,6 +1178,9 @@ Batch-report behavior:
 PDC gene-report behavior:
 
 - if `params.pdc.gene_level_data` is set and QC generation ran, gene-level reports are exported
+- `EXPORT_GENE_REPORTS` (`dia_qc export_gene_matrix`) takes only a QC database built per gene,
+  which `MERGE_REPORTS` writes only when `skyline.group_by_gene` is true; `main.nf` stops the
+  run at startup when the step would run without it (see "Startup and parameter handling")
 - those gene reports are emitted and do participate in checksum packaging
 
 ## Provenance, Hashing, and Output Packaging

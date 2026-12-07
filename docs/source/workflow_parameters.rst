@@ -143,6 +143,7 @@ The ``params`` Section
        When ``skyline.document_name`` is left at its default, this name is used as the document name, so the rules in :ref:`document_names` apply to it.
    * - ``pdc.gene_level_data``
      - A ``tsv`` file mapping gene names to NCIB gene IDs and gene metadata. Required for PDC gene reports. Default: ``null``.
+       The gene reports are written by the last step of the workflow, after the QC step, from a QC database that was built per gene. They therefore need ``skyline.group_by_gene = true``, which also groups the Skyline document by gene. When the gene reports would be made (``qc_report.skip`` or ``batch_report.skip`` is ``false``) and ``skyline.group_by_gene`` is not ``true``, the workflow stops at startup and says so. Before December 2026 such a run failed in its last step.
    * - ``pdc.n_raw_files``
      - If this option is set, only the first ``n`` files from the PDC study's metadata are downloaded for the main quant analysis. The selection is applied Nextflow-side (``PDC_client metadata`` always returns the full study file list). Useful for testing; otherwise should be ``null``. When ``carafe.pdc_files`` references a name outside this set, that file is also downloaded — but the main quant set itself is unchanged.
    * - ``pdc.client_args``
@@ -382,7 +383,7 @@ Cascadia has additional behavioral constraints worth knowing:
    * - ``skyline.fasta``
      - The fasta file to use as a background proteome in Skyline. If ``null`` the same fasta file (``params.fasta``) used for the DIA search is used. Default is ``null``.
    * - ``skyline.group_by_gene``
-     - If ``true``, Skyline associates peptides with genes instead of proteins: the document has one entry per gene name (genes that match the same set of peptides share an entry), and proteins in the FASTA file that have the same gene name (``GN=``) are combined into that entry, whatever their accessions. A contaminant that carries the gene name of one of your proteins is combined with it too, so give contaminants gene names of their own. The QC report database is then built per gene as well. It works with or without ``skyline.protein_parsimony``. Default is ``false``.
+     - If ``true``, Skyline associates peptides with genes instead of proteins: the document has one entry per gene name (genes that match the same set of peptides share an entry), and proteins in the FASTA file that have the same gene name (``GN=``) are combined into that entry, whatever their accessions. A contaminant that carries the gene name of one of your proteins is combined with it too, so give contaminants gene names of their own. The QC report database is then built per gene as well, which the PDC gene reports (``pdc.gene_level_data``) require. It works with or without ``skyline.protein_parsimony``. Default is ``false``.
 
        Before December 2026 this parameter changed the Skyline document only when ``skyline.protein_parsimony`` was also ``true``. A configuration with ``skyline.group_by_gene = true`` and ``skyline.protein_parsimony = false`` used to give a protein-level document and now gives a gene-level one; set ``skyline.group_by_gene = false`` to keep the protein-level document.
    * - ``skyline.minimize``

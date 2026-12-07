@@ -222,13 +222,25 @@ workflow {
 
     // Input files may have spaces in their names, with one exception. The gene-level table
     // is read by EXPORT_GENE_REPORTS, which is part of the QC reporting code and has not
-    // been made to cope with one. That step runs last, so without this check the run would
+    // been made to cope with one. That step runs last, so without these checks the run would
     // fail only after everything else had finished. Checked only when the step will run.
     if(!params.msconvert_only && !params.skyline.skip &&
        (!params.qc_report.skip || !params.batch_report.skip)) {
         reject_whitespace_in_file_name(
             params.pdc.gene_level_data, 'pdc.gene_level_data',
             'The gene report step cannot read a table whose file name contains a space.')
+
+        // The same step reads the QC database, and takes only one that was built per gene,
+        // which is what skyline.group_by_gene does. Without it the step stops with
+        // "Precursors in database must be grouped by gene!" (audit item R72).
+        if(params.pdc.gene_level_data != null && !params.skyline.group_by_gene) {
+            error "Parameter `pdc.gene_level_data` requires `skyline.group_by_gene` to be true.\n" +
+                  "  The gene report step, which runs last, reads a QC database built per gene,\n" +
+                  "  and the database is built per gene only when skyline.group_by_gene is true.\n" +
+                  "  - To get the gene reports, set skyline.group_by_gene = true. The Skyline\n" +
+                  "    document is then grouped by gene as well.\n" +
+                  "  - To keep a document grouped by protein, remove pdc.gene_level_data."
+        }
     }
 
     quant_spectra_file_json = Channel.empty()

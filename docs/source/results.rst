@@ -327,7 +327,7 @@ Created when ``batch_report.skip`` is ``false``. Contains the rendered batch rep
 
 ``gene_reports`` Subdirectory
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-Created for PDC runs when ``pdc.gene_level_data`` is set and the QC step ran. Contains per-batch (and overall) gene-level quantification tables derived from the QC database, joined against the user-supplied gene metadata.
+Created for PDC runs when ``pdc.gene_level_data`` is set and the QC step ran; this needs ``skyline.group_by_gene = true``. Contains per-batch (and overall) gene-level quantification tables derived from the QC database, joined against the user-supplied gene metadata.
 
 ``aws`` Subdirectory
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
