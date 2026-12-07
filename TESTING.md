@@ -162,7 +162,7 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 upload-manifest check and the [stub-expectations](#stub-expectations) check), 26 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 299 jobs.
+25.10.4 and 26.04.6, plus the quoting check and the calibration-parser test. That is 299 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions

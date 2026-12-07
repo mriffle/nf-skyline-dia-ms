@@ -13,7 +13,7 @@ lands in the working tree and your real Nextflow secrets are never read or chang
 
   Usage: test-resources/run-stub-suite.py [options]
 
-    --versions 25.10.4,26.04.0   Nextflow versions to run (default: the CI matrix)
+    --versions 25.10.4,26.04.6   Nextflow versions to run (default: the CI matrix)
     --jobs N                     jobs to run at once (default: half the CPUs, at most 6)
     --only TEXT                  run only jobs whose name contains TEXT (repeatable)
     --keep-failed                keep the repository copy of each failed job
