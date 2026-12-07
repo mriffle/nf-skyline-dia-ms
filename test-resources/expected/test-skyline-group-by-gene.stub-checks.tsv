@@ -1,0 +1,6 @@
+# skyline.group_by_gene alone: Skyline gets the gene-level option and nothing else.
+tasks	SKYLINE_MERGE_RESULTS	1
+script-contains	SKYLINE_MERGE_RESULTS	skyline_associate_proteins_args: --associate-proteins-gene-level-parsimony"
+script-lacks	SKYLINE_MERGE_RESULTS	--associate-proteins-minimal-protein-list
+script-lacks	SKYLINE_MERGE_RESULTS	--associate-proteins-group-proteins
+tasks	MERGE_REPORTS	1

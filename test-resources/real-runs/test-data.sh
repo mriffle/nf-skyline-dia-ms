@@ -7,6 +7,10 @@
 #   check        show free space, tools and what the cache already holds
 #   fetch        download the FASTA and the Skyline report templates; build the reduced FASTA
 #                and the replicate metadata tables
+#   gene-fasta   (re)write the FASTA in which several proteins share a gene name
+#                (group-by-gene.config). It is made from the reduced FASTA and the kept
+#                library, so `fetch` writes it only once `keep-lib` has been run, and
+#                `keep-lib` writes it again
 #   metadata     (re)write the replicate metadata tables only: the plain one, and the ones
 #                that test the metadata validator (a damaged copy it must repair, one with a
 #                repeated column it must refuse, one for MS files with a dot in their names)
@@ -118,6 +122,7 @@ cmd_fetch() {
     echo "  full FASTA: $(grep -c '^>' "$DATA/fasta/human_sp_full.fasta") entries;" \
          "reduced: $(grep -c '^>' "$DATA/fasta/human_sp_q4.fasta") entries;" \
          "$(cat "$DATA/fasta/human_sp_full.release.txt" | tr '\n' ' ')"
+    write_shared_gene_fasta
     for name in precursor_quality.skyr replicate_quality.skyr; do
         if [ ! -s "$DATA/skyr/$name" ]; then
             curl -fsS -o "$DATA/skyr/$name.part" "$SKYR_BASE/$name"
@@ -131,6 +136,96 @@ cmd_fetch() {
         printf '%s\tBatchA\n' "${PDC_FILES[0]}" "${PDC_FILES[1]}"
         printf '%s\tBatchB\n' "${PDC_FILES[2]}"
     } > "$DATA/metadata/pdc_batches.tsv"
+    cmd_manifest
+}
+
+# A copy of the reduced FASTA in which several proteins share a gene name, as happens in
+# FASTA files that hold isoforms, TrEMBL entries or a contaminant list. Skyline's gene-level
+# association and the QC database treat such proteins as one gene, and this is the only test
+# data in which that can be seen. The entries are chosen by how many of their tryptic
+# peptides are in the kept library (data/lib/final_diann_lib.blib), not by accession, so
+# that they are proteins the test data detects, whatever the UniProt release. Of the entries
+# that have a gene name (GN=), most library peptides first:
+#    1 to 8    become two overlapping fragments with the same gene name: the entry keeps the
+#              first 70% of its sequence and a new `tr|` entry gets the last 60%
+#    9, 10     gain a `tr|` entry with the same gene name that holds the second half of the
+#              sequence (a strict subset of the entry's peptides)
+#   11, 12     become contaminant-style entries with no accession and the gene name `Crap`
+#   13         becomes a contaminant-style entry that carries the gene name of entry 14
+write_shared_gene_fasta() {
+    if [ ! -s "$DATA/lib/final_diann_lib.blib" ]; then
+        echo "  shared-gene FASTA: not written, it needs data/lib/final_diann_lib.blib (test-data.sh keep-lib)"
+        return 0
+    fi
+    python3 -I - "$DATA/fasta/human_sp_q4.fasta" "$DATA/lib/final_diann_lib.blib" \
+                 "$DATA/fasta/human_sp_q4_shared_genes.fasta" <<'PY'
+import re, sqlite3, sys
+src, blib, dst = sys.argv[1], sys.argv[2], sys.argv[3]
+entries, header, seq = [], None, []
+for line in open(src):
+    line = line.rstrip('\n')
+    if line.startswith('>'):
+        if header is not None:
+            entries.append([header, ''.join(seq)])
+        header, seq = line, []
+    else:
+        seq.append(line)
+entries.append([header, ''.join(seq)])
+
+library = {row[0] for row in sqlite3.connect('file:%s?mode=ro' % blib, uri=True)
+           .execute('SELECT DISTINCT peptideSeq FROM RefSpectra')}
+
+def library_peptides(s):
+    """How many tryptic peptides of this sequence (no missed cleavage) are in the library."""
+    return sum(1 for p in set(re.findall(r'.*?(?:[KR](?!P)|$)', s)) if p in library)
+
+def gene(h):
+    m = re.search(r' GN=(\S+)', h)
+    return m.group(1) if m else None
+
+def accession(h):
+    return h.split('|')[1]
+
+def entry_name(h):
+    return h.split('|')[2].split(' ')[0]
+
+ranked = sorted((i for i, (h, s) in enumerate(entries) if gene(h)),
+                key=lambda i: (-library_peptides(entries[i][1]), entries[i][0]))[:14]
+role = {i: n + 1 for n, i in enumerate(ranked)}
+out = []
+for i, (h, s) in enumerate(entries):
+    n = role.get(i)
+    if n is None or n == 14:
+        out.append((h, s))
+    elif n <= 8:
+        out.append((h, s[:int(len(s) * 0.7)]))
+        out.append(('>tr|%sF2|%sF2_HUMAN Fragment of %s OS=Homo sapiens OX=9606 GN=%s PE=1 SV=1'
+                    % (accession(h), accession(h), entry_name(h), gene(h)), s[int(len(s) * 0.4):]))
+    elif n <= 10:
+        out.append((h, s))
+        out.append(('>tr|%sF2|%sF2_HUMAN Fragment of %s OS=Homo sapiens OX=9606 GN=%s PE=1 SV=1'
+                    % (accession(h), accession(h), entry_name(h), gene(h)), s[len(s) // 2:]))
+    elif n <= 12:
+        name = entry_name(h).split('_')[0] + '_FAKE'
+        out.append(('>crapola_crap|%s|%s Contaminant made from %s OS=Bos taurus OX=9913 GN=Crap PE=1 SV=1'
+                    % (name, name, entry_name(h)), s))
+    else:
+        other = gene(entries[ranked[13]][0])
+        name = other + '_YEAST'
+        out.append(('>crapola_crap|%s|%s Contaminant made from %s OS=Saccharomyces cerevisiae OX=559292 GN=%s PE=1 SV=1'
+                    % (name, name, entry_name(h), other), s))
+with open(dst, 'w') as f:
+    for h, s in out:
+        f.write(h + '\n')
+        for k in range(0, len(s), 60):
+            f.write(s[k:k + 60] + '\n')
+PY
+    echo "  shared-gene FASTA: $(grep -c '^>' "$DATA/fasta/human_sp_q4_shared_genes.fasta") entries"
+}
+
+cmd_gene_fasta() {
+    [ -s "$DATA/lib/final_diann_lib.blib" ] || { echo "No data/lib/final_diann_lib.blib: run a DIA-NN case and 'test-data.sh keep-lib <case>' first" >&2; exit 1; }
+    write_shared_gene_fasta
     cmd_manifest
 }
 
@@ -305,6 +400,7 @@ cmd_keep_lib() {
     mkdir -p "$DATA/lib"
     cp "$lib" "$DATA/lib/final_diann_lib.blib"
     ls -l "$DATA/lib" | sed 's/^/  /'
+    write_shared_gene_fasta     # chosen from this library's peptides
     cmd_manifest
 }
 
@@ -396,6 +492,7 @@ case "$command" in
     keep-lib) cmd_keep_lib "$@" ;;
     images) cmd_images "$@" ;;
     metadata) cmd_metadata ;;
+    gene-fasta) cmd_gene_fasta ;;
     manifest) cmd_manifest ;;
     verify) cmd_verify ;;
     *) sed -n '3,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;

@@ -1,0 +1,4 @@
+# The defaults: Skyline is given no association option at all (one merge per batch).
+tasks	SKYLINE_MERGE_RESULTS	2
+script-contains	SKYLINE_MERGE_RESULTS	skyline_associate_proteins_args: "
+script-lacks	SKYLINE_MERGE_RESULTS	--associate-proteins

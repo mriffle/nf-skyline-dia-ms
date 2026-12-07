@@ -90,6 +90,7 @@ passed. They are described in [section 6](#6-real-runs).
 | `CASCADIA_*`, `BLIB_BUILD_LIBRARY` (cascadia) | `cascadia` (`+ cascadia-gpu`) |
 | `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` for the CPU image; `+ carafe-gpu` for the GPU image and the container's GPU options (minutes instead of 20 to 30, so use it when the machine has a GPU and the change is not about the CPU image); `+ carafe-gpu + skip-skyline + apptainer` for the Apptainer options. See [Carafe and GPUs](#carafe-and-gpus) |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
+| The options `SKYLINE_MERGE_RESULTS` gives Skyline for associating peptides with proteins or genes (`skyline.group_by_gene`, `skyline.protein_parsimony`, `skyline.group_proteins`) | `local + no-search + group-by-gene` for the gene option on its own; add `qc-report` to see that the QC step reads the document it is given. For any other combination, set the three parameters in a config of your own on top of `local + no-search` and keep `skyline.fasta` from `group-by-gene.config`: only that FASTA has proteins that share a gene name. The stub configs `test-skyline-group-by-gene.config` and `test-skyline-protein-association.config` check which options reach the command, not what Skyline does with them |
 | `SKYLINE_ANNOTATE_DOCUMENT`, `ANNOTATION_TSV_TO_CSV` | `local + metadata`, or `pdc` |
 | `VALIDATE_REPLICATE_METADATA` | `local + metadata`. `local + metadata-damaged` for its repairs (the annotations must equal those of `local + metadata`); `dotted-names` for replicate names with a dot in them; `local + metadata-duplicate-column` for a file it must refuse (that run is expected to fail there). `local-batches + diann-2.3.0 + metadata` for the batch form of the MS file list (349 s cold, 2026-12-04: both batch documents annotated). The program itself is tested in its own repository, `nf-skyline-dia-ms-metadata-validate`; these runs test that the workflow gives it what it needs and that the later steps accept what it writes |
 | `PANORAMA_PUBLIC_GET_FILE`, and `PANORAMA_GET_FILE` fetching the replicate metadata (shown in logs as `PANORAMA_PUBLIC_GET_REPLICATE_METADATA` and `PANORAMA_GET_REPLICATE_METADATA`) | `local + metadata-panorama-public`, `local + metadata-panorama-auth`. Both are expected to fail at `VALIDATE_REPLICATE_METADATA`, after the download; see [known gaps](#9-known-gaps) |
@@ -157,11 +158,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 67 positive configs (each followed by the
+`.github/workflows/push-stub-run.yml` is the suite: 69 positive configs (each followed by the
 upload-manifest check and the [stub-expectations](#stub-expectations) check), 26 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 293 jobs.
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 299 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -261,6 +262,12 @@ to use if two steps ever publish a log of the same name to the same directory, b
 published copy is then whichever was written last (no DIA-NN step does that now: each has
 its own directory or its own file names). The two names-only steps also write the
 sorted list of MS file names they were given (`ms_file_names: a.mzML | b.mzML`).
+
+The `SKYLINE_MERGE_RESULTS` stub does the same for the options that tell Skyline how to
+associate peptides with proteins or genes (`skyline_associate_proteins_args: …`, empty with
+the default settings). Script and stub take the string from one function,
+`skyline_associate_proteins_args()` in `modules/skyline.nf`, so a `script-contains` check on
+that step shows what a real run would put on the command line.
 
 A third thing a stub tests here is the hand-off of file names between DIA-NN steps: the stub
 of the per-file search writes `<MS file name>.quant`, as DIA-NN does; the stubs of
@@ -418,7 +425,8 @@ $R/test-data.sh fetch                 # FASTA, report templates, metadata tables
 $R/test-data.sh images core           # or `all`. Pulls and records digests.        see below
 $R/run-case.sh a pdc-181 . pdc        # first real run: downloads and converts the raw files. 13 min
 $R/test-data.sh local-raw             # copy the raw files to data/raw for the local scenarios
-$R/test-data.sh keep-lib pdc-181      # keep that run's .blib as the library for other scenarios
+$R/test-data.sh keep-lib pdc-181      # keep that run's .blib as the library for other scenarios,
+                                      # and write the FASTA with shared gene names from it
 $R/test-data.sh derived               # short mzML files, Carafe input, synthetic .d.zip.   11 s
 $R/test-data.sh verify                # check everything against MANIFEST.sha256
 ```
@@ -443,6 +451,7 @@ alone is 9.3 GB and the Carafe GPU image 6.8 GB, so use `images core` unless you
 | `precursor_quality.skyr`, `replicate_quality.skyr` (`data/skyr`) | `https://raw.githubusercontent.com/ajmaurais/DIA_QC_report/8604660754c01d0b081c7798d828564ea9a5b8b4/resources/` (pinned to a commit; the workflow's own QC defaults point at the same files on `master`) | 1.1 kB, 0.3 kB | SHA-256 `6729768739e30276e71356021b59f576b31b831adac74de831ec17bad43c7de0` and `de0eb34ac14bff1ecef8021b9e0cd334bef6d99e4cb3061a63cd7c62302c2b43` |
 | Replicate metadata and PDC batch table (`data/metadata`) | written by `test-data.sh fetch` (`test-data.sh metadata` rewrites the metadata tables alone). Four metadata tables: the plain one; `replicate_metadata_damaged.csv`, the same content with everything the metadata validator repairs; `replicate_metadata_duplicate_column.tsv`, which it must refuse; `replicate_metadata_dotted.tsv` for `data/mzml-dotted` | under 1 kB | |
 | Library for EncyclopeDIA, no-search and `library-blib` (`data/lib/final_diann_lib.blib`) | the `.blib` published by the `pdc` (or `local`) DIA-NN run | 4.9 MB | differs per run |
+| FASTA in which proteins share a gene name (`data/fasta/human_sp_q4_shared_genes.fasta`), for `group-by-gene` | written by `test-data.sh keep-lib` (`test-data.sh gene-fasta` rewrites it alone) from the reduced FASTA and the kept library: the 14 entries with the most peptides in the library are taken, most first. Entries 1 to 8 become two overlapping fragments with one gene name (the entry keeps the first 70% of its sequence, a new `tr|` entry gets the last 60%); 9 and 10 gain a `tr|` entry that holds the second half of the sequence; 11 and 12 become contaminant-style entries with no accession and the gene name `Crap`; 13 becomes a contaminant-style entry that carries the gene name of 14 | 3.5 MB, 5,118 entries | follows the reduced FASTA and the kept library |
 | Two mzML files cut to four minutes (`data/mzml-short`) | cut from the cached mzML with msconvert, `--filter "scanTime [2400,2640]"` | 24 MB each | not fixed |
 | The same two files under names with a dot in them (`data/mzml-dotted`: `PDA_NAT_curls_0.5ug.mzML`, `PDA_NAT_bulk_1.5ug.mzML`) | hard links made by `test-data.sh derived` | no extra space | |
 | Carafe input (`data/mzml/carafe_input.mzML`) | a copy of one cached mzML | 302 MB | |
@@ -615,6 +624,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local skip-skyline` | `skyline.skip`: the run ends after the search. | 9 s warm | exit 0; `diann/` outputs and no `skyline/` directory. `compare-runs.sh` has nothing to compare here; look at `diann/` yourself. |
 | `bruker-unzip` | `UNZIP_DIRECTORY` on two synthetic `.d.zip` archives. | 9 s | exit 0; `synthetic_1.d` and `synthetic_2.d` in `nf-cache/scratch-bruker` (delete it afterwards) |
 | `bruker-pdc diann-2.3.0` | Real Bruker data, through the PDC path: `GET_FILE` downloads two diaPASEF archives, checks them, extracts them and stores the `.d` directories; DIA-NN 2.3.0 searches the directories and Skyline imports them. Needs `test-data.sh bruker` once, `test-data.sh bruker-serve` before the run and `test-data.sh bruker-serve stop` after it; see [below](#real-bruker-data). | 15 to 17 min cold beside another workflow or the stub suite (2026-12-06), 25 tasks; about 2 min for the Skyline steps alone in a lane that has run it | `bruker_test_annotated.sky.zip` with replicates `C1DIA_Slot1-1_1_3174` and `C1DIA_copy_Slot1-1_1_3175`; 2,245 proteins, 23,381 peptides, 24,728 precursors; 49 published files; `nf-cache/scratch-bruker-pdc` holds the two `.d` directories and no `.d.zip` (delete it afterwards: 3.4 GB) |
+| `local no-search group-by-gene` (`+ qc-report`) | `skyline.group_by_gene` on its own, with a FASTA for Skyline in which proteins share a gene name: Skyline is given the gene-level option without the parsimony options. With `qc-report`, the QC step reads that document per gene; until 2026-12 this was the combination that stopped in `MERGE_REPORTS` (audit item R71). | 77 s warm with `qc-report`, beside another workflow (2026-12-07) | `final.sky.zip`; the precursor report has one protein per gene name: 1,330 distinct proteins (its first three columns), 10 of them two FASTA entries of one gene, such as `FLNA / FLNA` in `ProteinGene` and `Crap / Crap` for the two contaminants; 31,405 lines. With `qc-report`: exit 0, `MERGE_REPORTS` `COMPLETED`, 31 published files. Without `group-by-gene.config`'s `skyline.group_by_gene` (same FASTA, defaults) the report has 1,353 proteins and no gene or accession for any of them |
 | `local qc-report` | The QC report steps. | 2 min warm | exit 0; `qc_report/final_qc_report.qmd` and `qc_report_data.db3`. No HTML is published; that is audit item R1, not your change. |
 | `local metadata-damaged` | `VALIDATE_REPLICATE_METADATA` repairing a file: the metadata of `metadata` as a spreadsheet might export it (byte-order mark, Windows line endings, two empty trailing columns, spaces around names, a blank row). | 82 s in a lane that had run `local metadata` (2026-12-04) | `final_annotated.sky.zip` with the same annotation names and values as `local metadata` (read them from the `.sky` file; `compare-runs.sh` counts annotations only); `replicate_metadata/replicate_metadata_damaged.validation_report.txt` lists five repairs; the published `.csv` is the cleaned file |
 | `local metadata-duplicate-column` | `VALIDATE_REPLICATE_METADATA` refusing a file. Run it in a lane of its own with `NFDIA_NO_RESUME=1`, or the cached search hides how early it stops. | 16 s | **exit 1**, at `VALIDATE_REPLICATE_METADATA`; `nextflow.out` has `ERROR [duplicate-column]` and `'prep': columns 3, 4`; `tasks.txt` shows `DIANN_BUILD_LIB` as `ABORTED`; nothing is published |

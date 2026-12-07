@@ -80,7 +80,9 @@ jobs:
           'test-diann-narrow-window.config',
           'test-diann-narrow-window-v2-naming.config',
           'test-diann-pass-selectors.config',
-          'test-diann-vendor-raw.config'
+          'test-diann-vendor-raw.config',
+          'test-skyline-group-by-gene.config',
+          'test-skyline-protein-association.config'
         ]
 
     steps:

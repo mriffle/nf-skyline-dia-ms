@@ -1077,6 +1077,23 @@ Document hand-off between Skyline steps:
   link, so without that check a stub run could not see either collision
 - stub runs do not execute Skyline, so a change to these steps needs a real run to verify
 
+Proteins and genes:
+
+- `SKYLINE_MERGE_RESULTS` is where peptides are associated with the entries of the FASTA.
+  Three parameters each add their own SkylineCmd options, and none depends on another:
+  `skyline.protein_parsimony` (the parsimony options), `skyline.group_by_gene`
+  (`--associate-proteins-gene-level-parsimony`: one protein per gene name) and
+  `skyline.group_proteins` (`--associate-proteins-group-proteins`, which adds nothing once
+  the gene option is given). `skyline_associate_proteins_args()` in `modules/skyline.nf`
+  builds the string for the script and for the stub, which writes it to its log
+- `skyline.group_by_gene` is read in a second place: `MERGE_REPORTS` passes `--groupBy=gene`
+  to `dia_qc parse`, which then names each protein by its gene. That is only right when the
+  document is gene-level, so the two must be decided by the same parameter and nothing else.
+  They were not until 2026-12 (audit item R71)
+- with none of the three set, which is the default, Skyline is given `--import-fasta` alone
+  and the document carries no accession and no gene for any protein, and lists a peptide
+  that is repeated in a protein once per occurrence (audit item R74)
+
 Batch naming:
 
 - the final document basename is `skyline.document_name`

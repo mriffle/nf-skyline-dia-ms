@@ -11,6 +11,36 @@ def minimized_basename(document_basename) {
     return document_basename.replaceAll(/_$/, '') + '_minimized'
 }
 
+// The options that tell Skyline how to associate the peptides of the document with the
+// entries of the FASTA, as SKYLINE_MERGE_RESULTS passes them. Each parameter adds its own
+// options and none of them depends on another:
+//   skyline.protein_parsimony  the parsimony options
+//   skyline.group_by_gene      peptides are associated with genes instead of proteins: one
+//                              target per gene name, whatever the accessions
+//   skyline.group_proteins     proteins that match the same set of peptides become one target
+// Until 2026-12 the gene option was only passed when parsimony was on as well, while the QC
+// step was told `--groupBy=gene` whenever skyline.group_by_gene was true. A protein-level
+// document was then read as a gene-level one, and `dia_qc parse` stopped on the first gene
+// name that two proteins shared (audit item R71).
+//
+// The values are arguments, and the process names the parameters itself, so that Nextflow
+// sees them in the process body and a resumed run repeats the merge when one of them is
+// changed. The stub writes the same string to its log, which is how a stub config can check
+// what a real run would put on the command line (test-resources/expected/*.stub-checks.tsv).
+def skyline_associate_proteins_args(protein_parsimony, group_by_gene, group_proteins) {
+    def args = []
+    if(protein_parsimony) {
+        args << '--associate-proteins-shared-peptides=DuplicatedBetweenProteins --associate-proteins-min-peptides=1 --associate-proteins-remove-subsets --associate-proteins-minimal-protein-list'
+    }
+    if(group_by_gene) {
+        args << '--associate-proteins-gene-level-parsimony'
+    }
+    if(group_proteins) {
+        args << '--associate-proteins-group-proteins'
+    }
+    return args.join(' ')
+}
+
 process SKYLINE_ADD_LIB {
     publishDir params.output_directories.skyline.add_lib, failOnError: true, mode: 'copy'
     cpus   8
@@ -205,10 +235,8 @@ process SKYLINE_MERGE_RESULTS {
     script:
 
     import_files_params = "--import-file=\"${(ms_files as List).collect{ "/tmp/" + file(it).name }.join('\" --import-file=\"')}\""
-    protein_parsimony_args = "--associate-proteins-shared-peptides=DuplicatedBetweenProteins --associate-proteins-min-peptides=1 --associate-proteins-remove-subsets --associate-proteins-minimal-protein-list"
-    if(params.skyline.group_by_gene) {
-        protein_parsimony_args += ' --associate-proteins-gene-level-parsimony'
-    }
+    def associate_proteins_args = skyline_associate_proteins_args(
+        params.skyline.protein_parsimony, params.skyline.group_by_gene, params.skyline.group_proteins)
 
     // When another Skyline step follows (handoff), the document is not shared as a ZIP.
     // Instead the merged .sky, its .skyd and every sidecar (libraries, audit log) are left
@@ -229,8 +257,7 @@ process SKYLINE_MERGE_RESULTS {
         --in="${document_directory}${skyline_zipfile.baseName}" \
         ${import_files_params} \
         --import-fasta=${fasta} \
-        ${params.skyline.protein_parsimony ? protein_parsimony_args : ''} \
-        ${params.skyline.group_proteins ? '--associate-proteins-group-proteins' : ''} \
+        ${associate_proteins_args} \
         --out="${document_directory}${skyline_document_name}.sky" \
         --save \
         ${share_zip} \\
@@ -258,9 +285,13 @@ process SKYLINE_MERGE_RESULTS {
     fi
     """
 
+    // The stub log holds the association options a real run would give Skyline.
     stub:
+    def associate_proteins_args = skyline_associate_proteins_args(
+        params.skyline.protein_parsimony, params.skyline.group_by_gene, params.skyline.group_proteins)
     """
-    touch "${skyline_document_name}.skyline-merge.stderr" "${skyline_document_name}.skyline-merge.stdout"
+    touch "${skyline_document_name}.skyline-merge.stderr"
+    echo "skyline_associate_proteins_args: ${associate_proteins_args}" > "${skyline_document_name}.skyline-merge.stdout"
     if [ "${handoff}" = true ]; then
         mkdir skyline-document
         touch "skyline-document/${skyline_document_name}.sky" "skyline-document/${skyline_document_name}.skyd"
