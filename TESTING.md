@@ -37,7 +37,7 @@ the table applies.
 | 1 | Parameters, defaults, the schema, `main.nf` checks, channel wiring, `publishDir`, a `stub:` block, a stub config, the CI file | The quoting check, the stub configs for the branch you touched (with their [stub expectations](#stub-expectations)), then the [whole stub suite](#the-whole-suite-as-ci-runs-it). A schema or default change also needs the config GUI updated and its tests run ([below](#the-config-gui)). | 15 min |
 | 2 | One process's `script:` block, its `output:` declarations or `stageAs` (what the tool really writes and reads is invisible to a stub), a helper function that builds shell text, or a container image version | Tier 1, plus **one real run of a scenario that executes that process**, [compared against `main`](#7-comparing-a-change-against-main). Use the [table of processes](#which-scenario-runs-which-process) to pick it. | 30 to 45 min |
 | 3 | A search-engine branch, the hand-off between Skyline steps, naming logic that spans several steps, anything that reads DIA-NN output | Tier 1, plus the [core set](#the-core-set) compared against `main` (four runs), plus the scenario for each branch touched. DIA-NN changes need both DIA-NN images. | 1 to 2 h |
-| 4 | Input resolution: `get_ms_files`, `get_input_files`, the Panorama or PDC steps, `.d.zip` handling | Tier 1, plus one real scenario per input source touched (PDC, local, Panorama Public, the authenticated Panorama steps, `.d.zip`). Each of those is under a minute except `pdc` (13 min) and `gpf` (20 min). | 30 min to 1 h |
+| 4 | Input resolution: `get_ms_files`, `get_input_files`, the Panorama or PDC steps, `.d.zip` handling | Tier 1, plus one real scenario per input source touched (PDC, local, Panorama Public, the authenticated Panorama steps, `.d.zip`). Each of those is under a minute except `pdc` (13 min), `gpf` (20 min) and `bruker-pdc` (17 min, and a 1.5 GB download the first time). | 30 min to 1 h |
 
 Real-run evidence is expected for every change to a script (tiers 2 to 4): a stub run cannot
 show that a tool accepts what the script gives it. It is not expected for tiers 0 and 1.
@@ -74,10 +74,11 @@ passed. They are described in [section 6](#6-real-runs).
 
 | Process (module) | Smallest scenario that executes it |
 |---|---|
-| `GET_STUDY_METADATA`, `GET_FILE` (pdc) | `pdc`, with an empty download cache ([note](#steps-that-a-cache-hides)) |
+| `GET_STUDY_METADATA`, `GET_FILE` (pdc) | `pdc`, with an empty download cache ([note](#steps-that-a-cache-hides)). That downloads `.raw` files; the part of `GET_FILE` that extracts a Bruker archive runs only in `bruker-pdc + diann-2.3.0` |
 | `MSCONVERT_MULTI_BATCH` (shown in logs as `MSCONVERT`: every MS-file path includes it under that name) | `pdc`, `local` or `local-batches`, with an empty mzML cache ([note](#steps-that-a-cache-hides)) |
 | `MSCONVERT` itself (used only for a `.raw` Carafe input), `METADATA_TO_SKY_ANNOTATIONS` (only with `pdc.metadata_tsv`) | none; see [known gaps](#9-known-gaps) |
-| `UNZIP_DIRECTORY` (shown in logs as `UNZIP_BRUKER_D`) | `bruker-unzip` (extraction only) |
+| `UNZIP_DIRECTORY` (shown in logs as `UNZIP_BRUKER_D`). Only an archive in a local directory reaches it; one from the PDC or Panorama is extracted by its download task | `bruker-unzip` (extraction only) |
+| Anything that reads a Bruker `.d` directory: the DIA-NN steps, `BLIB_BUILD_LIBRARY`, `SKYLINE_IMPORT_MS_FILE` (which treats a directory differently from a file) | `bruker-pdc + diann-2.3.0`; add `copy-staging` for a change to how the directory is staged or linked |
 | `DIANN_BUILD_LIB`, `DIANN_FIRST_PASS`, `DIANN_ASSEMBLE_LIBRARY`, `DIANN_SECOND_PASS`, `DIANN_SUMMARY`, `BLIB_BUILD_LIBRARY` (diann). Shown in logs as `diann_build_library:DIANN_FIRST_PASS`, `diann_search_and_summarise:DIANN_SECOND_PASS` and so on | `local`, once as it is (DIA-NN 1.8.1) and once `+ diann-2.3.0`: the two versions name the library and the report differently, and only on 2.3.0 is the result byte-identical to DIA-NN's own one-job MBR. Add the version's `diann-tolerances-pdc-*` modifier to leave calibration out, which is what a comparison of anything else wants |
 | `DIANN_CALIBRATE` (shown in logs as `diann_calibrate_quant:DIANN_CALIBRATE`, and `diann_calibrate_subset:…` for the narrow-window search) | `local` with no tolerance set (all three files are calibrated); `local + diann-calibration-2` for the choice of the largest files; `gpf` for both calibrations in one run. Its fallback rounds (`DIANN_CALIBRATE_ROUND_2`, `_3`) run only when DIA-NN cannot calibrate a file, which no scenario's data does: the stub config `test-diann-calibration-fallback.config` and the parser test stand in |
 | `ENCYCLOPEDIA_BLIB_TO_DLIB`, `ENCYCLOPEDIA_DLIB_TO_TSV` | `local + library-blib` |
@@ -94,8 +95,8 @@ passed. They are described in [section 6](#6-real-runs).
 | `PANORAMA_PUBLIC_GET_FILE`, and `PANORAMA_GET_FILE` fetching the replicate metadata (shown in logs as `PANORAMA_PUBLIC_GET_REPLICATE_METADATA` and `PANORAMA_GET_REPLICATE_METADATA`) | `local + metadata-panorama-public`, `local + metadata-panorama-auth`. Both are expected to fail at `VALIDATE_REPLICATE_METADATA`, after the download; see [known gaps](#9-known-gaps) |
 | `SKYLINE_MINIMIZE_DOCUMENT` | `local + metadata + minimize` |
 | Per-batch documents | `pdc + pdc-batches`, or `local-batches` |
-| `PANORAMA_PUBLIC_GET_MS_FILE_LIST`, `PANORAMA_PUBLIC_GET_MS_FILE` | `panorama-public` (one file), or `gpf` |
-| `PANORAMA_GET_MS_FILE_LIST`, `PANORAMA_GET_MS_FILE` | `panorama-auth` |
+| `PANORAMA_PUBLIC_GET_MS_FILE_LIST`, `PANORAMA_PUBLIC_GET_MS_FILE` | `panorama-public` (one file), or `gpf`. Both download `.raw` files; the part that extracts a Bruker archive has no real run (see [known gaps](#9-known-gaps)) |
+| `PANORAMA_GET_MS_FILE_LIST`, `PANORAMA_GET_MS_FILE` | `panorama-auth`; the same holds |
 | `PANORAMA_GET_FILE` (shown in logs under an alias, here `PANORAMA_GET_SPECTRAL_LIBRARY`) | `gpf + gpf-encyclopedia` (it downloads the library) |
 | QC report: `MERGE_REPORTS`, `FILTER_IMPUTE_NORMALIZE`, `GENERATE_QC_QMD`, `RENDER_QC_REPORT` | `local + qc-report`. The other QC processes (batch report, table export, gene reports) are not run by any scenario. |
 | A user-supplied Skyline template; `skyline.skip` | `local + template`; `local + skip-skyline` |
@@ -156,11 +157,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 62 positive configs (each followed by the
+`.github/workflows/push-stub-run.yml` is the suite: 67 positive configs (each followed by the
 upload-manifest check and the [stub-expectations](#stub-expectations) check), 26 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 278 jobs.
+25.10.4 and 26.04.0, plus the quoting check and the calibration-parser test. That is 293 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -184,7 +185,7 @@ Measured: 184 jobs, 0 failed, 8.9 minutes at 6 jobs at a time on an otherwise id
 machine (the suite as it was on 2026-11-27; the 193 jobs of 2026-11-28 took 9.6 minutes
 with a few other stub runs beside them); 16.4 minutes (the suite then had 181 jobs) while
 two real workflows were running beside it; 21.7 minutes for the 275 jobs of 2026-12-04, with
-one or two real workflows beside them for most of that time. One version alone takes about a third of that. A job that produces no result in
+one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow. One version alone takes about a third of that. A job that produces no result in
 15 minutes is counted as failed.
 
 **Before committing a tier 1 change or higher, run the whole suite, all three versions.**
@@ -267,7 +268,7 @@ of the per-file search writes `<MS file name>.quant`, as DIA-NN does; the stubs 
 scripts and fail if one is missing; and the `DIANN_SUMMARY` stub chooses its output names
 from the type of the library file it is handed, as the real script does.
 
-Two things a stub can stand in for, and how:
+Things a stub can stand in for, and how:
 
 - **A file DIA-NN cannot calibrate.** The `DIANN_CALIBRATE` stub records a file whose name
   contains `nocal` as unusable (`test-resources/calibration-fallback-window/`,
@@ -277,6 +278,14 @@ Two things a stub can stand in for, and how:
   `calfail` (`test-resources/calibration-failure-window/`).
   `test-diann-calibration-failure-ignored.config` ignores that failure and checks that no
   search task follows.
+- **A Panorama folder with files in it.** No server is asked in a stub run, so a Panorama
+  listing is empty, and a stub config could not get past it. A Panorama Public folder whose
+  URL contains `stub-listing` is the exception: the stub of `PANORAMA_PUBLIC_GET_MS_FILE_LIST`
+  then names two files of each type (`stub_listed_1.raw`, `.mzML`, `.d.zip`, and `_2`), and
+  the glob picks among them as it does in a real run. `test-diann-panorama-dzip.config` and
+  `test-diann-dzip-local-and-panorama.config` use it to reach the download step and what
+  `get_ms_files` does with a Bruker archive that the download has already extracted. The
+  authenticated listing has no stub block at all, so only the public one can do this.
 - **File sizes.** Calibration takes the largest files. msconvert's stub writes empty mzML
   files, so configs that start from `.raw` cannot test the ordering; the mzML fixtures in
   `test-resources/calibration-window/` and the two `.d` directories in `ddir-window/` differ
@@ -372,6 +381,8 @@ $NFDIA_TEST_HOME/
   MANIFEST.sha256      checksum of every file under data/
   IMAGES.*.tsv         the container images pulled, with digests
   data/                inputs: fasta/ skyr/ metadata/ raw/ raw-batches/ lib/ mzml/ mzml-short/ mzml-dotted/ bruker-synthetic/
+                       and, only after `test-data.sh bruker`, bruker-real/
+  bruker-pdc-metadata.tsv   written by `test-data.sh bruker-serve` for the bruker-pdc scenario
   nf-cache/panorama/   the workflow's download cache (panorama_cache_directory)
   nf-cache/mzml/       the workflow's mzML cache (mzml_cache_directory)
   runs/<lane>/         launch directories: work/, .nextflow/  (disposable)
@@ -392,7 +403,7 @@ memory, the Java and Docker versions, and whether Docker can use a GPU. What is 
 | For | Test cache | Docker images |
 |---|---|---|
 | The core set | 3.3 GB | 13.5 GB |
-| Every scenario in this guide | 12.3 GB | 33.8 GB (6.8 GB of it the Carafe GPU image) |
+| Every scenario in this guide | 12.3 GB, and 3.0 GB more for the real Bruker archives of `bruker-pdc` | 33.8 GB (6.8 GB of it the Carafe GPU image) |
 | Each lane, while in use | about 1 GB per cold run, growing with each resumed case | |
 
 If there is room, build the cache as below and leave it in place: the next reader verifies it
@@ -410,6 +421,12 @@ $R/test-data.sh local-raw             # copy the raw files to data/raw for the l
 $R/test-data.sh keep-lib pdc-181      # keep that run's .blib as the library for other scenarios
 $R/test-data.sh derived               # short mzML files, Carafe input, synthetic .d.zip.   11 s
 $R/test-data.sh verify                # check everything against MANIFEST.sha256
+```
+
+Only for the `bruker-pdc` scenario, and only when a change needs it:
+
+```bash
+$R/test-data.sh bruker                # one real diaPASEF archive from PRIDE, and a second made from it.  20 min
 ```
 
 `images all` took 12 minutes to pull the 10.3 GB that was missing here; the Cascadia image
@@ -430,6 +447,8 @@ alone is 9.3 GB and the Carafe GPU image 6.8 GB, so use `images core` unless you
 | The same two files under names with a dot in them (`data/mzml-dotted`: `PDA_NAT_curls_0.5ug.mzML`, `PDA_NAT_bulk_1.5ug.mzML`) | hard links made by `test-data.sh derived` | no extra space | |
 | Carafe input (`data/mzml/carafe_input.mzML`) | a copy of one cached mzML | 302 MB | |
 | Synthetic Bruker archives (`data/bruker-synthetic`) | made by `test-data.sh derived`; no spectra in them | under 1 kB | |
+| One real Bruker archive, timsTOF Pro 2, diaPASEF, human cells (`data/bruker-real/C1DIA_Slot1-1_1_3174.d.zip`) | PRIDE project [PXD034557](https://www.ebi.ac.uk/pride/archive/projects/PXD034557), `https://ftp.pride.ebi.ac.uk/pride/data/archive/2023/04/PXD034557/C1DIA_Slot1-1_1_3174.d.zip`; fetched by `test-data.sh bruker`. The server sent 1.3 MB/s and cut the first attempt short, so the script resumes | 1.52 GB (1,523,433,238 bytes); the `.d` directory in it is 1.72 GB | MD5 `9578d3b46fee8de9ba5d0d167b43643c` (computed after download on 2026-12-06; the script checks it) |
+| The same run under a second name (`C1DIA_copy_Slot1-1_1_3175.d.zip`) | made by `test-data.sh bruker` from the archive above, because a DIA-NN search needs two files. The two "replicates" are therefore identical | 1.52 GB | not fixed |
 | Narrow-window (GPF) and wide-window raw files, human CSF, Exploris 480 | Panorama Public, project "MacCoss - Stellar highly multiplex fluid assays" (ProteomeXchange PXD065471). Folders `…/%40files/RawFiles/Exploris_CSF_GPF_DIA/` (6 files) and `…/Exploris_CSF_DIA_MMCC/` (the 3 `_N01_` files). Full URLs are in `scenarios/gpf.config`; the workflow downloads them. | 2.30 GB + 1.52 GB | sizes below |
 | Chromatogram library of that project (`Exp_CSF_GPF_A.elib`) | same project, `…/RawFiles/DBsearchFiles/`; downloaded by the workflow in `gpf-encyclopedia` | 33.8 MB | |
 | Default Skyline template | `resources/template.sky.zip` in this repository, fetched by the workflow from GitHub `main` at run time | 9 kB | |
@@ -595,6 +614,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local template` | `skyline.template_file` given as a local file (the repository's own default template), so nothing is fetched from GitHub. | 54 s warm | matches plain `local` exactly |
 | `local skip-skyline` | `skyline.skip`: the run ends after the search. | 9 s warm | exit 0; `diann/` outputs and no `skyline/` directory. `compare-runs.sh` has nothing to compare here; look at `diann/` yourself. |
 | `bruker-unzip` | `UNZIP_DIRECTORY` on two synthetic `.d.zip` archives. | 9 s | exit 0; `synthetic_1.d` and `synthetic_2.d` in `nf-cache/scratch-bruker` (delete it afterwards) |
+| `bruker-pdc diann-2.3.0` | Real Bruker data, through the PDC path: `GET_FILE` downloads two diaPASEF archives, checks them, extracts them and stores the `.d` directories; DIA-NN 2.3.0 searches the directories and Skyline imports them. Needs `test-data.sh bruker` once, `test-data.sh bruker-serve` before the run and `test-data.sh bruker-serve stop` after it; see [below](#real-bruker-data). | 15 to 17 min cold beside another workflow or the stub suite (2026-12-06), 25 tasks; about 2 min for the Skyline steps alone in a lane that has run it | `bruker_test_annotated.sky.zip` with replicates `C1DIA_Slot1-1_1_3174` and `C1DIA_copy_Slot1-1_1_3175`; 2,245 proteins, 23,381 peptides, 24,728 precursors; 49 published files; `nf-cache/scratch-bruker-pdc` holds the two `.d` directories and no `.d.zip` (delete it afterwards: 3.4 GB) |
 | `local qc-report` | The QC report steps. | 2 min warm | exit 0; `qc_report/final_qc_report.qmd` and `qc_report_data.db3`. No HTML is published; that is audit item R1, not your change. |
 | `local metadata-damaged` | `VALIDATE_REPLICATE_METADATA` repairing a file: the metadata of `metadata` as a spreadsheet might export it (byte-order mark, Windows line endings, two empty trailing columns, spaces around names, a blank row). | 82 s in a lane that had run `local metadata` (2026-12-04) | `final_annotated.sky.zip` with the same annotation names and values as `local metadata` (read them from the `.sky` file; `compare-runs.sh` counts annotations only); `replicate_metadata/replicate_metadata_damaged.validation_report.txt` lists five repairs; the published `.csv` is the cleaned file |
 | `local metadata-duplicate-column` | `VALIDATE_REPLICATE_METADATA` refusing a file. Run it in a lane of its own with `NFDIA_NO_RESUME=1`, or the cached search hides how early it stops. | 16 s | **exit 1**, at `VALIDATE_REPLICATE_METADATA`; `nextflow.out` has `ERROR [duplicate-column]` and `'prep': columns 3, 4`; `tasks.txt` shows `DIANN_BUILD_LIB` as `ABORTED`; nothing is published |
@@ -672,6 +692,26 @@ Notes on these:
     (`msconvert/Wine exit code was 9`, two seconds after starting) and passed on the retry.
     It was the only failure in 25 msconvert executions with these options, and no cause
     was found. If a run shows a retried msconvert task, say so in the report.
+- <a id="real-bruker-data"></a>**Real Bruker data.** `bruker-pdc` is the only scenario in
+  which DIA-NN and Skyline read real Bruker data. What to know (2026-12-06):
+  - The PDC is not asked. `pdc.metadata_tsv` names the two archives on a web server that
+    `test-data.sh bruker-serve` starts in a container (Python's `http.server`, in the PDC
+    client image), and the workflow's containers reach it by its address on Docker's default
+    network. That address is written into `$NFDIA_TEST_HOME/bruker-pdc-metadata.tsv` each
+    time the server starts, so start the server before every session. It will not work under
+    Apptainer as it is, or where task containers are on another network.
+  - The second archive is a copy of the first under another name. The run tests that the
+    steps work on `.d` directories, not anything about the identifications.
+  - It was run with DIA-NN 2.3.0 and fixed tolerances (15 / 15 ppm, the values DIA-NN's
+    author publishes for the timsTOF, and a scan window of 7). DIA-NN 1.8.1, and
+    calibration on this data, were not tried.
+  - Skyline names the replicate of `x.d.zip` `x` (audit item R59, confirmed by this run).
+  - A change to how `SKYLINE_IMPORT_MS_FILE` hands Skyline its MS file must be run here as
+    well as with mzML and `.raw` files. A symbolic link to a `.d` directory passed every
+    other scenario and failed in this one: Skyline, under Wine, opens a linked file but not
+    a linked directory (`Specified path is not a directory`).
+  - To see what the cache holds afterwards: `du -sm $NFDIA_TEST_HOME/nf-cache/scratch-bruker-pdc/*`.
+    Before 2026-12 it held each archive (1,453 MiB) beside its directory (1,640 MiB).
 - **Cascadia and GPUs.** Use the GPU whenever there is one: `nvidia-smi` must work, and so
   must `docker run --rm --gpus all ubuntu:22.04 nvidia-smi` (`test-data.sh check` runs both).
   Then add `cascadia-gpu`. A full-length file took about 44 minutes on an RTX 4090, which is
@@ -701,13 +741,20 @@ Notes on these:
   symlinks a task can reach files it was never given; with copies it has only what it
   declares. It is the real-run check that `DIANN_ASSEMBLE_LIBRARY` and `DIANN_SUMMARY` need
   no MS file. It makes a run slower and its work directory larger (every MS file is copied
-  into each task that uses it).
+  into each task that uses it). A process that sets `stageInMode` itself is not reached by
+  the general setting and has to be named in `copy-staging.config`: the per-file DIA-NN
+  steps are, and since 2026-12-06 `SKYLINE_IMPORT_MS_FILE` and `SKYLINE_MERGE_RESULTS` too
+  (before that those two kept using symlinks under this modifier). Under copy staging the
+  import tasks keep their `.skyd` outputs, so in a lane that has run the case before they
+  are reported as cached; use a new lane to make them run.
 
 #### Steps that a cache hides
 
 `MSCONVERT`, `MSCONVERT_MULTI_BATCH`, `UNZIP_DIRECTORY`, `GET_FILE` (PDC) and the two
 Panorama MS-file downloads have a `storeDir`: when their output is already in
-`nf-cache/`, they do not run at all, whatever changed in their script. To test a change to
+`nf-cache/`, they do not run at all, whatever changed in their script. For a Bruker
+archive that a download step fetched, the output it looks for is the `.d` directory, not
+the archive. To test a change to
 one of them, give that run empty cache directories and delete them afterwards. When
 comparing two code trees, give each run its own empty directory: a second run pointed at the
 first one's "fresh" directory finds the files there and skips the step again.
@@ -864,7 +911,8 @@ What cannot be tested with this guide, and what each would take:
 | Panorama upload and Skyline import (`UPLOAD_FILE`, `IMPORT_SKYLINE`) | They need an account that can write to a Panorama folder. The stub suite checks only the upload plan. | An API key and a scratch folder from the maintainer; then `panorama.upload = true` with `panorama.upload_url`, the key in a private secrets file given as `NFDIA_SECRETS_FILE`. Ask first. |
 | Downloads of private Panorama files | Only public files were fetched, through both the public and the authenticated steps. | The same account. |
 | `PANORAMA_GET_SKYR_FILE`; a run that *passes* with replicate metadata read from Panorama | No public `.skyr` or matching metadata table was looked for. For the metadata, the two downloads and the hand-over to the validator are tested (`metadata-panorama-public`, `metadata-panorama-auth`), with a file the validator then refuses; a file it accepts, annotating a document, is not. | A `.skyr`, and `data/metadata/replicate_metadata.tsv`, in a public Panorama folder (the `.skyr` addressed with the lower-case `panorama%20public` trick); then point the two metadata scenarios at the table. |
-| Real Bruker `.d` data in DIA-NN and Skyline | No real `.d.zip` was at hand; the synthetic one tests extraction only. One consequence: that Skyline names the replicate of `x.d.zip` `x`, which the metadata validator assumes, is unconfirmed (audit item R59). | A small public diaPASEF `.d.zip` (several GB) and a DIA-NN image that reads it. |
+| Real Bruker `.d` data beyond one scenario | `bruker-pdc + diann-2.3.0` runs two real diaPASEF archives through the PDC path, DIA-NN 2.3.0 and Skyline (since 2026-12-06). Not run on real Bruker data: DIA-NN 1.8.1; calibration (no tolerance set); a `.d.zip` in a local directory or a pre-extracted `.d` directory followed by a search (`bruker-unzip` extracts a synthetic archive and stops); replicate metadata checked by the validator; `skyline.use_hardlinks`; Carafe. | `test-data.sh bruker`, then a scenario with `quant_spectra_dir` pointed at `data/bruker-real`. |
+| A Bruker `.d.zip` downloaded from Panorama | No public Panorama folder with such an archive was found. The extraction in `PANORAMA_GET_MS_FILE` and `PANORAMA_PUBLIC_GET_MS_FILE` is the same shell text as in `GET_FILE` and `UNZIP_DIRECTORY`, which real runs do execute, and it was run by hand in the Panorama client image (Python 2.7, on a ZIP64 archive of 4.6 GB); stub configs check the wiring. The download and the extraction have not run together in the workflow. | A `.d.zip` in a Panorama folder; then `quant_spectra_dir` pointed at it with `msconvert_only`. |
 | DIA-NN calibration on anything but Orbitrap data with DIA-NN 1.8.1 and 2.3.0 | The three log lines calibration reads, and the two that mark a file as unusable, were checked on those logs only. Not checked: timsTOF and Sciex logs, any DIA-NN after 2.3 (the 2.8 README says mass accuracies are then taken from the instrument settings for unconverted raw files; whether the lines are still printed is not known), and the size of a `.d` directory in S3 (`get_ms_input_size`). A real file that DIA-NN cannot calibrate among good ones was not available either; a stub config and the parser test stand in. | One calibration log per instrument and version, added to `test-resources/diann-logs/`; a run on AWS Batch with `.d.zip` input. |
 | AWS Batch (`-profile aws`), including the Secrets Manager steps and S3 staging | No AWS account was used. Copy staging can be imitated locally (`process.stageInMode = 'copy'`), nothing else. | A Batch queue and bucket to test in. |
 | SLURM; Apptainer installed with setuid, and SingularityCE; under Apptainer, Cascadia (its `--nv` path included), the QC report steps, and `--nv` on a Linux host that is not WSL2 | No cluster was used. Under Apptainer the `local` scenarios and Carafe were run, on WSL2, with an Apptainer that has no setuid starter. With setuid the Wine tasks may not start (audit item R61). | A cluster account. |

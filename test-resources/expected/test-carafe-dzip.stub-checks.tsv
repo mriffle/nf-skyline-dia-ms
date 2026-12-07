@@ -1,0 +1,4 @@
+# Two Bruker archives in a local directory: these are the user's own files, so the
+# separate unzip step extracts them (one task each) and the archives stay where they are.
+tasks	UNZIP_BRUKER_D	2
+tasks	CARAFE	1

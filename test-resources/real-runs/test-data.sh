@@ -14,6 +14,10 @@
 #   derived      make the inputs that are cut from the cached mzML files: the short mzML
 #                files for Cascadia (and the same files under names with a dot in them), the
 #                Carafe input, and the synthetic Bruker .d.zip
+#   bruker       download one real diaPASEF archive (1.5 GB, PRIDE) into data/bruker-real and
+#                make a second one from it under another name (DIA-NN needs two files)
+#   bruker-serve start a local web server for those two archives and write the PDC-style
+#                metadata table that bruker-pdc.config reads; `bruker-serve stop` ends it
 #   keep-lib <case>   keep the .blib a DIA-NN case published as the library for the
 #                EncyclopeDIA and no-search scenarios
 #   images <core|all>  pull the container images and record their digests
@@ -41,6 +45,17 @@ PDC_FILES=(
     'CPTAC_PDA_BioTEXT_DIA_JHU_C3N-02754_NAT_bulk.raw'
     'CPTAC_PDA_BioTEXT_DIA_JHU_C3N-02996_Stroma_Tumor_curls.raw'
 )
+
+# One real Bruker archive: timsTOF Pro 2, diaPASEF, human cells, from PRIDE project PXD034557
+# ("Comparative Proteomic Profiling of Variants SARS-CoV-2 Virus-Like-Particles (VLPs)
+# Incubated Cells"). Size and MD5 as downloaded on 2026-12-06.
+BRUKER_URL='https://ftp.pride.ebi.ac.uk/pride/data/archive/2023/04/PXD034557/C1DIA_Slot1-1_1_3174.d.zip'
+BRUKER_NAME='C1DIA_Slot1-1_1_3174'
+BRUKER_BYTES=1523433238
+BRUKER_MD5='9578d3b46fee8de9ba5d0d167b43643c'
+# The same run again under another name, because a DIA-NN search needs two files.
+BRUKER_COPY_NAME='C1DIA_copy_Slot1-1_1_3175'
+BRUKER_SERVER='nfdia-bruker-http'
 
 # The short mzML files again, under names with a dot before the extension (dotted-names.config).
 DOTTED_NAMES=('PDA_NAT_curls_0.5ug' 'PDA_NAT_bulk_1.5ug')
@@ -223,6 +238,63 @@ cmd_derived() {
     cmd_manifest
 }
 
+cmd_bruker() {
+    dir="$DATA/bruker-real"; mkdir -p "$dir"
+    archive="$dir/$BRUKER_NAME.d.zip"
+    if [ "$(stat -c %s "$archive" 2>/dev/null || echo 0)" != "$BRUKER_BYTES" ]; then
+        echo "Downloading $BRUKER_NAME.d.zip (1.5 GB; about 20 minutes at the 1.3 MB/s measured) ..."
+        # -C - resumes: the server cut the first attempt short on 2026-12-06.
+        curl -fsSL -C - --retry 5 --retry-delay 5 -o "$archive" "$BRUKER_URL"
+    fi
+    if ! echo "$BRUKER_MD5  $archive" | md5sum --quiet -c -; then
+        echo "$archive does not have the expected MD5; delete it and run this again" >&2; exit 1
+    fi
+    copy="$dir/$BRUKER_COPY_NAME.d.zip"
+    if [ ! -s "$copy" ]; then
+        echo "Making $BRUKER_COPY_NAME.d.zip from it ..."
+        scratch="$(mktemp -d -p "$dir" .copy.XXXXXX)"
+        unzip -q "$archive" -d "$scratch"
+        mv "$scratch/$BRUKER_NAME.d" "$scratch/$BRUKER_COPY_NAME.d"
+        (cd "$scratch" && zip -qr "$copy" "$BRUKER_COPY_NAME.d")
+        rm -rf "$scratch"
+    fi
+    du -sh "$dir" | sed 's/^/  /'
+    cmd_manifest
+}
+
+# The PDC path downloads from URLs, so the two archives are served to it by a web server in
+# a container (Python's http.server, from the PDC client image the workflow already uses).
+# The workflow's own containers reach it by its address on Docker's default network. That
+# address can change every time the server starts, so the metadata table is written here,
+# outside data/, and not kept in the manifest.
+cmd_bruker_serve() {
+    if [ "${1:-}" = stop ]; then
+        docker rm -f "$BRUKER_SERVER" >/dev/null 2>&1 && echo "  stopped $BRUKER_SERVER" || echo "  $BRUKER_SERVER was not running"
+        return 0
+    fi
+    dir="$DATA/bruker-real"
+    for name in "$BRUKER_NAME" "$BRUKER_COPY_NAME"; do
+        [ -s "$dir/$name.d.zip" ] || { echo "No $dir/$name.d.zip; run \`test-data.sh bruker\` first" >&2; exit 1; }
+    done
+    pdc_image="$(sed -n "s/.*pdc_client: *'\([^']*\)'.*/\1/p" "$REPO/container_images.config")"
+    docker rm -f "$BRUKER_SERVER" >/dev/null 2>&1 || true
+    docker run -d --rm --name "$BRUKER_SERVER" -v "$dir:/srv:ro" --entrypoint python3 "$pdc_image" \
+        -m http.server 8000 --directory /srv >/dev/null
+    sleep 2
+    address="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$BRUKER_SERVER")"
+    [ -n "$address" ] || { echo "The server container has no address" >&2; exit 1; }
+    table="$HOME_DIR/bruker-pdc-metadata.tsv"
+    printf 'url\tfile_name\tmd5sum\tfile_size\tfile_location\tsample_type\n' > "$table"
+    for name in "$BRUKER_NAME" "$BRUKER_COPY_NAME"; do
+        printf 'http://%s:8000/%s.d.zip\t%s.d.zip\t%s\t%s\t%s.d.zip\t%s\n' "$address" "$name" "$name" \
+            "$(md5sum "$dir/$name.d.zip" | cut -d' ' -f1)" "$(stat -c %s "$dir/$name.d.zip")" "$name" \
+            "$([ "$name" = "$BRUKER_NAME" ] && echo original || echo copy)" >> "$table"
+    done
+    echo "  serving $dir at http://$address:8000/ (container $BRUKER_SERVER)"
+    echo "  wrote $table"
+    echo "  stop it afterwards: test-data.sh bruker-serve stop"
+}
+
 cmd_keep_lib() {
     case_name="${1:?usage: test-data.sh keep-lib <case>}"
     lib="$HOME_DIR/out/$case_name/results/nf-skyline-dia-ms/diann/final_diann_lib.blib"
@@ -319,10 +391,12 @@ case "$command" in
     fetch) cmd_fetch ;;
     local-raw) cmd_local_raw ;;
     derived) cmd_derived ;;
+    bruker) cmd_bruker ;;
+    bruker-serve) cmd_bruker_serve "$@" ;;
     keep-lib) cmd_keep_lib "$@" ;;
     images) cmd_images "$@" ;;
     metadata) cmd_metadata ;;
     manifest) cmd_manifest ;;
     verify) cmd_verify ;;
-    *) sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '3,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

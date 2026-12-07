@@ -1,0 +1,6 @@
+# One Bruker archive from Panorama Public: the download task extracts it, so the
+# separate unzip step does not run and Carafe is given the directory.
+tasks	PANORAMA_PUBLIC_GET_MS_FILE	1
+script-contains	PANORAMA_PUBLIC_GET_MS_FILE	mkdir "test_carafe.d"
+tasks	UNZIP_BRUKER_D	0
+tasks	CARAFE	1

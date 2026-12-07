@@ -1,10 +1,6 @@
 
-/**
- * Shell-quote a value for safe use in generated Bash.
- */
-def shell_quote(value) {
-    return "'" + value.toString().replace("'", "'\"'\"'") + "'"
-}
+include { extract_bruker_d_script } from "./utils.nf"
+include { shell_quote } from "./utils.nf"
 
 /**
  * Generate the msconvert options based off user defined parameters.
@@ -281,22 +277,12 @@ process UNZIP_DIRECTORY {
     output:
         tuple val(batch), path("${zip_file.baseName}", type: "dir")
 
+    // Only a `.d.zip` found in a local directory comes here: the archive is the user's own
+    // file and stays where it is. One downloaded from the PDC or Panorama is extracted by the
+    // task that downloads it, which keeps the `.d` directory and not the archive.
     script:
         """
-        base="${zip_file.baseName}"
-        tmpdir=\$(mktemp -d)
-
-        unzip ${zip_file} -d "\$tmpdir"
-
-        found=\$(find "\$tmpdir" -type d -name "\$base" -print -quit)
-        if [ -z "\$found" ]; then
-           echo "ERROR: Could not locate directory '\$base' inside archive ${zip_file.name}" >&2
-           echo "Archive listing:" >&2
-           unzip -l ${zip_file} >&2
-           exit 1
-        fi
-
-        mv "\$found" "./\$base"
+        ${extract_bruker_d_script(zip_file.name)}
         """
 
     stub:

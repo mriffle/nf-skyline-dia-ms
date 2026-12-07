@@ -1,5 +1,8 @@
 // Modules/process for interacting with PanoramaWeb
 
+include { bruker_d_name } from "./utils.nf"
+include { extract_bruker_d_script } from "./utils.nf"
+
 def exec_java_command(mem) {
     def xmx = "-Xmx${mem.toGiga()-1}G"
     return "java -Djava.aws.headless=true ${xmx} -jar /usr/local/bin/PanoramaClient.jar"
@@ -157,9 +160,19 @@ process PANORAMA_PUBLIC_GET_MS_FILE_LIST {
     // No server is asked in a stub run, so the listing is empty: the folder looks as if no
     // file in it matched. test-panorama-no-spectra-match.config relies on that to reach the
     // "No spectra files matched" check in get_ms_files, which only a listing can trigger.
+    //
+    // The exception is a folder whose URL contains `stub-listing`: it "holds" two files of
+    // each MS type, and the listing is filtered by the regex as the real script filters it.
+    // That is the only way a stub run reaches the steps after a Panorama listing (the
+    // downloads, and what get_ms_files does with what they emit).
     stub:
     """
     touch download_files.txt
+    if [ "${web_dav_url.contains('stub-listing')}" = true ]; then
+        printf '%s\n' stub_listed_1.raw stub_listed_2.raw stub_listed_1.mzML stub_listed_2.mzML \
+            stub_listed_1.d.zip stub_listed_2.d.zip > all_files.txt
+        { grep -P '${file_regex}' all_files.txt || true; } | xargs -r -d'\n' printf '${web_dav_url.replaceAll("%", "%%")}/%s\n' > download_files.txt
+    fi
     touch stub.stdout stub.stderr
     """
 }
@@ -247,6 +260,16 @@ process PANORAMA_PUBLIC_GET_FILE {
     """
 }
 
+/*
+ * Download one MS file from Panorama into the download cache.
+ *
+ * A Bruker `.d.zip` is extracted here, in the task that downloaded it, and only the `.d`
+ * directory is declared as an output, so only the directory reaches the cache: nothing
+ * reads the archive after it has been extracted (until 2026-12 the archive was stored here
+ * and the directory by UNZIP_DIRECTORY, side by side). Any other file is stored as it is.
+ * The storeDir makes Nextflow skip the task when that output is already in the cache.
+ * PANORAMA_PUBLIC_GET_MS_FILE is the same step with Panorama's public key.
+ */
 process PANORAMA_GET_MS_FILE {
     label 'process_low_constant'
     label 'error_retry'
@@ -260,12 +283,13 @@ process PANORAMA_GET_MS_FILE {
         val aws_secret_id
 
     output:
-        tuple val(batch_name), path("${panorama_file_name(web_dav_url)}"), emit: panorama_file
+        tuple val(batch_name), path("${bruker_d_name(panorama_file_name(web_dav_url))}"), emit: panorama_file
         path("*.stdout"), emit: stdout
         path("*.stderr"), emit: stderr
 
     script:
         raw_file_name = panorama_file_name(web_dav_url)
+        is_bruker_archive = raw_file_name.endsWith('.d.zip')
         """
         ${setupPanoramaAPIKeySecret(aws_secret_id, task.executor)}
 
@@ -275,12 +299,15 @@ process PANORAMA_GET_MS_FILE {
             -w "${panorama_request_url(web_dav_url)}" \
             -k \$PANORAMA_API_KEY \
             > >(tee "panorama-get-${raw_file_name}.stdout") 2> >(tee "panorama-get-${raw_file_name}.stderr" >&2)
+
+        ${ is_bruker_archive ? extract_bruker_d_script(raw_file_name) : '' }
+        ${ is_bruker_archive ? "rm -f -- '${raw_file_name}'" : '' }
         echo "Done!" # Needed for proper exit
         """
 
     stub:
     """
-    touch "${panorama_file_name(web_dav_url)}"
+    ${ panorama_file_name(web_dav_url).endsWith('.d.zip') ? 'mkdir' : 'touch' } "${bruker_d_name(panorama_file_name(web_dav_url))}"
     touch stub.stderr stub.stdout
     """
 }
@@ -296,12 +323,13 @@ process PANORAMA_PUBLIC_GET_MS_FILE {
         tuple val(batch_name), val(web_dav_url)
 
     output:
-        tuple val(batch_name), path("${panorama_file_name(web_dav_url)}"), emit: panorama_file
+        tuple val(batch_name), path("${bruker_d_name(panorama_file_name(web_dav_url))}"), emit: panorama_file
         path("*.stdout"), emit: stdout
         path("*.stderr"), emit: stderr
 
     script:
         raw_file_name = panorama_file_name(web_dav_url)
+        is_bruker_archive = raw_file_name.endsWith('.d.zip')
         """
         echo "Downloading ${raw_file_name} from Panorama Public..."
             ${exec_java_command(task.memory)} \
@@ -309,12 +337,15 @@ process PANORAMA_PUBLIC_GET_MS_FILE {
             -w "${panorama_request_url(web_dav_url)}" \
             -k "${params.panorama.public.key}" \
             > >(tee "panorama-get-${raw_file_name}.stdout") 2> >(tee "panorama-get-${raw_file_name}.stderr" >&2)
+
+        ${ is_bruker_archive ? extract_bruker_d_script(raw_file_name) : '' }
+        ${ is_bruker_archive ? "rm -f -- '${raw_file_name}'" : '' }
         echo "Done!" # Needed for proper exit
         """
 
     stub:
     """
-    touch "${panorama_file_name(web_dav_url)}"
+    ${ panorama_file_name(web_dav_url).endsWith('.d.zip') ? 'mkdir' : 'touch' } "${bruker_d_name(panorama_file_name(web_dav_url))}"
     touch stub.stderr stub.stdout
     """
 }

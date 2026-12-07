@@ -117,6 +117,76 @@ def get_ms_input_size(path) {
 }
 
 /**
+ * Shell-quote a value for safe use in generated Bash.
+ */
+def shell_quote(value) {
+    return "'" + value.toString().replace("'", "'\"'\"'") + "'"
+}
+
+/**
+ * The name of the directory a Bruker archive holds: `sample.d.zip` -> `sample.d`. Any other
+ * name is returned as it is.
+ *
+ * The steps that download MS files (GET_FILE for the PDC, the two Panorama MS-file
+ * downloads) extract a `.d.zip` themselves and keep only the `.d` directory, so this is the
+ * name of what they emit and store.
+ */
+def bruker_d_name(file_name) {
+    def name = file_name.toString()
+    return name.endsWith('.d.zip') ? name[0..-5] : name
+}
+
+/**
+ * Shell text that extracts a Bruker `.d.zip` archive in the task directory.
+ *
+ * It leaves `./<name>.d` and nothing else: the extraction happens in a directory made inside
+ * the task directory, not in /tmp. /tmp can be another file system (the container's own
+ * layer under Docker, the host's /tmp under Apptainer), where the extracted files would be
+ * written once and then copied again by `mv`, and where a temporary directory outlives the
+ * task. The archive itself is left alone; a caller that downloaded it removes it.
+ *
+ * The `.d` directory may be at any depth in the archive; it must have the archive's name
+ * without `.zip`.
+ *
+ * `unzip` is used where the image has it (the ProteoWizard image of UNZIP_DIRECTORY). The
+ * PDC and Panorama client images have none, so Python's zipfile module is the fallback
+ * (Python 3.11 in the PDC image, 2.7 in the Panorama image; both read ZIP64 archives).
+ *
+ * @param zip_name The archive's file name in the task directory (`sample.d.zip`). It is
+ *        written into the script in single quotes, so a space in it is safe.
+ * @return Shell text. It defines the variables `bruker_d`, `extract_dir` and `found`.
+ */
+def extract_bruker_d_script(zip_name) {
+    def zip_arg = shell_quote(zip_name)
+    return """
+        bruker_d=${shell_quote(bruker_d_name(zip_name))}
+        extract_dir=\$(mktemp -d -p . .extract.XXXXXX)
+
+        if command -v unzip > /dev/null 2>&1; then
+            unzip -q ${zip_arg} -d "\$extract_dir"
+        elif command -v python3 > /dev/null 2>&1; then
+            python3 -m zipfile -e ${zip_arg} "\$extract_dir"
+        elif command -v python > /dev/null 2>&1; then
+            python -m zipfile -e ${zip_arg} "\$extract_dir"
+        else
+            echo "ERROR: this container image has neither unzip nor python, so the archive cannot be extracted:" ${zip_arg} >&2
+            exit 1
+        fi
+
+        found=\$(find "\$extract_dir" -type d -name "\$bruker_d" -print -quit)
+        if [ -z "\$found" ]; then
+            echo "ERROR: Could not locate directory '\$bruker_d' inside archive" ${zip_arg} >&2
+            echo "Archive contents (first 50 entries):" >&2
+            find "\$extract_dir" -mindepth 1 | head -n 50 >&2
+            exit 1
+        fi
+
+        mv "\$found" "./\$bruker_d"
+        rm -rf "\$extract_dir"
+    """.stripIndent()
+}
+
+/**
  * True when the run asks Carafe to make the spectral library: one of the four Carafe input
  * parameters is set. main.nf's carafe_enabled() tests the same parameters and also checks
  * that they do not contradict each other; this is for the search-engine branches, which

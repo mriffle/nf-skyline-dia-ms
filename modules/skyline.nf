@@ -133,7 +133,14 @@ process SKYLINE_IMPORT_MS_FILE {
     """
     unzip ${skyline_zipfile}
 
-    cp -vraL ${ms_file} /tmp/
+    # Skyline is given the MS file as /tmp/<name>: the same path in this task and in
+    # SKYLINE_MERGE_RESULTS, whose task directories differ. Links, not a copy, so that the
+    # task does not hold the MS file twice: `cp -s` makes a symbolic link for a file, and
+    # for a Bruker .d directory a real directory tree whose files are links. The directory
+    # itself must not be a link: Skyline then refuses it ("Specified path is not a
+    # directory"). `cp -s` needs an absolute source, hence readlink.
+    ms_file_path=\$(readlink -f ${ms_file})
+    cp -rsfT "\$ms_file_path" "/tmp/${ms_file.name}"
 
     wine SkylineCmd \
         --in="${skyline_zipfile.baseName}" \
@@ -213,8 +220,6 @@ process SKYLINE_MERGE_RESULTS {
     """
     ${handoff ? 'mkdir skyline-document' : ''}
     unzip ${skyline_zipfile} ${handoff ? '-d skyline-document' : ''}
-
-    cp -vaL ${skyd_files} /tmp/
 
     # Skyline only finds the per-file .skyd caches when they are in the same directory as
     # the document it opens, so they have to move with it.

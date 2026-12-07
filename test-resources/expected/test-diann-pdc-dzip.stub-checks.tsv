@@ -1,0 +1,14 @@
+# A PDC study of Bruker archives. GET_FILE extracts each archive itself (its stub makes the
+# directory, as the script leaves it), so no separate unzip task runs.
+tasks	GET_FILE	4
+script-contains	GET_FILE	mkdir
+tasks	UNZIP_BRUKER_D	0
+tasks	MSCONVERT	0
+# The directories travel on under the PDC names without .zip: four searches, and the two
+# batch documents of the batch file, whose rows name the archives.
+tasks	DIANN_FIRST_PASS	4
+tasks	SKYLINE_IMPORT_MS_FILE	4
+file	diann/test_pdc_file1.d.quant
+log-contains	diann/stub.stdout	ms_file_names: test_pdc_file1.d | test_pdc_file2.d | test_pdc_file3.d | test_pdc_file4.d
+file	skyline/final_documents/test_pdc_study_BatchA_annotated.sky.zip
+file	skyline/final_documents/test_pdc_study_BatchB_annotated.sky.zip

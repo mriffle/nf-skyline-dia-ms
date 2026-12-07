@@ -1,5 +1,7 @@
 
 include { format_flag } from "./utils.nf"
+include { bruker_d_name } from "./utils.nf"
+include { extract_bruker_d_script } from "./utils.nf"
 
 process GET_STUDY_METADATA {
     publishDir "${params.result_dir}/pdc", failOnError: true, mode: 'copy'
@@ -80,6 +82,22 @@ process METADATA_TO_SKY_ANNOTATIONS {
         """
 }
 
+/*
+ * Download one MS file of a PDC study into the download cache.
+ *
+ * A Thermo `.raw` file is stored as it is. A Bruker `.d.zip` is extracted here, in the task
+ * that downloaded it, and only the `.d` directory is declared as an output, so only the
+ * directory reaches the cache. Nothing reads the archive after it has been extracted, and
+ * kept beside the directory it doubled what a Bruker study takes in the cache (until
+ * 2026-12 this step stored the archive and UNZIP_DIRECTORY stored the directory).
+ *
+ * The storeDir makes Nextflow skip the task when the output is already in the cache: the
+ * `.raw` file, or for an archive the `.d` directory. An archive left in the cache by an
+ * earlier version is not looked at and can be deleted.
+ *
+ * The PDC's name of the file is emitted beside the path, because the two differ for an
+ * archive and the roles and batches of get_pdc_files are keyed on the PDC's name.
+ */
 process GET_FILE {
     storeDir "${params.panorama_cache_directory}"
     cpus 1
@@ -94,17 +112,21 @@ process GET_FILE {
         tuple val(url), val(file_name), val(md5), val(file_size)
 
     output:
-        path(file_name), emit: downloaded_file
+        tuple val(file_name), path("${bruker_d_name(file_name)}"), emit: downloaded_file
 
     script:
+        is_bruker_archive = file_name.endsWith('.d.zip')
         """
         PDC_client file -o '${file_name}' \
             --size '${file_size}' --md5sum '${md5}' --url '${url}' \
             ${ params.pdc.s3_download ? format_flag(params.aws.batch.cliPath, '--aws-cli') : '' }
+
+        ${ is_bruker_archive ? extract_bruker_d_script(file_name) : '' }
+        ${ is_bruker_archive ? "rm -f -- '${file_name}'" : '' }
         """
 
     stub:
         """
-        touch '${file_name}'
+        ${ file_name.endsWith('.d.zip') ? "mkdir '${bruker_d_name(file_name)}'" : "touch '${file_name}'" }
         """
 }

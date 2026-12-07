@@ -239,15 +239,19 @@ workflow get_ms_files {
                 ms_file_ch = MSCONVERT.out
             }
         } else if (expected_ms_file_type == 'd.zip') {
-            d_zip_file_ch = resolved_ms_file_ch.map { batch, ms_file ->
-                if (get_ms_file_type(ms_file) != 'd.zip') {
-                    error "Unknown file type: ${ms_file.name}"
-                }
-                [batch, ms_file]
-            }
-            UNZIP_BRUKER_D(d_zip_file_ch)
+            // An archive from Panorama arrives here already extracted: the download task
+            // extracts it and keeps only the `.d` directory. An archive in a local directory
+            // is the user's own file and is extracted by UNZIP_BRUKER_D.
+            resolved_ms_file_ch
+                .branch{
+                    d_zip: it[1].name.endsWith('.d.zip')
+                    d_dir: it[1].name.endsWith('.d')
+                    other: true
+                        error "Unknown file type: " + it[1].name
+                }.set{ bruker_ms_file_ch }
+            UNZIP_BRUKER_D(bruker_ms_file_ch.d_zip)
             converted_mzml_ch = Channel.empty()
-            ms_file_ch = UNZIP_BRUKER_D.out
+            ms_file_ch = bruker_ms_file_ch.d_dir.concat(UNZIP_BRUKER_D.out)
         } else if (expected_ms_file_type == 'd') {
             // Local, pre-extracted Bruker .d directories. No conversion or extraction needed;
             // pass them straight through, matching the shape UNZIP_BRUKER_D would have emitted.
@@ -260,6 +264,8 @@ workflow get_ms_files {
             }
         } else {
             // Fall back to runtime branching when the selector regex does not identify a single type.
+            // `d_dir` is a local `.d` directory or a Panorama `.d.zip` that its download task
+            // has already extracted; `d_zip` is an archive in a local directory.
             resolved_ms_file_ch
                 .branch{
                     mzml:  it[1].name.endsWith('.mzML')

@@ -247,7 +247,28 @@ For non-PDC runs, `get_ms_files`:
 - either:
   - leaves mzML unchanged
   - converts RAW to mzML with ProteoWizard
-  - unzips `.d.zip` into a Bruker `.d` directory
+  - extracts `.d.zip` into a Bruker `.d` directory
+
+Where a `.d.zip` is extracted depends on where it comes from:
+
+- from Panorama (or the PDC, section 5): by the task that downloads it
+  (`PANORAMA_GET_MS_FILE`, `PANORAMA_PUBLIC_GET_MS_FILE`, `GET_FILE`). The task declares the
+  `.d` directory as its output and removes the archive, so the download cache
+  (`panorama_cache_directory`, a `storeDir`) holds the directory and never the archive. The
+  `storeDir` skips the task on a later run when the directory is there. Until 2026-12 the
+  download stored the archive and a second task stored the directory beside it; nothing read
+  the archive again, and it doubled what a Bruker data set took in the cache. An archive left
+  in a cache by that code is not looked at any more and can be deleted
+- from a local directory: by `UNZIP_DIRECTORY` (shown in logs as `UNZIP_BRUKER_D`). The
+  archive is the user's own file and stays where it is; the directory goes to the download
+  cache
+
+Both use the same shell text (`extract_bruker_d_script` in `modules/utils.nf`): the archive
+is extracted in a directory made inside the task directory and the `.d` directory is renamed
+into place. Not in `/tmp`, which can be another file system (the container's own layer under
+Docker, the host's `/tmp` under Apptainer): the files were then written twice, and under
+Apptainer the temporary directory was left on the host. `unzip` is used where the image has
+it; the PDC and Panorama client images have none, and Python's `zipfile` module is used there.
 
 It emits:
 
@@ -312,6 +333,9 @@ That path:
   files when null) and an optional Carafe subset (named or randomly sampled — see
   Section 9), then downloads the union with `PDC_client file`
 - supports `.raw` and `.d.zip` inputs
+- a `.d.zip` is extracted by the `GET_FILE` task that downloads it, which emits the `.d`
+  directory and stores only that (section 3). `GET_FILE` emits the PDC's file name beside
+  the path, because the two then differ and roles and batches are keyed on the PDC's name
 - converts RAW to mzML unless `use_vendor_raw` is enabled
 - emits Skyline-ready annotations that override user-supplied replicate metadata
 - emits separate `wide_ms_file_ch` (main quant) and `carafe_pdc_ms_file_ch` (Carafe-only
@@ -485,8 +509,10 @@ Current Carafe behavior:
 - `carafe.spectra_dir` may resolve one or more spectra files for a single Carafe run
 - supported spectra-file types are `.mzML`, `.raw`, and Bruker `.d.zip`
 - `.raw` files are converted to mzML via msconvert; `.d.zip` files are extracted to `.d`
-  directories via `UNZIP_BRUKER_D` and bypass msconvert. The extracted `.d` directories are
-  cached in `panorama_cache_directory` (via `storeDir`), so extraction is skipped on re-runs
+  directories and bypass msconvert: by `UNZIP_BRUKER_D` when the archive is in a local
+  directory, by the download task when it comes from Panorama or the PDC (section 3). The
+  extracted `.d` directories are cached in `panorama_cache_directory` (via `storeDir`), so
+  extraction is skipped on re-runs
 - all resolved spectra inputs (mzML files and/or `.d` directories) are staged into the Carafe
   work directory and Carafe is invoked with `-ms "."`
 - PDC-driven Carafe input (`carafe.pdc_files` or `carafe.pdc_n_files`) bypasses
@@ -1021,6 +1047,15 @@ Document hand-off between Skyline steps:
   audit log, and the spectral library, rather than zipping it and unzipping it again
 - Skyline looks for the per-file `.skyd` caches only in the directory of the document it opens,
   so `SKYLINE_MERGE_RESULTS` moves the staged caches next to the document before it runs
+- an MS file is known to Skyline by its path, and the import and merge tasks run in different
+  directories, so both name it `/tmp/<file name>`. `SKYLINE_IMPORT_MS_FILE` puts links
+  there, not a copy (`cp -rs`): for a file a symbolic link to it, for a Bruker `.d`
+  directory a real directory tree whose files are symbolic links. The `.d` directory itself
+  cannot be a link: Skyline, under Wine, then stops with "Specified path is not a directory"
+  (seen with real diaPASEF data on 2026-12-06). The merge step puts nothing in `/tmp`,
+  because joining the per-file caches does not read the MS files. Until 2026-12 the import
+  step copied the MS file to `/tmp` and the merge step copied every `.skyd` there: a second
+  copy of each on the disk the task runs on, which nothing needed
 - the merge step prunes the directory before handing it on: Skyline leaves the template
   document and a second full-size copy of the chromatogram cache there
 - a step never writes into the directory it receives; annotate saves into a new directory and
@@ -1469,6 +1504,10 @@ Panorama downloads:
   `%20` before the URL is handed to the client by `PANORAMA_GET_MS_FILE` and
   `PANORAMA_PUBLIC_GET_MS_FILE`. Those two have a `storeDir`, so changing their script does
   not make a resumed run download anything again
+- those two steps, and `GET_FILE` for the PDC, emit a Bruker archive as the directory in it:
+  `my file.d.zip` is declared, stored and handed on as `my file.d` (`bruker_d_name` in
+  `modules/utils.nf`). The list of MS file names given to the metadata validator is made
+  from the listing, so it still has the archive's name
 - replicate metadata on Panorama is fetched by the same client as every other input
   (`PANORAMA_GET_FILE`, or `PANORAMA_PUBLIC_GET_FILE` for Panorama Public), so it is known by
   its decoded name too: `my%20metadata.tsv` in the URL is `my metadata.tsv` in the results
@@ -1518,7 +1557,8 @@ Container options are set in `conf/base.config`, by engine:
     task directory bound over `/tmp`, removed by `afterScript`. A Docker container is in
     UTC and has a `/tmp` of its own; an Apptainer container has the host's time zone, which
     moved the acquisition times msconvert and Skyline write, and the host's `/tmp`, where
-    `SKYLINE_IMPORT_MS_FILE` and `SKYLINE_MERGE_RESULTS` left a copy of every MS file. With
+    `SKYLINE_IMPORT_MS_FILE` would leave its links to the MS file (a copy of every MS file,
+    until 2026-12), under a name another task on the same host may use too. With
     both options an Apptainer run gives the results of a Docker run (TESTING.md,
     "Apptainer"). With `process.scratch` the task directory, and so this `/tmp`, is on the
     node's local disk
@@ -1552,6 +1592,10 @@ configurations, including:
 - EncyclopeDIA with and without narrow-window data
 - PDC input
 - PDC input with batch file
+- Bruker archives (`.d.zip`) from each place they can come from: a local directory, a
+  Panorama folder, both at once, a PDC study with a batch file, and Carafe's single file
+  given as a Panorama URL. These check that an archive the workflow downloads is extracted
+  by the download task and that only a local one goes through the separate unzip step
 - Carafe multi-file
 - Carafe with `carafe.use_gpu` (the GPU image and `-device gpu`; the container options that
   expose the GPU can only be seen in a real run)

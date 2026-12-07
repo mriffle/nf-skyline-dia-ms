@@ -75,7 +75,8 @@ workflow carafe {
         // get_ms_files (i.e., the legacy spectra_file path), and pass .mzML files and
         // pre-extracted Bruker .d directories through unchanged. The spectra_dir path
         // is routed through get_ms_files, which already unzips .d.zip into .d before
-        // emitting; only the spectra_file path can deliver a raw .d.zip here.
+        // emitting; only a local spectra_file can deliver a .d.zip here. One given as a
+        // Panorama URL arrives as a .d directory: the download task extracts it.
         input_spectral_raw_file.branch{
             mzml:  it.name.endsWith('.mzML')
             raw:   it.name.endsWith('.raw')

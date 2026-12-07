@@ -101,7 +101,7 @@ The workflow is made up of the following software components, each may be run mu
 
    If users supply RAW files as input, they will be converted to mzML using *msconvert* (unless ``use_vendor_raw`` is set).
    *msconvert* is also where overlapping (staggered) DIA windows are demultiplexed, via ``msconvert.do_demultiplex``. Because DIA-NN and Skyline read vendor raw files directly and do not demultiplex them, ``use_vendor_raw`` and ``msconvert.do_demultiplex`` cannot both be enabled.
-   Bruker ``.d.zip`` inputs bypass *msconvert* and are extracted to ``.d`` directories that are passed directly to DIA-NN or Skyline. The extracted ``.d`` directories are cached in ``panorama_cache_directory`` so the extraction is skipped on subsequent runs.
+   Bruker ``.d.zip`` inputs bypass *msconvert* and are extracted to ``.d`` directories that are passed directly to DIA-NN or Skyline. The extracted ``.d`` directories are cached in ``panorama_cache_directory`` so the extraction is skipped on subsequent runs. An archive downloaded from PanoramaWeb or the PDC is extracted as soon as it has been downloaded and is not kept: only the ``.d`` directory is cached.
 
 *  **EncyclopeDIA** (http://www.searlelab.org/software/encyclopedia/index.html)
 

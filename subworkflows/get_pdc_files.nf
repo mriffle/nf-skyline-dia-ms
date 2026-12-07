@@ -2,7 +2,6 @@ include { GET_STUDY_METADATA } from "../modules/pdc.nf"
 include { METADATA_TO_SKY_ANNOTATIONS } from "../modules/pdc.nf"
 include { GET_FILE } from "../modules/pdc.nf"
 include { MSCONVERT_MULTI_BATCH as MSCONVERT } from "../modules/msconvert.nf"
-include { UNZIP_DIRECTORY as UNZIP_BRUKER_D } from "../modules/msconvert.nf"
 include { param_to_list } from "../modules/utils.nf"
 include { resolve_user_path } from "../modules/utils.nf"
 include { parse_batch_file } from "../modules/utils.nf"
@@ -49,7 +48,7 @@ def sample_entries(list, n, long seed) {
     return shuffled.take(n)
 }
 
-// Stem of a PDC file_name. Used to match a converted/unzipped output (whose name has the
+// Stem of a PDC file_name. Used to match a converted or extracted output (whose name has the
 // .raw, .mzML, or .d.zip suffix stripped) back to its original PDC entry by role.
 def pdc_file_stem(name) {
     if (name.endsWith('.d.zip')) return name[0..-7]
@@ -166,8 +165,12 @@ workflow get_pdc_files {
 
         // Strip role for the GET_FILE input. GET_FILE's per-file PDC_client invocation is
         // unchanged; we just hand it the partitioned union of quant + Carafe-only files.
+        //
+        // GET_FILE emits (PDC file name, path). The two names differ for a Bruker archive:
+        // the task extracts `x.d.zip` and emits the directory `x.d`, and the archive is not
+        // kept. Roles, batches and the checks below are keyed on the PDC's name.
         GET_FILE(tagged_entries.map { role, url, name, md5, size -> tuple(url, name, md5, size) })
-        all_paths_ch = GET_FILE.out.downloaded_file
+        downloaded_ch = GET_FILE.out.downloaded_file
 
         // Parse batch file if provided
         def batch_map = params.pdc.batch_file != null ? parse_batch_file(params.pdc.batch_file) : null
@@ -175,8 +178,7 @@ workflow get_pdc_files {
         // Tag downloaded files with role. Apply batch_map only to files that participate
         // in the main quant set; Carafe-only files (role 'carafe') don't require a batch
         // entry in the user's batch file.
-        labeled_files_ch = all_paths_ch
-            .map { f -> tuple(f.name, f) }
+        labeled_files_ch = downloaded_ch
             .join(name_role_ch)
             .map { name, file, role ->
                 def batch_name = null
@@ -189,10 +191,11 @@ workflow get_pdc_files {
                 [batch_name, file]
             }
 
+        // `d_dir` is a Bruker `.d` directory, already extracted by GET_FILE.
         labeled_files_ch
             .branch{
                 raw:   it[1].name.endsWith('.raw')
-                d_zip: it[1].name.endsWith('.d.zip')
+                d_dir: it[1].name.endsWith('.d')
                 other: true
                     error "Unknown file type: " + it[1].name
             }
@@ -202,8 +205,8 @@ workflow get_pdc_files {
         // batch_map only describes the main quant set; the union download set is a superset,
         // so this check still holds.
         if (batch_map != null) {
-            all_paths_ch.collect().subscribe{ fileList ->
-                def downloaded_names = fileList.collect { it.name } as Set
+            downloaded_ch.map { name, file -> name }.collect().subscribe{ nameList ->
+                def downloaded_names = nameList as Set
                 def batch_file_names = batch_map.keySet()
                 def missing_from_downloads = batch_file_names - downloaded_names
                 if (missing_from_downloads) {
@@ -213,9 +216,9 @@ workflow get_pdc_files {
             }
         }
 
-        all_paths_ch.collect().subscribe{ fileList ->
+        downloaded_ch.map { name, file -> name }.collect().subscribe{ nameList ->
             // Check that we have exactly 1 MS file extension
-            def extensions = fileList.collect { it.name.substring(it.name.lastIndexOf('.') + 1) }.unique()
+            def extensions = nameList.collect { it.substring(it.lastIndexOf('.') + 1) }.unique()
             if (extensions.size() == 0) {
                 error "No MS files found in study:\n" + params.pdc.study_id
             }
@@ -225,16 +228,15 @@ workflow get_pdc_files {
             }
         }
 
-        UNZIP_BRUKER_D(ms_file_ch.d_zip)
-
-        // Convert/unzip the union; we'll split into quant and Carafe channels post-conversion.
+        // Convert the union; we'll split into quant and Carafe channels post-conversion.
+        // The `.d` directories need nothing more.
         def msconvert_out_ch = Channel.empty()
         if (params.use_vendor_raw) {
-            full_converted_ch = ms_file_ch.raw.concat(UNZIP_BRUKER_D.out)
+            full_converted_ch = ms_file_ch.raw.concat(ms_file_ch.d_dir)
         } else {
             MSCONVERT(ms_file_ch.raw)
             msconvert_out_ch = MSCONVERT.out
-            full_converted_ch = MSCONVERT.out.concat(UNZIP_BRUKER_D.out)
+            full_converted_ch = MSCONVERT.out.concat(ms_file_ch.d_dir)
         }
 
         // Split converted files into the main quant channel (kept as (batch, file) tuples

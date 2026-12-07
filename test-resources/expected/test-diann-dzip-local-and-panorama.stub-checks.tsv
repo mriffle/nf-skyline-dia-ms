@@ -1,0 +1,8 @@
+# Two local archives go through the unzip step; two on Panorama are extracted by their
+# download tasks. All four are searched as directories.
+tasks	UNZIP_BRUKER_D	2
+tasks	PANORAMA_PUBLIC_GET_MS_FILE	2
+tasks	DIANN_FIRST_PASS	4
+tasks	SKYLINE_IMPORT_MS_FILE	4
+log-contains	diann/stub.stdout	ms_file_names: stub_listed_1.d | stub_listed_2.d | test_dia1.d | test_dia2.d
+file	skyline/final_documents/final.sky.zip
