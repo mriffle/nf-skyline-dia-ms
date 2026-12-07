@@ -100,6 +100,7 @@ passed. They are described in [section 6](#6-real-runs).
 | QC report: `MERGE_REPORTS`, `FILTER_IMPUTE_NORMALIZE`, `GENERATE_QC_QMD`, `RENDER_QC_REPORT` | `local + qc-report`. The other QC processes (batch report, table export, gene reports) are not run by any scenario. |
 | A user-supplied Skyline template; `skyline.skip` | `local + template`; `local + skip-skyline` |
 | `CALCULATE_MD5`, `WRITE_FILE_STATS`, run details | any scenario |
+| The container options in `conf/base.config` (which engine and profile gets which option), or anything else that differs between Docker and Apptainer | `local` under Docker, which must match `main`, and `local + apptainer` with an empty mzML cache, which must match the same Docker run of `main`; add `metadata + minimize` if the annotate or minimize step is involved. See [Apptainer](#apptainer) |
 | `UPLOAD_FILE`, `IMPORT_SKYLINE`, `PANORAMA_GET_SKYR_FILE`, the AWS steps | none; see [known gaps](#9-known-gaps) |
 
 ## 3. Setup
@@ -601,7 +602,8 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local metadata-panorama-public`, `local metadata-panorama-auth` | The replicate metadata fetched from Panorama, by `PANORAMA_PUBLIC_GET_FILE` and by `PANORAMA_GET_FILE`. No public metadata table matches the test data, so a small XML file is fetched instead. | 67 s and 22 s warm | **exit 1** in both; `tasks.txt` shows the download (`…GET_REPLICATE_METADATA`) as `COMPLETED` and `VALIDATE_REPLICATE_METADATA` as `FAILED`, and `nextflow.out` has `ERROR [unknown-extension]`: the file arrived and was handed over, which is all these can show |
 | `local carafe` | Carafe on CPU, in the CPU image: a small DIA-NN search of one file, Carafe training and prediction, then the normal search with the Carafe library. | 20 min alone (Carafe 10 to 13 min). Beside a second workflow that kept the CPUs busy, on 2026-12-04: 26 min cold with the mzML cached, Carafe 19 to 27 min of it | `final.sky.zip`; `carafe/carafe_spectral_library.tsv` (10.1 million rows with `diann-tolerances-pdc-181`); `carafe.stdout` has `Device: cpu` |
 | `local carafe carafe-gpu` | The same with `carafe.use_gpu`: the GPU image, `-device gpu`, and Docker's `--gpus all`. | 6 min with Carafe's two DIA-NN steps cached; Carafe itself 2.6 min on an RTX 4090 (2026-12-04) | `final.sky.zip`; `carafe.stdout` has `GPU is enabled!`; no warning about the CPU in `nextflow.out`. See [Carafe and GPUs](#carafe-and-gpus) for how it compares with the CPU run |
-| `local carafe carafe-gpu skip-skyline apptainer` | Carafe on the GPU under Apptainer; on WSL2 that is `--nv` plus the two options for the Windows driver libraries. No Skyline steps. | 16 min the first time, 10 of them Nextflow pulling and converting three images (3.6 GB, kept in `$NFDIA_TEST_HOME/apptainer`); Carafe 2.9 min | exit 0; `carafe/` and `diann/` and no `skyline/`; `carafe.stdout` has `GPU is enabled!`; the library is byte-identical to the Docker GPU run's |
+| `local apptainer` | The whole `local` scenario under Apptainer: msconvert (give it an empty mzML cache), DIA-NN, the Skyline steps. | 7 min cold with `diann-tolerances-pdc-181` and an empty mzML cache, 3 of them pulling and converting three images (1.6 GB) (2026-12-06) | `MATCH` against the Docker run of the same scenario; the new mzML files byte-identical to the ones in the Docker cache; no `.mzML` or `.skyd` in the host's `/tmp` and no `.wine-tmp.*` left in a work directory. See [Apptainer](#apptainer) |
+| `local carafe carafe-gpu skip-skyline apptainer` | Carafe on the GPU under Apptainer; on WSL2 that is `--nv` plus the two options for the Windows driver libraries. No Skyline steps (to save time; they run under Apptainer). | 16 min the first time, 10 of them Nextflow pulling and converting three images (3.6 GB, kept in `$NFDIA_TEST_HOME/apptainer`); Carafe 2.9 min | exit 0; `carafe/` and `diann/` and no `skyline/`; `carafe.stdout` has `GPU is enabled!`; the library is byte-identical to the Docker GPU run's |
 | `local carafe carafe-encyclopedia` | EncyclopeDIA searching the library Carafe makes, with no `spectral_library`: `ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`, then three searches of a library predicted for the whole FASTA. | 36 min in a lane where Carafe's three steps were cached (conversion 40 to 50 s and 4.9 GB; each search 27 to 33 min, three at once on 4 CPUs each); about 50 min without | `final.sky.zip` holding `wide-combined-results.elib`, 1,212 proteins and 8,455 peptides; `encyclopedia/convert-carafe/carafe_spectral_library.dlib` with 845,627 entries; no `diann/` directory |
 | `cascadia cascadia-gpu` | Cascadia de novo search of two four-minute files, scan-number fix, `.blib`, FASTA. | 8 min with a GPU (3.7 min per file) | `final.sky.zip` holding `lib.blib`; a few dozen peptides (26 here) |
 | `panorama-public` | The two Panorama Public steps on one MS file (316 MB), then stop. | 24 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-public` (delete it afterwards) |
@@ -637,11 +639,39 @@ Notes on these:
   - Under Apptainer, Nextflow pulls each image from its registry and converts it; nothing
     is taken from Docker's store. Remove `$NFDIA_TEST_HOME/apptainer` afterwards, and
     Apptainer's own cache with `apptainer cache clean` (7 GB after this scenario).
-  - The Apptainer scenario stops before Skyline on purpose: on the `standard` profile the
-    msconvert and Skyline tasks are given Docker options (audit item R60).
+  - The Apptainer scenario was run without the Skyline steps. When it was first run they
+    could not start under Apptainer on the `standard` profile (audit item R60, fixed on
+    2026-12-06); now `skip-skyline` only saves time.
   - In a lane that had run the Docker scenario, the Apptainer run repeated Carafe's two
     DIA-NN steps. `CARAFE` was made to run by moving its work directory aside first;
     whether it would otherwise have been reported as cached was not checked.
+- <a id="apptainer"></a>**Apptainer.** Add `apptainer` as the last scenario. What to know
+  (Apptainer 1.4.5 without setuid, WSL2, 2026-12-06):
+  - Read the container line of a task to see what it was given:
+    `grep -o 'apptainer exec.*\.img' work/<hash>/.command.run`. An ordinary task has no
+    options; a Wine task (msconvert, `BLIB_BUILD_LIBRARY`, the Skyline steps) has
+    `--env TZ=UTC --bind "$(mktemp -d -p "$NXF_TASK_WORKDIR" .wine-tmp.XXXXXX)":/tmp`.
+    Under Docker the same tasks have `--user $(id -u):$(id -g)` and
+    `-e LOCAL_USER_ID=… -e LOCAL_GROUP_ID=…`.
+  - An Apptainer run is compared with a **Docker** run of the same scenario and must
+    `MATCH`. Without `TZ=UTC` it differed in `AcquiredTime` (`replicate_quality` report) and
+    in 38 bytes of each mzML (`startTimeStamp`), by the host's offset from UTC.
+  - Check afterwards that nothing was left behind: `ls /tmp/*.mzML /tmp/*.skyd` and
+    `find $NFDIA_TEST_HOME/runs/<lane>/work -maxdepth 3 -name '.wine-tmp*'` must both be
+    empty. Before the fix one three-file run left 1.05 GB in `/tmp`.
+  - Nextflow pulls each image from its registry and converts it into
+    `$NFDIA_TEST_HOME/apptainer`; nothing is taken from Docker's store. The ProteoWizard
+    image took three minutes and is 1.4 GB converted, the Carafe GPU image ten minutes and
+    3.5 GB. Remove that directory afterwards, and Apptainer's own cache with
+    `apptainer cache clean --force` (3.8 GB after `local`, 7 GB after the Carafe scenario).
+  - Run under Apptainer on 2026-12-06 and matching Docker: `local`, `local metadata
+    minimize`, and `local no-search` with `singularity.enabled` in place of
+    `apptainer.enabled` (on this machine `singularity` is Apptainer's own link, so that
+    tests Nextflow's `singularity` scope, not SingularityCE).
+  - One msconvert task once failed at its first attempt under Apptainer
+    (`msconvert/Wine exit code was 9`, two seconds after starting) and passed on the retry.
+    It was the only failure in 25 msconvert executions with these options, and no cause
+    was found. If a run shows a retried msconvert task, say so in the report.
 - **Cascadia and GPUs.** Use the GPU whenever there is one: `nvidia-smi` must work, and so
   must `docker run --rm --gpus all ubuntu:22.04 nvidia-smi` (`test-data.sh check` runs both).
   Then add `cascadia-gpu`. A full-length file took about 44 minutes on an RTX 4090, which is
@@ -837,7 +867,7 @@ What cannot be tested with this guide, and what each would take:
 | Real Bruker `.d` data in DIA-NN and Skyline | No real `.d.zip` was at hand; the synthetic one tests extraction only. One consequence: that Skyline names the replicate of `x.d.zip` `x`, which the metadata validator assumes, is unconfirmed (audit item R59). | A small public diaPASEF `.d.zip` (several GB) and a DIA-NN image that reads it. |
 | DIA-NN calibration on anything but Orbitrap data with DIA-NN 1.8.1 and 2.3.0 | The three log lines calibration reads, and the two that mark a file as unusable, were checked on those logs only. Not checked: timsTOF and Sciex logs, any DIA-NN after 2.3 (the 2.8 README says mass accuracies are then taken from the instrument settings for unconverted raw files; whether the lines are still printed is not known), and the size of a `.d` directory in S3 (`get_ms_input_size`). A real file that DIA-NN cannot calibrate among good ones was not available either; a stub config and the parser test stand in. | One calibration log per instrument and version, added to `test-resources/diann-logs/`; a run on AWS Batch with `.d.zip` input. |
 | AWS Batch (`-profile aws`), including the Secrets Manager steps and S3 staging | No AWS account was used. Copy staging can be imitated locally (`process.stageInMode = 'copy'`), nothing else. | A Batch queue and bucket to test in. |
-| SLURM, and Apptainer or Singularity beyond Carafe: Cascadia's `--nv` path, the msconvert and Skyline tasks, Apptainer's `--nv` on a Linux host that is not WSL2 | No cluster was used. Under Apptainer only the Carafe scenario was run, on WSL2, and it stops before Skyline (audit item R60). | A cluster account; R60 fixed. |
+| SLURM; Apptainer installed with setuid, and SingularityCE; under Apptainer, Cascadia (its `--nv` path included), the QC report steps, and `--nv` on a Linux host that is not WSL2 | No cluster was used. Under Apptainer the `local` scenarios and Carafe were run, on WSL2, with an Apptainer that has no setuid starter. With setuid the Wine tasks may not start (audit item R61). | A cluster account. |
 | Carafe on a GPU under SLURM or AWS Batch | `carafe.use_gpu` chooses the image and the container options; it does not ask the executor for a GPU (no `accelerator`, no `clusterOptions`). Whether AWS Batch does anything with `--gpus all` in `containerOptions` is not known. Neither was run. | A GPU queue on each, and a `withName: 'CARAFE'` selector that requests the GPU. |
 | `skyline.use_hardlinks = true` | Refused under Docker here (`fs.protected_hardlinks = 1`, outputs owned by root). | A host where task outputs belong to the user, such as Apptainer. |
 | `MSCONVERT` (the process of that name) and Carafe with a `.raw` input or `carafe.spectra_dir` | The Carafe scenario gives Carafe an mzML file, and every other path converts with `MSCONVERT_MULTI_BATCH`. | One `local carafe` run with `carafe.spectra_file` set to a raw file in `data/raw` (about 25 minutes). |

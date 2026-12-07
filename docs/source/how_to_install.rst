@@ -112,3 +112,28 @@ Optional: Set up Docker credentials
 ===================================
 If you are going to be running the steps of the workflow on the local system (e.g. running Encyclopedia on your computer), you will need access to execute Docker containers without having to use sudo. Instructions to set this up can be found at https://docs.docker.com/engine/install/linux-postinstall/, under the heading “Manage Docker as a non-root user”.
 
+
+Optional: Use Apptainer or Singularity in place of Docker
+==========================================================
+The steps of the workflow run in containers, and by default Docker runs them. Where Docker is not available, as on most computer clusters, or not wanted, the workflow can use `Apptainer <https://apptainer.org/>`_ (or Singularity) instead. Install it following https://apptainer.org/docs/admin/main/installation.html, then add these lines to your pipeline configuration file, outside the ``params { }`` block:
+
+.. code-block:: groovy
+
+    docker.enabled = false
+
+    apptainer {
+        enabled    = true
+        autoMounts = true
+        cacheDir   = '/path/to/a/directory/for/container/images'
+    }
+
+Run the workflow as you otherwise would. Notes:
+
+- ``docker.enabled = false`` is required. Without it the run stops at once with ``Cannot enable more than one container engine``.
+- For Singularity, write ``singularity`` where the example says ``apptainer``.
+- The first run downloads each container image the run needs and converts it for Apptainer, into ``cacheDir``. The largest, the one with ProteoWizard and Skyline, took about three minutes in a test and is 1.4 GB once converted (the Carafe GPU image is 3.5 GB); later runs reuse the converted images. Choose a ``cacheDir`` with room for them, and on a cluster one that every node can read.
+- The results are the same as with Docker. The steps that run Windows programs (msconvert, BlibBuild and Skyline) are given the UTC time zone and a temporary directory of their own inside the task's work directory, as they have under Docker, so acquisition times do not depend on the time zone of the computer and nothing is left behind in ``/tmp``. If the work directory is on a slow shared file system, Nextflow's ``process.scratch`` setting moves each task, and that temporary directory with it, to a local disk.
+- Carafe can use a GPU under Apptainer (``carafe.use_gpu``); see :doc:`workflow_parameters`.
+
+.. note::
+    This was tested with Apptainer 1.4.5 installed without setuid ("unprivileged" mode, the default of current Apptainer packages), where the whole workflow from msconvert to the Skyline document gave the same results as under Docker. It has not been tested with a setuid installation of Apptainer or with SingularityCE, where the Windows programs may not be able to start, and the QC report and Cascadia steps have not been run under Apptainer.

@@ -525,7 +525,7 @@ Carafe's image and device (`modules/carafe.nf`):
   `conf/base.config` sets for all processes. It therefore repeats that file's
   `--user $(id -u):$(id -g)` for Docker on the `standard` profile, so that Carafe runs as the
   invoking user as it did before, and leaves it out for other engines, which do not know the
-  option (audit item R60 is the same option reaching Apptainer from `conf/base.config`)
+  option (see "Container engines" under Containers and External Programs)
 - with `carafe.use_gpu` the process passes `-device gpu` and adds the options from
   `gpu_container_options()` (`modules/utils.nf`): `--gpus all` for Docker, `--nv` for
   Apptainer and Singularity. Under WSL2, recognised by the directory `/usr/lib/wsl/lib` on
@@ -1492,6 +1492,44 @@ The workflow is containerized and wraps these major tools:
 - PDC Client
 - DIA QC report tooling
 - standard shell utilities such as `md5sum` and `stat`
+
+### Container engines
+
+Docker is the default (`docker.enabled = true` in `nextflow.config`). A user switches to
+Apptainer or Singularity in their own config (`docker.enabled = false`,
+`apptainer.enabled = true`; `docs/source/how_to_install.rst`). There is no profile for it:
+the cache directories are set only inside the `standard`, `slurm` and `aws` profiles, so an
+engine profile would have to be combined with one of them, and `workflow.profile` would
+then no longer equal `standard` (audit item R62).
+
+Container options are set in `conf/base.config`, by engine:
+
+- every process, Docker on the `standard` profile: `--user $(id -u):$(id -g)`, so that
+  output files belong to the invoking user. Not given to other engines, which run a task as
+  the invoking user anyway and reject the option (audit item R60, fixed 2026-12-06)
+- the `proteowizard` label (the Wine tasks: msconvert, `BLIB_BUILD_LIBRARY`, the SkylineCmd
+  steps):
+  - Docker on the `standard` profile: `-e LOCAL_USER_ID=… -e LOCAL_GROUP_ID=…`. Nothing in
+    the present image reads them (it has no entrypoint). A label selector replaces the
+    generic option, so their effect is that these tasks run as root, which Wine needs there
+    because `/wineprefix64` in the image belongs to root. It is also why the mzML cache
+    belongs to root after a Docker run
+  - Apptainer and Singularity, every profile: `--env TZ=UTC` and a directory made in the
+    task directory bound over `/tmp`, removed by `afterScript`. A Docker container is in
+    UTC and has a `/tmp` of its own; an Apptainer container has the host's time zone, which
+    moved the acquisition times msconvert and Skyline write, and the host's `/tmp`, where
+    `SKYLINE_IMPORT_MS_FILE` and `SKYLINE_MERGE_RESULTS` left a copy of every MS file. With
+    both options an Apptainer run gives the results of a Docker run (TESTING.md,
+    "Apptainer"). With `process.scratch` the task directory, and so this `/tmp`, is on the
+    node's local disk
+- the `run_as_root` label (two QC report steps): no options
+- `CARAFE` and `CASCADIA_SEARCH` set `containerOptions` in the process, which replaces the
+  generic one; `CARAFE` repeats the `--user` option, `CASCADIA_SEARCH` does not
+- Podman gets none of these options
+
+Why the Wine tasks start under Apptainer at all: an Apptainer without a setuid starter mounts
+the image as the invoking user, so the root-owned Wine prefix appears to belong to that user.
+A setuid installation has not been tried (audit item R61).
 
 Container mappings live in `container_images.config`. The defaults of `images.*` in
 `nextflow_schema.json` repeat them and nothing compares the two, so change an image in both
