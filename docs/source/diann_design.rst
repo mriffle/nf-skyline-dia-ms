@@ -414,6 +414,44 @@ cores. Their memory with hundreds of files has not been measured.
   They are not published, but with many files they add up on the disk that holds ``work/``.
 
 
+A search of a single file
+=========================
+
+**What the workflow does.** A DIA-NN search of one MS file runs the same steps as a search of
+many: calibration when a tolerance is not set, the first pass, the library, the second pass and
+the summary, each on the one file. The same holds for a narrow-window search of one file. Until
+December 2026 the workflow stopped a run in which a DIA-NN search had fewer than two files.
+
+**Why.** The old rule came from DIA-NN's own match-between-runs. Given one file, DIA-NN turns it
+off (``WARNING: MBR turned off, at least two files are required`` on 2.3.0) and searches once.
+What that one job writes cannot be made into a library for Skyline:
+
+* DIA-NN 2.3.0 does not write the ``.skyline.speclib`` that BlibBuild reads.
+* The report lists precursors that the library does not hold. On one file of our test data the
+  report had 8,466 precursors and the library 7,778 on DIA-NN 1.8.1, and 8,733 against 7,951 on
+  2.3.0. BlibBuild then stops with ``could not find precursorId``: seen on 1.8.1 with those
+  two files, and on 2.3.0 with the report and the library our own library step makes from the
+  same pass, which held 8,340 precursors.
+
+The workflow's own steps do not use DIA-NN's match-between-runs, and the report of the second
+pass lists only precursors of the library that was searched, so they work on one file as they
+are. Running them on one file is **our** choice and our measurement. DIA-NN's author has said
+nothing about a second pass over a single file that we found, beyond turning it off in DIA-NN's
+own.
+
+**What it means for you.**
+
+* One file in ``quant_spectra_dir`` is enough, and so is one in
+  ``chromatogram_library_spectra_dir``.
+* With one file the second pass has no other file to learn from, so it adds nothing and can
+  lose a little. Measured on one file (human, Orbitrap, the reduced FASTA of our test data): of
+  the precursors a single pass reports at 1% FDR, the final report held 8,462 of 8,466 on
+  DIA-NN 1.8.1 and 8,312 of 8,733 on 2.3.0, and no precursor that the single pass did not
+  have. On 2.3.0 most of the difference is already there in the library DIA-NN wrote from the
+  first pass, which held 8,340 of them.
+* Calibration then rests on that one file: there is no median over several.
+
+
 What a resumed run repeats
 ==========================
 

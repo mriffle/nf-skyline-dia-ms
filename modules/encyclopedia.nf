@@ -1,3 +1,4 @@
+include { get_n_files } from './utils.nf'
 def exec_java_command(mem) {
     def xmx = "-Xmx${mem.toGiga()-1}G"
     return "java -Djava.aws.headless=true ${xmx} -jar /usr/local/bin/encyclopedia.jar"
@@ -69,7 +70,10 @@ process ENCYCLOPEDIA_SEARCH_FILE {
 process ENCYCLOPEDIA_CREATE_ELIB {
     publishDir params.output_directories.encyclopedia.create_elib, failOnError: true, mode: 'copy'
     cpus  32
-    memory { Math.max(32, search_elib_files.size() * 4).GB }
+    // 4 GB per searched file, at least 32 GB. The files are counted with get_n_files():
+    // with a single MS file `search_elib_files` is one path, not a list, and its size()
+    // is the size of that file in bytes, which asked for the whole memory cap.
+    memory { Math.max(32, get_n_files(search_elib_files) * 4).GB }
     time   { 24.h  * task.attempt }
     container params.images.encyclopedia
 

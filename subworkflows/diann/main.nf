@@ -43,7 +43,6 @@ include { ENCYCLOPEDIA_DLIB_TO_TSV } from "../../modules/encyclopedia"
 include { BLIB_BUILD_LIBRARY } from "../../modules/diann"
 
 // functions
-include { run_is_aborted } from "../../modules/utils.nf"
 include { carafe_library_requested } from "../../modules/utils.nf"
 
 // The library profiling mode of the narrow-window search (the `subset_library`).
@@ -75,48 +74,16 @@ workflow diann {
             error "The parameter \'fasta\' is required when using diann."
         }
 
-        // The workflow asks for at least 2 MS files in each DIA-NN search: the files to be
-        // quantified and, when configured, the narrow-window files. File counts are only
-        // knowable once the resolver channels materialize (PDC/Panorama listings,
-        // optional sampling), so build a combined deferred validator that names exactly
-        // which input(s) are too small, and gate both search-input channels on it via
-        // .first() so the same value channel can be reused.
-        def wide_count_ch = wide_ms_file_ch.toList().map { it.size() }
-        def narrow_count_ch
-        if (params.chromatogram_library_spectra_dir != null) {
-            narrow_count_ch = narrow_ms_file_ch.toList().map { it.size() }
-        } else {
-            // Sentinel: -1 means "narrow input was not configured; skip the narrow check".
-            narrow_count_ch = Channel.value(-1)
-        }
-
-        def validation_ch = wide_count_ch.combine(narrow_count_ch).map { counts ->
-            // In an aborted run the counts are of channels that were cut short, 0 if the error
-            // was raised while the workflow was being built (see run_is_aborted()).
-            if (run_is_aborted()) {
-                return true
-            }
-            def wide = counts[0]
-            def narrow = counts[1]
-            def problems = []
-            if (wide < 2) {
-                problems << "wide-window quant input ('quant_spectra_dir') has ${wide} file${wide == 1 ? '' : 's'}"
-            }
-            if (narrow >= 0 && narrow < 2) {
-                problems << "narrow-window/GPF input ('chromatogram_library_spectra_dir') has ${narrow} file${narrow == 1 ? '' : 's'}"
-            }
-            if (problems) {
-                error "The DIA-NN search needs at least 2 MS files for each input it searches. Found:\n" +
-                      "  - ${problems.join('\n  - ')}\n" +
-                      "Provide additional MS files, or use a different search engine."
-            }
-            true
-        }.first()
-
-        wide_ms_file_ch = wide_ms_file_ch.combine(validation_ch).map { it[0] }
-        if (params.chromatogram_library_spectra_dir != null) {
-            narrow_ms_file_ch = narrow_ms_file_ch.combine(validation_ch).map { it[0] }
-        }
+        // One MS file is enough for a search, and for the narrow-window search as well.
+        // Until 2026-12 the workflow asked for at least two files in each (audit item R41).
+        // The reason was DIA-NN's own match-between-runs: given a single file DIA-NN turns
+        // it off, and what it then writes cannot be made into a library for Skyline (2.x
+        // writes no .skyline.speclib; on 1.8.1 and 2.3.0 the report holds precursors the
+        // library lacks, and BlibBuild stops). The two halves below never use DIA-NN's
+        // match-between-runs, so they run the same way on one file as on many.
+        // An input that matches no file at all does not get this far: the steps that list
+        // the files stop the run (get_ms_files, get_pdc_files).
+        // See docs/source/diann_design.rst, "A search of a single file".
 
         if (params.encyclopedia.quant.params != null) {
             log.warn "The parameter 'encyclopedia.quant.params' is set to a value (${params.encyclopedia.quant.params}) but will be ignored."

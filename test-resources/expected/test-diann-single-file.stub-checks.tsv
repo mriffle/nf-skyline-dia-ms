@@ -1,0 +1,26 @@
+# One MS file: every step of the search runs once, on that file.
+tasks	DIANN_CALIBRATE	1
+tasks	DIANN_CALIBRATE_ROUND_2	0
+tasks	DIANN_FIRST_PASS	1
+tasks	DIANN_ASSEMBLE_LIBRARY	1
+tasks	DIANN_SECOND_PASS	1
+tasks	DIANN_SUMMARY	1
+tasks	BLIB_BUILD_LIBRARY	1
+tasks	SKYLINE_IMPORT_MS_FILE	1
+tasks	SKYLINE_MERGE_RESULTS	1
+# The names-only steps get the one file name.
+log-contains	diann/first_pass/assemble_library.stdout	ms_file_names: test_wide1.mzML
+log-contains	diann/stub.stdout	ms_file_names: test_wide1.mzML
+log-lacks	diann/stub.stdout	test_wide2
+# Still no match-between-runs flag: DIA-NN would turn it off for one file anyway.
+script-lacks	DIANN_ASSEMBLE_LIBRARY	--reanalyse
+script-lacks	DIANN_SUMMARY	--reanalyse
+log-contains	diann/calibration/calibration.tsv	(median of 1 usable file)
+file	diann/first_pass/first_pass_library.tsv.speclib
+file	diann/test_wide1.mzML.quant
+file	diann/quant.tsv
+file	diann/quant.tsv.speclib
+no-file	diann/test_wide2*
+file	skyline/final_documents/final.sky.zip
+log-contains	file_checksums.tsv	test_wide1.mzML
+log-lacks	file_checksums.tsv	test_wide2

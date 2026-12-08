@@ -92,6 +92,7 @@ passed. They are described in [section 6](#6-real-runs).
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
 | The options `SKYLINE_MERGE_RESULTS` gives Skyline for associating peptides with proteins or genes (`skyline.group_by_gene`, `skyline.protein_parsimony`, `skyline.group_proteins`) | `local + no-search + group-by-gene` for the gene option on its own; add `qc-report` to see that the QC step reads the document it is given. For any other combination, set the three parameters in a config of your own on top of `local + no-search` and keep `skyline.fasta` from `group-by-gene.config`: only that FASTA has proteins that share a gene name. The stub configs `test-skyline-group-by-gene.config` and `test-skyline-protein-association.config` check which options reach the command, not what Skyline does with them |
 | `SKYLINE_ANNOTATE_DOCUMENT`, `ANNOTATION_TSV_TO_CSV` | `local + metadata`, or `pdc` |
+| Anything that could behave differently with a single MS file: a step that takes every file's result (`DIANN_ASSEMBLE_LIBRARY`, `DIANN_SUMMARY`, `ENCYCLOPEDIA_CREATE_ELIB`, `CASCADIA_COMBINE_SSL_FILES`, `SKYLINE_MERGE_RESULTS`), or code that reads a `path` input which is a list with several files and a single path with one | `local + one-file`, once as it is and once `+ diann-2.3.0`; `+ encyclopedia` or `+ no-search` for those branches. For the narrow-window search, `gpf` with a glob for one file in each input; for Cascadia, `cascadia + cascadia-gpu` with a glob for one of the two files. See [the notes](#one-ms-file) |
 | `VALIDATE_REPLICATE_METADATA` | `local + metadata`. `local + metadata-damaged` for its repairs (the annotations must equal those of `local + metadata`); `dotted-names` for replicate names with a dot in them; `local + metadata-duplicate-column` for a file it must refuse (that run is expected to fail there). `local-batches + diann-2.3.0 + metadata` for the batch form of the MS file list (349 s cold, 2026-12-04: both batch documents annotated). The program itself is tested in its own repository, `nf-skyline-dia-ms-metadata-validate`; these runs test that the workflow gives it what it needs and that the later steps accept what it writes |
 | `PANORAMA_PUBLIC_GET_FILE`, and `PANORAMA_GET_FILE` fetching the replicate metadata (shown in logs as `PANORAMA_PUBLIC_GET_REPLICATE_METADATA` and `PANORAMA_GET_REPLICATE_METADATA`) | `local + metadata-panorama-public`, `local + metadata-panorama-auth`. Both are expected to fail at `VALIDATE_REPLICATE_METADATA`, after the download; see [known gaps](#9-known-gaps) |
 | `SKYLINE_MINIMIZE_DOCUMENT` | `local + metadata + minimize` |
@@ -158,11 +159,11 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 69 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 27 negative
+`.github/workflows/push-stub-run.yml` is the suite: 71 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 26 negative
 cases that must fail with a given message, 3 Slack cases that must succeed with a given
 warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.6, plus the quoting check and the calibration-parser test. That is 302 jobs.
+25.10.4 and 26.04.6, plus the quoting check and the calibration-parser test. That is 305 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -186,7 +187,7 @@ Measured: 184 jobs, 0 failed, 8.9 minutes at 6 jobs at a time on an otherwise id
 machine (the suite as it was on 2026-11-27; the 193 jobs of 2026-11-28 took 9.6 minutes
 with a few other stub runs beside them); 16.4 minutes (the suite then had 181 jobs) while
 two real workflows were running beside it; 21.7 minutes for the 275 jobs of 2026-12-04, with
-one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow. One version alone takes about a third of that. A job that produces no result in
+one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow; 22.2 minutes for the 305 jobs of 2026-12-07 with nothing else running. One version alone takes about a third of that. A job that produces no result in
 15 minutes is counted as failed.
 
 **Before committing a tier 1 change or higher, run the whole suite, all three versions.**
@@ -624,6 +625,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local encyclopedia` | EncyclopeDIA, wide-window only: library conversion, three searches, the combined `.elib`. | 2.5 min warm | `final.sky.zip` holding `wide-combined-results.elib`; 8,756 peptides |
 | `local library-blib` | DIA-NN given a `.blib`: `ENCYCLOPEDIA_BLIB_TO_DLIB` and `ENCYCLOPEDIA_DLIB_TO_TSV`, then a full search. | 2.5 min warm | `final.sky.zip` |
 | `local no-search` | `search_engine = null`: Skyline with a supplied library. | 67 s warm | `final.sky.zip`, 20 published files |
+| `local one-file` (`+ diann-2.3.0`, `+ encyclopedia`, `+ no-search`) | The same with only the first raw file: every search and the document have one MS file. Until 2026-12 the DIA-NN branch refused this (audit item R41). | 6 min cold with the mzML cached, on either DIA-NN version, beside another workflow (2026-12-07); 140 s with `encyclopedia`, 74 s with `no-search` | `final.sky.zip` with the one replicate `CPTAC_PDA_BioTEXT_DIA_JHU_C3L-02956_NAT_curls`: 1,124 proteins, 7,310 peptides, 8,048 precursors on DIA-NN 1.8.1; 1,071, 7,673, 8,452 on 2.3.0; 1,087 proteins and 7,113 peptides with `encyclopedia`; 1,345 proteins with `no-search`. One task of every DIA-NN step in `tasks.txt` |
 | `local msconvert-only` | The early exit. | 9 s with the mzML cached, 36 s without | three mzML files and `nextflow_run_details.txt`, nothing else |
 | `local template` | `skyline.template_file` given as a local file (the repository's own default template), so nothing is fetched from GitHub. | 54 s warm | matches plain `local` exactly |
 | `local skip-skyline` | `skyline.skip`: the run ends after the search. | 9 s warm | exit 0; `diann/` outputs and no `skyline/` directory. `compare-runs.sh` has nothing to compare here; look at `diann/` yourself. |
@@ -727,6 +729,26 @@ Notes on these:
     a linked directory (`Specified path is not a directory`).
   - To see what the cache holds afterwards: `du -sm $NFDIA_TEST_HOME/nf-cache/scratch-bruker-pdc/*`.
     Before 2026-12 it held each archive (1,453 MiB) beside its directory (1,640 MiB).
+- <a id="one-ms-file"></a>**One MS file.** What the runs of 2026-12-07 showed, and how to
+  repeat them:
+  - `one-file` narrows `local` to its first raw file. It was run with DIA-NN 1.8.1 and 2.3.0
+    (calibrated: 12 / 3.5 / 5 and 14 / 4 / 5 from that one file), with `encyclopedia`, with
+    `no-search`, with `no-search qc-report` (every QC step completed), with `no-search
+    metadata minimize` and with `diann-2.3.0 metadata minimize`. The metadata table lists
+    three replicates; the validator warns of the two that match no file and the run goes on.
+  - Other inputs have no modifier; give the glob in a config of your own. Run that day:
+    `pdc` with `params.pdc.n_raw_files = 1` (annotated document, 989 proteins); `gpf` with
+    `chromatogram_library_spectra_glob = '*GPF_A_500-600_14.raw'` and `quant_spectra_glob =
+    '*_N01_63.raw'`, on 1.8.1 (316 proteins) and on 2.3.0 (256), about 5 and 3 minutes;
+    `cascadia cascadia-gpu` with `quant_spectra_glob =
+    'CPTAC_PDA_BioTEXT_DIA_JHU_C3L-02956_NAT_curls_4min.mzML'` (4.5 minutes, 20 peptides).
+  - A one-file DIA-NN run has no baseline at or before `04f5bfb`: the check stopped it
+    there. That work compared it with DIA-NN's own single pass on the same file instead
+    (audit file, "Found on 2026-12-07 while making runs with a single MS file work"): the
+    final report held no precursor that the single pass lacked.
+  - A memory directive that counts files cannot be seen in these runs, because
+    `machine.config` caps every task at 10 GB. Audit item R75 shows how it was seen: a stub
+    run with a high cap and `trace.fields = 'name,status,memory'`.
 - **Cascadia and GPUs.** Use the GPU whenever there is one: `nvidia-smi` must work, and so
   must `docker run --rm --gpus all ubuntu:22.04 nvidia-smi` (`test-data.sh check` runs both).
   Then add `cascadia-gpu`. A full-length file took about 44 minutes on an RTX 4090, which is

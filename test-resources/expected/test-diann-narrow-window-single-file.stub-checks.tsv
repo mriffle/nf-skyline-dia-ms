@@ -1,0 +1,20 @@
+# One narrow-window file and one file to quantify: the first half runs on the one narrow
+# file, the second half on the one wide file.
+tasks	DIANN_FIRST_PASS	1
+tasks	DIANN_ASSEMBLE_LIBRARY	1
+tasks	DIANN_SECOND_PASS	1
+tasks	DIANN_SUMMARY	1
+tasks	diann_calibrate_subset:DIANN_CALIBRATE	1
+tasks	diann_calibrate_quant:DIANN_CALIBRATE	1
+log-contains	diann/subset_library/assemble_library.stdout	ms_file_names: test_narrow1.mzML
+log-lacks	diann/subset_library/assemble_library.stdout	test_narrow2
+log-contains	diann/stub.stdout	ms_file_names: test_wide1.mzML
+log-lacks	diann/stub.stdout	test_wide2
+file	diann/subset_library/subset_library.parquet
+file	diann/subset_library/test_narrow1.mzML.quant
+file	diann/test_wide1.mzML.quant
+file	diann/quant.parquet
+file	diann/quant.parquet.skyline.speclib
+file	skyline/final_documents/final.sky.zip
+log-contains	file_checksums.tsv	test_wide1.mzML
+log-lacks	file_checksums.tsv	test_narrow

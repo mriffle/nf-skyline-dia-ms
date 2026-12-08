@@ -158,7 +158,7 @@ Most checks run while the workflow block is being executed, before any channel c
 value, and stop the run with one error. A few can only be made once inputs have been listed
 or downloaded, so they sit inside a channel operator: the validation barrier in
 `get_ms_files` (section 3), the PDC metadata check in `get_pdc_files`, the library check of
-the no-search branch, the DIA-NN file-count check and the DIA-NN calibration summary
+the no-search branch and the DIA-NN calibration summary
 (`subworkflows/diann/calibrate.nf`, which stops the run when no file could be calibrated). Each of them asks `run_is_aborted()`
 (`modules/utils.nf`) first and says nothing when it returns true. A new check of this kind
 must do the same. The function reads Nextflow's session object, which is not a documented
@@ -717,6 +717,10 @@ Behavior:
 - with narrow-window data: half A runs on the narrow-window files and half B on the files to
   be quantified, each with its own tolerances
 - builds a Skyline `.blib` unless Skyline is skipped
+- accepts a single MS file in either search: the same steps run on it. Until 2026-12 a
+  check inside the channels stopped a run in which a DIA-NN search had fewer than two files
+  (audit item R41); an input that matches no file is stopped where the files are listed
+  (`test-diann-single-file.config`, `test-diann-narrow-window-single-file.config`)
 
 ```
 no narrow-window data:  T = calibrate(wide, L0);  E = A(wide, L0, T);  B(wide, E, T)

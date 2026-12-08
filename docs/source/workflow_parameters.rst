@@ -223,9 +223,10 @@ That search stops once it has built its library: the subset library, which conta
 The files in ``quant_spectra_dir`` are then searched once against the subset library, without match-between-runs, as DIA-NN's author advises for a library made from DIA data.
 :doc:`diann_design` gives the reasons.
 
-The workflow requires at least 2 MS files in each DIA-NN search input.
+A DIA-NN search can be run on a single MS file.
 This applies to ``quant_spectra_dir``, and (when configured) also to ``chromatogram_library_spectra_dir``.
-The workflow will fail with an explicit error naming which input(s) are too small when fewer files are supplied.
+The same steps run as with many files; with one file the second pass has no other file to learn from, so it adds no identifications.
+:doc:`diann_design` has the details and what was measured.
 
 .. note::
 
