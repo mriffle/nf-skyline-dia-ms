@@ -87,8 +87,8 @@ process WRITE_QUANT_TABLES {
         path reports, stageAs: 'reports/*'
 
     output:
-        path('precursors_unnormalized.tsv'), emit: precursors
-        path('proteins_unnormalized.tsv'), emit: proteins
+        path('skyline_precursors_unnormalized.tsv'), emit: precursors
+        path('skyline_proteins_unnormalized.tsv'), emit: proteins
         path('write_quant_tables.stdout'), emit: stdout
         path('write_quant_tables.stderr'), emit: stderr
 
@@ -107,7 +107,7 @@ process WRITE_QUANT_TABLES {
     // expectation can check that every document of the run reached the step.
     stub:
     """
-    touch precursors_unnormalized.tsv proteins_unnormalized.tsv write_quant_tables.stderr
+    touch skyline_precursors_unnormalized.tsv skyline_proteins_unnormalized.tsv write_quant_tables.stderr
     for report in reports/*.report.tsv ; do
         echo "quant_report: \$(basename "\$report")"
     done > write_quant_tables.stdout

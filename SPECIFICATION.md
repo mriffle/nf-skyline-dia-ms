@@ -1161,12 +1161,16 @@ Document and batch names in file names:
 
 Quantity tables:
 
-- every run that makes a Skyline document writes `quant_tables/precursors_unnormalized.tsv`
-  and `quant_tables/proteins_unnormalized.tsv`: a row per protein and precursor, or per
+- every run that makes a Skyline document writes `quant_tables/skyline_precursors_unnormalized.tsv`
+  and `quant_tables/skyline_proteins_unnormalized.tsv`: a row per protein and precursor, or per
   protein, and a column per replicate, holding Skyline's total fragment areas and their sums
   per protein. There is no parameter for it, and it does not depend on `qc_report.skip`,
   `batch_report.skip` or `qc_report.export_tables`. Until 2026-12 these values could only be
   had by turning the QC report on and setting `qc_report.export_tables`
+- the file names start with `skyline_` because the quantities are Skyline's. Tables of the
+  same kind from a search program would stand beside them under their own prefix; none is
+  written now. For one day (2026-12-08, commit `4b8cdcf`, image 0.1.0) the two files had no
+  prefix
 - `SKYLINE_EXPORT_QUANT_REPORT` (`modules/quant_tables.nf`) exports one report from each
   final document with the template `resources/quant_tables.skyr`: a line per precursor and
   replicate. The template is read from the checked-out workflow (`projectDir`), not fetched,

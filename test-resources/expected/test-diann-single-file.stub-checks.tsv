@@ -30,10 +30,10 @@ tasks	MERGE_REPORTS	0
 tasks	SKYLINE_EXPORT_QUANT_REPORT	1
 tasks	WRITE_QUANT_TABLES	1
 log-contains	quant_tables/logs/write_quant_tables.stdout	quant_report: quant_tables_precursors.report.tsv
-file	quant_tables/precursors_unnormalized.tsv
-file	quant_tables/proteins_unnormalized.tsv
+file	quant_tables/skyline_precursors_unnormalized.tsv
+file	quant_tables/skyline_proteins_unnormalized.tsv
 file	quant_tables/logs/export_quant_report.stdout
 no-file	skyline/reports/*quant_tables*
 no-file	quant_tables/*.report.tsv
-log-contains	file_checksums.tsv	precursors_unnormalized.tsv
-log-contains	file_checksums.tsv	proteins_unnormalized.tsv
+log-contains	file_checksums.tsv	skyline_precursors_unnormalized.tsv
+log-contains	file_checksums.tsv	skyline_proteins_unnormalized.tsv

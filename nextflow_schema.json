@@ -698,7 +698,7 @@
         },
         "quant_tables": {
           "type": "string",
-          "default": "quay.io/protio/nf-skyline-dia-ms-quant-tables:0.1.0"
+          "default": "quay.io/protio/nf-skyline-dia-ms-quant-tables:0.1.1"
         },
         "proteowizard": {
           "type": "string",

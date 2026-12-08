@@ -303,12 +303,13 @@ If ``.skyr`` files are specified in the parameters, all reports defined in those
 Written by every run that makes a Skyline document, whatever the QC report and batch report settings. It holds two
 tab-separated tables of the quantities in the document, each with one column per replicate:
 
-- ``precursors_unnormalized.tsv`` - One row per protein and precursor. The value is Skyline's total fragment area of
+- ``skyline_precursors_unnormalized.tsv`` - One row per protein and precursor. The value is Skyline's total fragment area of
   the precursor in the replicate.
-- ``proteins_unnormalized.tsv`` - One row per protein. The value is the sum of the areas of the protein's precursors
+- ``skyline_proteins_unnormalized.tsv`` - One row per protein. The value is the sum of the areas of the protein's precursors
   in the replicate.
 
-The values are not normalized, not imputed and not filtered: they are the numbers in the Skyline document.
+The values are not normalized, not imputed and not filtered: they are the numbers in the Skyline document, which is
+what the ``skyline_`` at the start of the file names says.
 
 .. code-block:: text
 

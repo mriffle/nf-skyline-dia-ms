@@ -2,11 +2,11 @@ file	destination
 file_checksums.tsv	<RUN>
 final_diann_lib.blib	<RUN>/results/diann
 nextflow_run_details.txt	<RUN>
-precursors_unnormalized.tsv	<RUN>/results/quant_tables
-proteins_unnormalized.tsv	<RUN>/results/quant_tables
 quant.tsv	<RUN>/results/diann
 quant.tsv.speclib	<RUN>/results/diann
 skyline_annotations.csv	<RUN>/input-files
+skyline_precursors_unnormalized.tsv	<RUN>/results/quant_tables
+skyline_proteins_unnormalized.tsv	<RUN>/results/quant_tables
 stub.stderr	<RUN>/results/diann
 stub.stdout	<RUN>/results/diann
 template.sky.zip	<RUN>/input-files

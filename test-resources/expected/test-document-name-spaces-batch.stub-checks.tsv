@@ -7,5 +7,5 @@ log-contains	quant_tables/logs/write_quant_tables.stdout	quant_report: Batch A_q
 log-contains	quant_tables/logs/write_quant_tables.stdout	quant_report: Plate2_quant_tables_precursors.report.tsv
 file	quant_tables/logs/Batch A_export_quant_report.stdout
 file	quant_tables/logs/Plate2_export_quant_report.stdout
-file	quant_tables/precursors_unnormalized.tsv
-file	quant_tables/proteins_unnormalized.tsv
+file	quant_tables/skyline_precursors_unnormalized.tsv
+file	quant_tables/skyline_proteins_unnormalized.tsv
