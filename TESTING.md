@@ -90,6 +90,7 @@ passed. They are described in [section 6](#6-real-runs).
 | `CASCADIA_*`, `BLIB_BUILD_LIBRARY` (cascadia) | `cascadia` (`+ cascadia-gpu`) |
 | `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` for the CPU image; `+ carafe-gpu` for the GPU image and the container's GPU options (minutes instead of 20 to 30, so use it when the machine has a GPU and the change is not about the CPU image); `+ carafe-gpu + skip-skyline + apptainer` for the Apptainer options. See [Carafe and GPUs](#carafe-and-gpus) |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
+| `SKYLINE_EXPORT_QUANT_REPORT`, `WRITE_QUANT_TABLES` (the quantity tables) | Every scenario that makes a document; `local no-search` is the quickest. `local-batches no-search` gives the second step two reports |
 | The options `SKYLINE_MERGE_RESULTS` gives Skyline for associating peptides with proteins or genes (`skyline.group_by_gene`, `skyline.protein_parsimony`, `skyline.group_proteins`) | `local + no-search + group-by-gene` for the gene option on its own; add `qc-report` to see that the QC step reads the document it is given. For any other combination, set the three parameters in a config of your own on top of `local + no-search` and keep `skyline.fasta` from `group-by-gene.config`: only that FASTA has proteins that share a gene name. The stub configs `test-skyline-group-by-gene.config` and `test-skyline-protein-association.config` check which options reach the command, not what Skyline does with them |
 | `SKYLINE_ANNOTATE_DOCUMENT`, `ANNOTATION_TSV_TO_CSV` | `local + metadata`, or `pdc` |
 | Anything that could behave differently with a single MS file: a step that takes every file's result (`DIANN_ASSEMBLE_LIBRARY`, `DIANN_SUMMARY`, `ENCYCLOPEDIA_CREATE_ELIB`, `CASCADIA_COMBINE_SSL_FILES`, `SKYLINE_MERGE_RESULTS`), or code that reads a `path` input which is a list with several files and a single path with one | `local + one-file`, once as it is and once `+ diann-2.3.0`; `+ encyclopedia` or `+ no-search` for those branches. For the narrow-window search, `gpf` with a glob for one file in each input; for Cascadia, `cascadia + cascadia-gpu` with a glob for one of the two files. See [the notes](#one-ms-file) |
@@ -263,6 +264,10 @@ to use if two steps ever publish a log of the same name to the same directory, b
 published copy is then whichever was written last (no DIA-NN step does that now: each has
 its own directory or its own file names). The two names-only steps also write the
 sorted list of MS file names they were given (`ms_file_names: a.mzML | b.mzML`).
+
+The `WRITE_QUANT_TABLES` stub writes one `quant_report: <file name>` line per Skyline report
+it was given, so a check can show that every document of a run with batches reached the one
+step that writes the quantity tables (`test-document-name-spaces-batch.config`).
 
 The `SKYLINE_MERGE_RESULTS` stub does the same for the options that tell Skyline how to
 associate peptides with proteins or genes (`skyline_associate_proteins_args: …`; with the
@@ -598,6 +603,12 @@ from your tree in the same lanes (section 7).
 | `pdc` | 37 tasks; 6 min with the download and the mzML cached (31 tasks then). Not timed cold since the DIA-NN restructuring of 2026-12; it was 13 min before | `CPTAC_PDAC_BioTExt_Proteome_annotated.sky.zip`; 3 replicates; 1,342 proteins, 9,402 peptides, 10,288 precursors; 66 published files; precursor report 30,865 lines |
 | `local + diann-2.3.0 + metadata + minimize` | 29 tasks; 8 min with the mzML cached | `final_annotated_minimized.sky.zip`; 3 replicates; 1,330 proteins, 10,306 peptides, 11,295 precursors; 69 published files |
 
+Since 2026-12-08 every run that makes a document also writes the quantity tables: two more
+tasks, plus one for each batch after the first, and six more published files (the two
+tables and four logs in `quant_tables/`, and two more logs for each further batch). The
+task and file counts in this table and the next were measured before that, all but the one
+for `local no-search`, and are lower by that much.
+
 The counts are from 2026-12-07, with no tolerance parameter set, so each run calibrates
 first (three more DIA-NN tasks). Until that day a document made with the default settings
 listed a peptide that occurs twice in a protein's sequence twice, so the peptide and
@@ -624,7 +635,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local-batches` (`+ diann-2.3.0`) | Batch mode from a `quant_spectra_dir` map; `MSCONVERT_MULTI_BATCH`. | 59 s warm | `final_Plate1.sky.zip`, `final_Plate2.sky.zip` |
 | `local encyclopedia` | EncyclopeDIA, wide-window only: library conversion, three searches, the combined `.elib`. | 2.5 min warm | `final.sky.zip` holding `wide-combined-results.elib`; 8,756 peptides |
 | `local library-blib` | DIA-NN given a `.blib`: `ENCYCLOPEDIA_BLIB_TO_DLIB` and `ENCYCLOPEDIA_DLIB_TO_TSV`, then a full search. | 2.5 min warm | `final.sky.zip` |
-| `local no-search` | `search_engine = null`: Skyline with a supplied library. | 67 s warm | `final.sky.zip`, 20 published files |
+| `local no-search` | `search_engine = null`: Skyline with a supplied library. | 67 s warm | `final.sky.zip`, 26 published files (2026-12-08); `quant_tables/precursors_unnormalized.tsv` has 10,492 rows and three replicate columns, `proteins_unnormalized.tsv` 1,345 rows |
 | `local one-file` (`+ diann-2.3.0`, `+ encyclopedia`, `+ no-search`) | The same with only the first raw file: every search and the document have one MS file. Until 2026-12 the DIA-NN branch refused this (audit item R41). | 6 min cold with the mzML cached, on either DIA-NN version, beside another workflow (2026-12-07); 140 s with `encyclopedia`, 74 s with `no-search` | `final.sky.zip` with the one replicate `CPTAC_PDA_BioTEXT_DIA_JHU_C3L-02956_NAT_curls`: 1,124 proteins, 7,310 peptides, 8,048 precursors on DIA-NN 1.8.1; 1,071, 7,673, 8,452 on 2.3.0; 1,087 proteins and 7,113 peptides with `encyclopedia`; 1,345 proteins with `no-search`. One task of every DIA-NN step in `tasks.txt` |
 | `local msconvert-only` | The early exit. | 9 s with the mzML cached, 36 s without | three mzML files and `nextflow_run_details.txt`, nothing else |
 | `local template` | `skyline.template_file` given as a local file (the repository's own default template), so nothing is fetched from GitHub. | 54 s warm | matches plain `local` exactly |
@@ -1022,5 +1033,6 @@ expectations file if the point is how often a step runs or what reaches its comm
 row to [the table of processes](#which-scenario-runs-which-process), and add a scenario file
 if no existing one executes it. A new DIA-NN process writes its parameter string into its
 stub log, and so does the stub of `VALIDATE_REPLICATE_METADATA`
-(`metadata_validate_options: ...`). When you measure something that contradicts a number here,
+(`metadata_validate_options: ...`); the stub of `WRITE_QUANT_TABLES` writes the names of the
+reports it was given (`quant_report: ...`). When you measure something that contradicts a number here,
 change the number and the date at the top.

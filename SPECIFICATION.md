@@ -60,7 +60,7 @@ The implementation standardizes:
 
 - `modules/`
   Individual process wrappers for DIA-NN, EncyclopeDIA, Skyline, msconvert, Panorama,
-  PDC, Cascadia, Carafe, QC tooling, and file statistics.
+  PDC, Cascadia, Carafe, the quantity tables, QC tooling, and file statistics.
 
 - `conf/`
   Base resource labels and output-directory configuration.
@@ -1031,6 +1031,7 @@ Implemented in:
 - `subworkflows/skyline_run_reports.nf`
 - `subworkflows/generate_qc_report.nf`
 - `modules/skyline.nf`
+- `modules/quant_tables.nf`
 - `modules/qc_report.nf`
 
 If `params.skyline.skip` is false, the Skyline stage:
@@ -1046,6 +1047,7 @@ If `params.skyline.skip` is false, the Skyline stage:
   terminal step for that run. Only the terminal step shares the document as a `.sky.zip` and
   writes its MD5 hash; the non-terminal steps publish only their logs to
   `skyline/import-spectra`, so no intermediate `.sky.zip` exists
+- writes the quantity tables (see "Quantity tables" below): always, from every final document
 - optionally runs user-provided `.skyr` reports
 - optionally generates QC outputs from Skyline report exports
 
@@ -1157,6 +1159,46 @@ Document and batch names in file names:
 - stub runs execute neither Skyline nor `dia_qc`, so they show that the channel joins, the
   checksum table and the upload manifest cope with a space, not that the tools do
 
+Quantity tables:
+
+- every run that makes a Skyline document writes `quant_tables/precursors_unnormalized.tsv`
+  and `quant_tables/proteins_unnormalized.tsv`: a row per protein and precursor, or per
+  protein, and a column per replicate, holding Skyline's total fragment areas and their sums
+  per protein. There is no parameter for it, and it does not depend on `qc_report.skip`,
+  `batch_report.skip` or `qc_report.export_tables`. Until 2026-12 these values could only be
+  had by turning the QC report on and setting `qc_report.export_tables`
+- `SKYLINE_EXPORT_QUANT_REPORT` (`modules/quant_tables.nf`) exports one report from each
+  final document with the template `resources/quant_tables.skyr`: a line per precursor and
+  replicate. The template is read from the checked-out workflow (`projectDir`), not fetched,
+  so it is the one of the revision that runs. The report is an intermediate file and is not
+  published; it is as large as the tables are when written one line per value
+- `WRITE_QUANT_TABLES` gets the reports of all documents at once, sorted by name so that a
+  resumed run hands it the same list, and writes the two tables. In multi-batch mode that is
+  one pair of tables for the whole run. A replicate name may therefore be used once in a
+  run; MS file names are already checked for that at startup (`check_unique_file_names` in
+  `subworkflows/get_ms_files.nf`), and the program stops with a message if two reports
+  share a replicate
+- the program is `quant-tables`, a program of this project with its own repository
+  (`mriffle/nf-skyline-dia-ms-quant-tables`) and image (`images.quant_tables`). Its README
+  describes the tables, what stops it and what it only warns about. The workflow and the
+  program share a small contract: the command line (`--report` once per report,
+  `--output-dir`), the exit status, the names of the two files, and the columns of the
+  report, which is why the template lives here and its column names are listed there
+- the values are those of the unnormalized tables that `dia_qc db_export` writes for
+  `qc_report.export_tables` when no imputation and no replicate filter is on. The protein
+  value is the sum of the areas of the protein's precursors, as there; it is not a Skyline
+  protein abundance. The program's tests hold it to that, and its README lists the few
+  cases in which it differs on purpose. The QC table export itself is unchanged
+- a protein is whatever the document calls one, so `skyline.group_by_gene` and
+  `skyline.group_proteins` need no option here: the row is the group Skyline made
+- both tables are in the checksum table and in the Panorama upload
+  (`results/quant_tables/`). The logs of both steps are published to `quant_tables/logs`,
+  in batch mode with the batch name in front of the export log's name
+- the stub of `WRITE_QUANT_TABLES` writes the names of the reports it was given into its log
+  (`quant_report: ...`), so a stub expectation can check that every document reached it
+- adding these steps changed no existing script, so a run started before them resumes
+  without repeating anything; it runs only the two new steps and the checksum table
+
 QC behavior:
 
 - `generate_dia_qc_report` exports two Skyline reports:
@@ -1212,8 +1254,8 @@ but never assigned silently removes all the versions after it. Keep every entry 
 `subworkflows/combine_file_hashes.nf` builds a combined checksum-and-size table by mixing:
 
 - precomputed search-file stats from the search subworkflow
-- calculated md5 values for FASTA files, libraries, Skyline outputs, QC outputs, gene reports,
-  report files, and run-details files
+- calculated md5 values for FASTA files, libraries, Skyline outputs, the quantity tables, QC
+  outputs, gene reports, report files, and run-details files
 
 Important accuracy note:
 
@@ -1249,6 +1291,7 @@ For full analysis runs, Panorama upload includes:
 - `results/<search_engine>/`: search files
 - `results/skyline/`: final Skyline documents
 - `results/skyline_reports/`: Skyline report outputs
+- `results/quant_tables/`: the two quantity tables, whenever a document was made
 - `results/gene_reports/`: PDC gene-level tables, when `pdc.gene_level_data` is set
 
 `subworkflows/panorama_upload.nf` also writes `panorama_uploads.tsv` (file name, destination URL)
@@ -1300,7 +1343,8 @@ If `params.panorama.import_skyline` is true, Panorama import runs only after fil
 
 Important accuracy note:
 
-- QC reports and batch reports are not part of Panorama upload in the current implementation
+- QC reports and batch reports are not part of Panorama upload in the current implementation,
+  and neither are the QC table exports (`qc_report/tables`)
 - `IMPORT_SKYLINE` writes `panorama-import-skyline.stdout` / `.stderr` under fixed names, so in
   batch mode the per-document logs overwrite each other in the local `panorama/` directory
 
@@ -1565,6 +1609,8 @@ The workflow is containerized and wraps these major tools:
 - Panorama Client
 - PDC Client
 - DIA QC report tooling
+- `metadata-validate` and `quant-tables`, the two programs of this project that have their
+  own repositories and images
 - standard shell utilities such as `md5sum` and `stat`
 
 ### Container engines

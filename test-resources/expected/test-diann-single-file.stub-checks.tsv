@@ -24,3 +24,16 @@ no-file	diann/test_wide2*
 file	skyline/final_documents/final.sky.zip
 log-contains	file_checksums.tsv	test_wide1.mzML
 log-lacks	file_checksums.tsv	test_wide2
+# The quantity tables are written although no QC or batch report is. The report they
+# are made from is not published.
+tasks	MERGE_REPORTS	0
+tasks	SKYLINE_EXPORT_QUANT_REPORT	1
+tasks	WRITE_QUANT_TABLES	1
+log-contains	quant_tables/logs/write_quant_tables.stdout	quant_report: quant_tables_precursors.report.tsv
+file	quant_tables/precursors_unnormalized.tsv
+file	quant_tables/proteins_unnormalized.tsv
+file	quant_tables/logs/export_quant_report.stdout
+no-file	skyline/reports/*quant_tables*
+no-file	quant_tables/*.report.tsv
+log-contains	file_checksums.tsv	precursors_unnormalized.tsv
+log-contains	file_checksums.tsv	proteins_unnormalized.tsv

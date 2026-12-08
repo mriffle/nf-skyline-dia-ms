@@ -426,7 +426,7 @@ Cascadia has additional behavioral constraints worth knowing:
        If ``null``, only a single PCA plot colored by file acquisition order is generated.
        Default is ``null``.
    * - ``qc_report.export_tables``
-     - Export tsv files containing normalized precursor and protein quantities? Default is ``false``.
+     - Export tsv files containing normalized precursor and protein quantities? Default is ``false``. The unnormalized quantities are written by every run that makes a Skyline document, without this option (see :ref:`quant_tables`).
    * - ``qc_report.report_format``
      - List of formats to render the QC report in. Allowed values are ``'html'`` and ``'pdf'``; either or both may be included. Default: ``['html']``.
    * - ``qc_report.exclude_replicates``

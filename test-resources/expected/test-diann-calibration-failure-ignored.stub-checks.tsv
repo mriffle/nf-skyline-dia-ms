@@ -11,3 +11,7 @@ tasks	DIANN_SECOND_PASS	0
 tasks	DIANN_SUMMARY	0
 no-file	diann/first_pass/*
 no-file	diann/*.quant
+# skyline.skip is set: no Skyline document, so no quantity tables.
+tasks	SKYLINE_EXPORT_QUANT_REPORT	0
+tasks	WRITE_QUANT_TABLES	0
+no-file	quant_tables/*

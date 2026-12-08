@@ -696,6 +696,10 @@
           "type": "string",
           "default": "quay.io/protio/nf-skyline-dia-ms-metadata-validate:0.1.0"
         },
+        "quant_tables": {
+          "type": "string",
+          "default": "quay.io/protio/nf-skyline-dia-ms-quant-tables:0.1.0"
+        },
         "proteowizard": {
           "type": "string",
           "default": "quay.io/protio/pwiz-skyline-i-agree-to-the-vendor-licenses:3.0.26120-bb3c999-fixed"

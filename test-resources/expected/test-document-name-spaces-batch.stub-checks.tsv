@@ -1,0 +1,11 @@
+# Quantity tables in a run with batches: one report per Skyline document, and all of
+# them reach the one step that writes the two tables. A batch name with a space is part
+# of the name of the report and of the log of its export.
+tasks	SKYLINE_EXPORT_QUANT_REPORT	2
+tasks	WRITE_QUANT_TABLES	1
+log-contains	quant_tables/logs/write_quant_tables.stdout	quant_report: Batch A_quant_tables_precursors.report.tsv
+log-contains	quant_tables/logs/write_quant_tables.stdout	quant_report: Plate2_quant_tables_precursors.report.tsv
+file	quant_tables/logs/Batch A_export_quant_report.stdout
+file	quant_tables/logs/Plate2_export_quant_report.stdout
+file	quant_tables/precursors_unnormalized.tsv
+file	quant_tables/proteins_unnormalized.tsv

@@ -6,6 +6,8 @@ my doc_Batch A.sky.zip	<RUN>/results/skyline
 my doc_Plate2.sky.zip	<RUN>/results/skyline
 my doc_diann_lib.blib	<RUN>/results/diann
 nextflow_run_details.txt	<RUN>
+precursors_unnormalized.tsv	<RUN>/results/quant_tables
+proteins_unnormalized.tsv	<RUN>/results/quant_tables
 quant.tsv	<RUN>/results/diann
 quant.tsv.speclib	<RUN>/results/diann
 stub.stderr	<RUN>/results/diann

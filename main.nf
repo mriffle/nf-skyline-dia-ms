@@ -439,6 +439,7 @@ workflow {
         skyline.out.skyline_reports_ch,
         skyline.out.qc_report_files,
         skyline.out.gene_reports,
+        skyline.out.quant_tables,
         pdc_result_files,
         run_details_file
     )
@@ -500,6 +501,7 @@ workflow {
             combine_file_hashes.out.output_file_hashes,
             skyline.out.skyline_reports_ch,
             skyline.out.gene_reports,
+            skyline.out.quant_tables,
             use_batch_mode,
             aws_secret_id
         )

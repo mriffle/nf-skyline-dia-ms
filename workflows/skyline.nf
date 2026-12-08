@@ -5,6 +5,8 @@ include { skyline_reports } from "../subworkflows/skyline_run_reports"
 
 // modules
 include { EXPORT_GENE_REPORTS } from "../modules/qc_report"
+include { SKYLINE_EXPORT_QUANT_REPORT } from "../modules/quant_tables"
+include { WRITE_QUANT_TABLES } from "../modules/quant_tables"
 
 // functions
 include { get_final_skyline_doc_name } from "../subworkflows/skyline_import"
@@ -58,6 +60,19 @@ workflow skyline {
                       failOnMismatch: true, failOnDuplicate: true)
                 .map{ it -> [it[1], it[2]] }
 
+            // Quantity tables: the precursor and protein quantities of every replicate of
+            // the run, as they are in the documents. Written for every run that makes a
+            // document, whatever the QC and batch report settings. The reports are sorted
+            // by name so that a resumed run hands the step the same list.
+            SKYLINE_EXPORT_QUANT_REPORT(
+                batched_skyline_files,
+                file("${projectDir}/resources/quant_tables.skyr", checkIfExists: true)
+            )
+            WRITE_QUANT_TABLES(
+                SKYLINE_EXPORT_QUANT_REPORT.out.report.toSortedList{ a, b -> a.name <=> b.name }
+            )
+            quant_tables = WRITE_QUANT_TABLES.out.precursors.concat(WRITE_QUANT_TABLES.out.proteins)
+
             // generate QC report
             if(!params.qc_report.skip || !params.batch_report.skip) {
                 generate_dia_qc_report(batched_skyline_files, replicate_metadata)
@@ -107,6 +122,7 @@ workflow skyline {
             qc_report_files = Channel.empty()
             dia_qc_version = Channel.empty()
             gene_reports = Channel.empty()
+            quant_tables = Channel.empty()
         }
 
     emit:
@@ -117,4 +133,5 @@ workflow skyline {
         qc_report_files
         dia_qc_version
         gene_reports
+        quant_tables
 }
