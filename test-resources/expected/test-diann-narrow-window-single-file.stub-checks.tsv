@@ -11,7 +11,8 @@ log-lacks	diann/subset_library/assemble_library.stdout	test_narrow2
 log-contains	diann/stub.stdout	ms_file_names: test_wide1.mzML
 log-lacks	diann/stub.stdout	test_wide2
 file	diann/subset_library/subset_library.parquet
-file	diann/subset_library/test_narrow1.mzML.quant
+file	diann/subset_library/test_narrow1.stdout
+no-file	diann/subset_library/*.quant
 file	diann/test_wide1.mzML.quant
 file	diann/quant.parquet
 file	diann/quant.parquet.skyline.speclib

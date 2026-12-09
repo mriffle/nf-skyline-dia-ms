@@ -970,9 +970,16 @@ Published layout (`<result_dir>/diann/`, and `<result_dir>/carafe/diann_search/`
 |---|---|
 | `diann/` | `quant.*`, `quant.*.speclib`, the second-pass `.quant` file and log of each file to be quantified, `diann.stdout` / `diann.stderr` of the summary step, `diann_version.txt`, `output_file_stats.txt`, the `.blib`, the predicted speclib and its logs (the main search's: see `carafe/diann_search/`) |
 | `diann/calibration/` | per-file calibration logs and `calibration.tsv` |
-| `diann/first_pass/` | without narrow-window data: first-pass `.quant` files and logs, the assemble logs, the empirical library (`first_pass_library.*`) and its report |
+| `diann/first_pass/` | without narrow-window data: first-pass logs (not the `.quant` files, see below), the assemble logs, the empirical library (`first_pass_library.*`) and its report |
 | `carafe/diann_search/` | not under `diann/`: Carafe's own DIA-NN search. `CARAFE_DIANN_SEARCH` outputs, and the predicted speclib and logs of the `DIANN_BUILD_LIB` call in `workflows/carafe.nf`. (The search outputs used to land in `diann/` and overwrite the main search's logs, and then in `diann/carafe_search/`; the speclib was in `diann/` until 2026-12-03) |
-| `diann/subset_library/` | everything from the narrow-window search: first-pass `.quant` files and logs, the assemble logs, the library, its report, and its own `calibration/` |
+| `diann/subset_library/` | everything from the narrow-window search but its `.quant` files: first-pass logs, the assemble logs, the library, its report, and its own `calibration/` |
+
+The first-pass `.quant` files are not published in either place (since 2026-12-09, audit item
+R68): `DIANN_ASSEMBLE_LIBRARY` takes them from the work directory and nothing reads them
+afterwards. The per-file search is one process under two names, and a `publishDir` `pattern`
+cannot depend on the task, so its `saveAs` closure returns null for a `.quant` file when the
+task name ends in `DIANN_FIRST_PASS`. If that alias is renamed, the closure must change with
+it (`test-diann.config` and `test-diann-narrow-window.config` check what is published).
 
 The per-file search, `DIANN_ASSEMBLE_LIBRARY` and `DIANN_CALIBRATE` publish to different
 places depending on where they are called, so they take a `val publish_subdir` input and
@@ -1079,8 +1086,9 @@ Document hand-off between Skyline steps:
   links to. With that name the template and the merged document are still the same file
   (`results.sky`), which Skyline simply saves in place
 - `SKYLINE_ADD_LIB` stages the template under `template-document/` for the same reason. A
-  template file that is itself named `results.sky.zip` (every run publishes one to
-  `skyline/add-lib`, so reusing it as a template is natural) used to be replaced by this
+  template file that is itself named `results.sky.zip` (until 2026-12-09 every run published
+  one to `skyline/add-lib`, so reusing it as a template was natural; the step now publishes
+  only its logs and `pwiz_versions.txt`, audit item R68) used to be replaced by this
   step's output, and under symlink staging Skyline deleted the file it linked to: the user's
   own template. The run still reported success
 - the stub blocks of `SKYLINE_ADD_LIB` and `SKYLINE_MERGE_RESULTS` fail if the ZIP they are

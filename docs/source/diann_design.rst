@@ -405,8 +405,9 @@ cores. Their memory with hundreds of files has not been measured.
   ``DIANN_ASSEMBLE_LIBRARY`` and ``DIANN_SUMMARY`` for the two steps that read every file's
   result. See :doc:`workflow_parameters`.
 * No step needs all the MS files on one machine any more.
-* The first half's files are published under ``diann/first_pass/``; the ``.quant`` files in
-  ``diann/``, and uploaded to Panorama, are those of the second pass (see :doc:`results`).
+* The first half's files are published under ``diann/first_pass/``, without its ``.quant``
+  files; the ``.quant`` files in ``diann/``, and uploaded to Panorama, are those of the second
+  pass (see :doc:`results`).
 * On DIA-NN 1.8.1 a small share of identifications changes, as described above.
 * Resuming a run that was started before this change repeats every DIA-NN search step.
 * On every DIA-NN 2.x version each per-file task that searches a parquet library also writes a
@@ -536,8 +537,9 @@ MBR did.
 **What it means for you.**
 
 * Results of runs with narrow-window data change, as measured above on one dataset.
-* The narrow-window search's files are published under ``diann/subset_library/``, and the
-  library has a new name there (see :doc:`results`).
+* The narrow-window search's files are published under ``diann/subset_library/``, without
+  the ``.quant`` files of the narrow-window files, and the library has a new name there (see
+  :doc:`results`).
 * The ``.quant`` files in ``diann/``, which are also what is uploaded to Panorama, are those of
   the search against the narrow-window library.
 * Resuming a run that was started before this change repeats every DIA-NN search step.

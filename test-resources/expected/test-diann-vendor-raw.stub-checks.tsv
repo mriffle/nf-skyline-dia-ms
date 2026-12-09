@@ -8,7 +8,8 @@ tasks	DIANN_SUMMARY	1
 log-contains	diann/first_pass/assemble_library.stdout	ms_file_names: test_wide1.raw | test_wide2.raw | test_wide3.raw | test_wide4.raw
 log-contains	diann/stub.stdout	ms_file_names: test_wide1.raw | test_wide2.raw | test_wide3.raw | test_wide4.raw
 # DIA-NN names a result after the whole file name.
-file	diann/first_pass/test_wide1.raw.quant
+file	diann/first_pass/test_wide1.stdout
+no-file	diann/first_pass/*.quant
 file	diann/test_wide4.raw.quant
 # The raw files are in the checksum table.
 log-contains	file_checksums.tsv	test_wide1.raw

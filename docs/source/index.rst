@@ -24,6 +24,7 @@ Documentation Sections
    how_to_run
    workflow_parameters
    results
+   disk_space
    custom_diann
    diann_design
    set_up_aws

@@ -53,7 +53,10 @@ def skyline_associate_proteins_args(protein_parsimony, group_by_gene, group_prot
 }
 
 process SKYLINE_ADD_LIB {
-    publishDir params.output_directories.skyline.add_lib, failOnError: true, mode: 'copy'
+    // The document this step writes (results.sky.zip) is not published (since 2026-12-09,
+    // audit item R68): it is the template with the library added, the import step takes it
+    // from the work directory, and no user reads it. The logs and the version file are.
+    publishDir params.output_directories.skyline.add_lib, pattern: '*.{stdout,stderr,txt}', failOnError: true, mode: 'copy'
     cpus   8
     memory { Math.max(8.0, ( elib.size() / (1024 ** 3)) * 10 ).GB }
     time   { 4.h * task.attempt }

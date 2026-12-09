@@ -25,7 +25,9 @@ script-lacks	DIANN_SUMMARY	--gen-spec-lib
 # Published layout: the first half under first_pass/, the second at the top level.
 file	diann/first_pass/first_pass_library.tsv.speclib
 file	diann/first_pass/first_pass_library_report.tsv
-file	diann/first_pass/test_wide1.mzML.quant
+# The first pass publishes its logs and not its .quant files (audit item R68).
+file	diann/first_pass/test_wide1.stdout
+no-file	diann/first_pass/*.quant
 file	diann/first_pass/assemble_library.stdout
 file	diann/test_wide1.mzML.quant
 file	diann/quant.tsv
@@ -33,3 +35,8 @@ log-contains	diann/stub.stdout	ms_file_names: test_wide1.mzML | test_wide2.mzML 
 # The MS files are in the checksum table, hashed by the second pass.
 log-contains	file_checksums.tsv	test_wide1.mzML
 log-contains	file_checksums.tsv	test_wide4.mzML
+# The add-library step publishes its logs and not its document (audit item R68).
+file	skyline/add-lib/skyline_add_library.stdout
+file	skyline/add-lib/pwiz_versions.txt
+no-file	skyline/add-lib/*.sky.zip
+file	skyline/final_documents/final.sky.zip

@@ -17,7 +17,9 @@ script-lacks	DIANN_SUMMARY	--reanalyse
 # The published layout: everything of the narrow-window search under subset_library/.
 file	diann/subset_library/subset_library.tsv.speclib
 file	diann/subset_library/subset_library_report.tsv
-file	diann/subset_library/test_narrow1.mzML.quant
+# The narrow-window files' logs are published, their .quant files are not (audit item R68).
+file	diann/subset_library/test_narrow1.stdout
+no-file	diann/subset_library/*.quant
 file	diann/subset_library/calibration/calibration.tsv
 no-file	diann/test_narrow*
 file	diann/quant.tsv

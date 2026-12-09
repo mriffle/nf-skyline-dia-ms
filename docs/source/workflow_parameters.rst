@@ -830,7 +830,7 @@ A configuration file may instead set Nextflow's own ``process.resourceLimits`` d
      - When ``msconvert`` converts a RAW file to mzML, the mzML file is cached for future use. This specifies the directory in which the cached mzML files are stored.
    * - ✓
      - ``params.panorama_cache_directory``
-     - If the RAW files to be processed are in PanoramaWeb or the PDC, the RAW files will be downloaded to and cached in this directory for future use. Bruker ``.d.zip`` files are also extracted into this directory and the resulting ``.d`` directories are cached here, so the extraction is skipped on subsequent runs. A ``.d.zip`` that the workflow downloads (from PanoramaWeb or the PDC) is not kept after it has been extracted: the cache holds the ``.d`` directory only, and a later run finds it there and downloads nothing. A ``.d.zip`` file left in this directory by a version of the workflow from before December 2026 is no longer used and can be deleted.
+     - If the RAW files to be processed are in PanoramaWeb or the PDC, the RAW files will be downloaded to and cached in this directory for future use. Bruker ``.d.zip`` files are also extracted into this directory and the resulting ``.d`` directories are cached here, so the extraction is skipped on subsequent runs. A ``.d.zip`` that the workflow downloads (from PanoramaWeb or the PDC) is not kept after it has been extracted: the cache holds the ``.d`` directory only, and a later run finds it there and downloads nothing. A ``.d.zip`` file left in this directory by a version of the workflow from before December 2026 is no longer used and can be deleted. See :doc:`disk_space` for how large the two cache directories get and when they can be deleted.
 
 
 The ``process`` Section

@@ -458,10 +458,18 @@ process DIANN_CALIBRATE {
 // hashed once. A Bruker .d directory is skipped, as it always was. The record is not
 // published.
 //
+// The first pass publishes its logs and not its .quant files (since 2026-12-09, audit item
+// R68): DIANN_ASSEMBLE_LIBRARY takes them from the work directory and nothing reads them
+// after that, and they were a large share of the results. That holds for both uses of the
+// first pass, the one published to first_pass/ and the narrow-window one published to
+// subset_library/. The second pass publishes its .quant files as before; they are also what
+// is uploaded to Panorama. `saveAs` does it, because a `pattern` cannot depend on the task.
+//
 // See docs/source/diann_design.rst.
 process DIANN_FILE_SEARCH {
     publishDir path: { publish_subdir ? "${params.output_directories.diann}/${publish_subdir}" : params.output_directories.diann },
-               failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr,quant}'
+               failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr,quant}',
+               saveAs: { name -> task.process.endsWith('DIANN_FIRST_PASS') && name.endsWith('.quant') ? null : name }
     cpus   8
     // The first pass searches the starting library, which can be millions of precursors: at
     // least 16 GB, as before. The second pass searches the empirical library, which holds

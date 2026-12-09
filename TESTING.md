@@ -609,6 +609,14 @@ tables and four logs in `quant_tables/`, and two more logs for each further batc
 task and file counts in this table and the next were measured before that, all but the one
 for `local no-search`, and are lower by that much.
 
+Since 2026-12-09 the first-pass `.quant` files and the add-library document
+(`skyline/add-lib/results.sky.zip`) are not published (audit item R68): one published file
+fewer for every run that makes a document, and one fewer for each MS file of the first half
+of a DIA-NN search (the files to be quantified, or the narrow-window files when there are
+any). The file counts in the two tables are from before that as well. Measured that day:
+`pdc` in a new lane with the download and the mzML cached, 35 tasks, 358 s, 68 published
+files (66 + 6 - 4), and the same document counts as in the table.
+
 The counts are from 2026-12-07, with no tolerance parameter set, so each run calibrates
 first (three more DIA-NN tasks). Until that day a document made with the default settings
 listed a peptide that occurs twice in a protein's sequence twice, so the peptide and
@@ -962,7 +970,7 @@ What cannot be tested with this guide, and what each would take:
 | Real Bruker `.d` data beyond one scenario | `bruker-pdc + diann-2.3.0` runs two real diaPASEF archives through the PDC path, DIA-NN 2.3.0 and Skyline (since 2026-12-06). Not run on real Bruker data: DIA-NN 1.8.1; calibration (no tolerance set); a `.d.zip` in a local directory or a pre-extracted `.d` directory followed by a search (`bruker-unzip` extracts a synthetic archive and stops); replicate metadata checked by the validator; `skyline.use_hardlinks`; Carafe. | `test-data.sh bruker`, then a scenario with `quant_spectra_dir` pointed at `data/bruker-real`. |
 | A Bruker `.d.zip` downloaded from Panorama | No public Panorama folder with such an archive was found. The extraction in `PANORAMA_GET_MS_FILE` and `PANORAMA_PUBLIC_GET_MS_FILE` is the same shell text as in `GET_FILE` and `UNZIP_DIRECTORY`, which real runs do execute, and it was run by hand in the Panorama client image (Python 2.7, on a ZIP64 archive of 4.6 GB); stub configs check the wiring. The download and the extraction have not run together in the workflow. | A `.d.zip` in a Panorama folder; then `quant_spectra_dir` pointed at it with `msconvert_only`. |
 | DIA-NN calibration on anything but Orbitrap data with DIA-NN 1.8.1 and 2.3.0 | The three log lines calibration reads, and the two that mark a file as unusable, were checked on those logs only. Not checked: timsTOF and Sciex logs, any DIA-NN after 2.3 (the 2.8 README says mass accuracies are then taken from the instrument settings for unconverted raw files; whether the lines are still printed is not known), and the size of a `.d` directory in S3 (`get_ms_input_size`). A real file that DIA-NN cannot calibrate among good ones was not available either; a stub config and the parser test stand in. | One calibration log per instrument and version, added to `test-resources/diann-logs/`; a run on AWS Batch with `.d.zip` input. |
-| AWS Batch (`-profile aws`), including the Secrets Manager steps and S3 staging | No AWS account was used. Copy staging can be imitated locally (`process.stageInMode = 'copy'`), nothing else. | A Batch queue and bucket to test in. |
+| AWS Batch (`-profile aws`), including the Secrets Manager steps and S3 staging | No AWS account was used. Copy staging can be imitated locally (`process.stageInMode = 'copy'`), nothing else. | A Batch queue and bucket to test in. Not planned: AWS Batch is not a current priority (2026-12-09). |
 | SLURM; Apptainer installed with setuid, and SingularityCE; under Apptainer, Cascadia (its `--nv` path included), the QC report steps, and `--nv` on a Linux host that is not WSL2 | No cluster was used. Under Apptainer the `local` scenarios and Carafe were run, on WSL2, with an Apptainer that has no setuid starter. With setuid the Wine tasks may not start (audit item R61). | A cluster account. |
 | Carafe on a GPU under SLURM or AWS Batch | `carafe.use_gpu` chooses the image and the container options; it does not ask the executor for a GPU (no `accelerator`, no `clusterOptions`). Whether AWS Batch does anything with `--gpus all` in `containerOptions` is not known. Neither was run. | A GPU queue on each, and a `withName: 'CARAFE'` selector that requests the GPU. |
 | `skyline.use_hardlinks = true` | Refused under Docker here (`fs.protected_hardlinks = 1`, outputs owned by root). | A host where task outputs belong to the user, such as Apptainer. |
