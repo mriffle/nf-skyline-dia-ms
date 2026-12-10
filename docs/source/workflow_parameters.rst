@@ -482,7 +482,7 @@ How Slack notifications behave:
 
 - **A Slack problem never stops or fails a run.** If the ``SLACK_WEBHOOK_URL`` secret is missing or is not a valid URL, the webhook has been removed, or Slack cannot be reached, the workflow logs a warning and carries on. Each message attempt gives up after a few seconds.
 - The "started" message is sent once the configuration has passed the workflow's checks. A configuration error therefore produces a single "failed" message containing the error, rather than "started" followed by "failed".
-- The "failed" message is sent when the run actually ends, which can be some time after the first task fails, because tasks already running are allowed to finish. Stopping a run with Ctrl-C also sends a "failed" message.
+- The "failed" message is sent when the run actually ends. With the default settings that is right after the first task fails for good (see :doc:`how_to_run`, "When a step fails"). Stopping a run with Ctrl-C also sends a "failed" message.
 - Messages are sent from the computer that runs Nextflow, so that computer needs outbound HTTPS access to Slack. This is true for AWS Batch runs as well; nothing extra needs to be set up in AWS.
 - **No message does not mean the run is still going.** If Nextflow itself is killed outright (for example ``kill -9``, a scheduler terminating the job, or the computer shutting down), no message can be sent.
 - If ``slack.enabled`` is given a value that is not ``true`` or ``false``, the run stops at startup with a parameter validation error, like any other mistyped parameter.

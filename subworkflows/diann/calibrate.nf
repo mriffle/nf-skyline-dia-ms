@@ -215,9 +215,10 @@ workflow diann_calibrate {
             // nothing to do emits no file and starts no task.
             //
             // A round's records are complete only if there is one for every file the round
-            // was given. When a task anywhere in the run fails, Nextflow (error strategy
-            // `finish`) closes the channels without marking the run as aborted, and `toList`
-            // then hands on whatever had arrived, possibly nothing. So each step below
+            // was given. When a task anywhere in the run fails, Nextflow closes the channels
+            // after it a moment before it marks the run as aborted, and under the `finish`
+            // error strategy (not the default any more, but a configuration can set it) it
+            // never marks it. `toList` then hands on whatever had arrived, possibly nothing. So each step below
             // counts the records first and does nothing when some are missing; asking
             // run_is_aborted() is not enough here.
             DIANN_CALIBRATE_ROUND_2(

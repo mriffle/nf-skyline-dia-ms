@@ -47,8 +47,9 @@ class SlackNotifier {
     //   'complete' - workflow.onComplete fired (success or failure)
     //   'error'    - workflow.onError fired
     //
-    // onError fires at the first error, but with the 'finish' error strategy the run can go
-    // on for a long time afterwards, so the end message normally waits for onComplete. The
+    // onError fires at the first error, but with the 'finish' error strategy (which a
+    // configuration can set; the default is 'terminate') the run can go on for a long time
+    // afterwards, so the end message normally waits for onComplete. The
     // exception is a failure before the start point: Nextflow versions before 25 do not fire
     // onComplete for those, so onError reports them.
     //

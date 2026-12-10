@@ -12,6 +12,7 @@ include { WRITE_QUANT_TABLES } from "../modules/quant_tables"
 include { get_final_skyline_doc_name } from "../subworkflows/skyline_import"
 include { check_final_skyline_doc_names } from "../subworkflows/skyline_import"
 include { resolve_user_path } from "../modules/utils.nf"
+include { join_or_fail } from "../modules/utils.nf"
 
 workflow skyline {
     take:
@@ -53,11 +54,12 @@ workflow skyline {
             // final document is given, computed from the document and batch name. Nothing is
             // derived from the file names the processes produce, so a document or batch name
             // that looks like a step suffix (or ends in an underscore) cannot break the match.
-            batched_skyline_files = Channel.fromList(batch_name_list)
-                .combine(skyline_document_name)
-                .map{ it, doc_name -> ["${get_final_skyline_doc_name(doc_name, it)}.sky.zip".toString(), it] }
-                .join(final_skyline_file.map{ it -> [it.name, it] },
-                      failOnMismatch: true, failOnDuplicate: true)
+            batched_skyline_files = join_or_fail(
+                    Channel.fromList(batch_name_list)
+                        .combine(skyline_document_name)
+                        .map{ it, doc_name -> ["${get_final_skyline_doc_name(doc_name, it)}.sky.zip".toString(), it] },
+                    final_skyline_file.map{ it -> [it.name, it] },
+                    'batches and final Skyline documents')
                 .map{ it -> [it[1], it[2]] }
 
             // Quantity tables: the precursor and protein quantities of every replicate of

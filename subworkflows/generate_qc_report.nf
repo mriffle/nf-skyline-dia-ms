@@ -7,6 +7,7 @@ include { RENDER_QC_REPORT } from "../modules/qc_report.nf"
 include { GENERATE_BATCH_REPORT } from "../modules/qc_report.nf"
 include { EXPORT_TABLES } from "../modules/qc_report.nf"
 include { resolve_user_path } from "../modules/utils.nf"
+include { join_or_fail } from "../modules/utils.nf"
 
 def run_impute_normalize() {
     return params.qc_report.normalization_method != null ||
@@ -31,15 +32,15 @@ workflow generate_dia_qc_report {
         sky_reports = SKYLINE_RUN_REPORTS.out.skyline_report_files
             .transpose()
             .map{ batch, file -> tuple(batch, file.name, file) }
-        sky_reports
-            .filter{ it[1] =~ /replicate_quality\.report\.tsv$/ }
-            .map{ batch, file_name, file -> [batch, file] }
-            .join(
-                sky_reports
-                    .filter{ it[1] =~ /precursor_quality\.report\.tsv$/ }
-                    .map{ batch, file_name, file -> [batch, file] },
-                failOnMismatch: true, failOnDuplicate: true
-            ).set{ batched_sky_reports }
+        join_or_fail(
+            sky_reports
+                .filter{ it[1] =~ /replicate_quality\.report\.tsv$/ }
+                .map{ batch, file_name, file -> [batch, file] },
+            sky_reports
+                .filter{ it[1] =~ /precursor_quality\.report\.tsv$/ }
+                .map{ batch, file_name, file -> [batch, file] },
+            'replicate and precursor QC reports of each batch'
+        ).set{ batched_sky_reports }
 
         study_names = batched_sky_reports.map{ it -> it[0] == null ? params.skyline.document_name : it[0] }
         replicate_reports = batched_sky_reports.map{ it -> it[1] }

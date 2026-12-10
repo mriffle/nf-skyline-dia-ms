@@ -201,8 +201,20 @@ jobs:
             expect: 'Parameter `diann.search_params` contains `--reanalyse`, which cannot be set there'
           # Raised inside the channels, after the calibration tasks have run: DIA-NN could
           # not calibrate any of the files.
+          # A per-file search task fails under the default error strategy. The run must end
+          # with the task's error and no `Join mismatch` (R23), and it must end at all (R46).
+          - config: 'test-diann-search-task-failure.config'
+            expect: "Error executing process > 'dia_search:diann:diann_build_library:DIANN_FIRST_PASS"
+            reject: 'Join mismatch'
+          # `reject`: no `Join mismatch` may follow the real message, on the console or in
+          # the log (audit item R23).
           - config: 'test-diann-calibration-none-usable.config'
             expect: 'DIA-NN could not calibrate any file of the wide-window search'
+            reject: 'Join mismatch'
+          # The other direction: on a run that is NOT stopping, a key on one side of a join
+          # only must still stop the run (an ignored calibration failure with Skyline on).
+          - config: 'test-diann-calibration-failure-ignored-skyline.config'
+            expect: 'Join mismatch for the following entries: key='
 
     steps:
     - name: Checkout repository
@@ -224,13 +236,17 @@ jobs:
         # Passed via env (not inlined into the script) so backticks in the fragment are
         # treated as literal text rather than shell command substitution.
         EXPECT: ${{ matrix.case.expect }}
+        # Optional: a text that must appear neither on the console nor in .nextflow.log.
+        REJECT: ${{ matrix.case.reject }}
       run: |
         echo "Installing Nextflow ${NXF_VER}:"
         curl -s https://get.nextflow.io | bash
         chmod +x nextflow
         echo "Running negative stub with config: ${CONFIG} (expecting failure)"
         set +e
-        output=$(./nextflow run . -stub-run -c "test-resources/${CONFIG}" -c test-resources/ci.config 2>&1)
+        # A time limit, so that a run that fails and then never exits (audit item R46) is a
+        # failed job and not six hours of runner time.
+        output=$(timeout -k 30 900 ./nextflow run . -stub-run -c "test-resources/${CONFIG}" -c test-resources/ci.config 2>&1)
         status=$?
         set -e
         echo "$output"
@@ -238,9 +254,20 @@ jobs:
           echo "::error::Expected a non-zero exit but the run succeeded."
           exit 1
         fi
+        if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+          echo "::error::The run had not exited after 15 minutes."
+          exit 1
+        fi
         if ! echo "$output" | grep -qF "$EXPECT"; then
           echo "::error::Did not find expected message fragment: $EXPECT"
           exit 1
+        fi
+        if [ -n "$REJECT" ]; then
+          if echo "$output" | grep -qF "$REJECT" || grep -qF "$REJECT" .nextflow.log; then
+            echo "::error::Found a message that must not be printed or logged: $REJECT"
+            grep -nF "$REJECT" .nextflow.log | head -5
+            exit 1
+          fi
         fi
         echo "Negative test passed: failed as expected with the attributed error message."
 
@@ -302,6 +329,38 @@ jobs:
         chmod +x nextflow
         export PATH="$PWD:$PATH"
         test-resources/check-resource-caps.sh
+
+  # The joins that need every key on both sides are made with join_or_fail()
+  # (modules/utils.nf): a key on one side only must still stop a healthy run, and must
+  # say nothing when the run is being stopped for another reason (audit item R23). The
+  # script runs a small pipeline of its own, once per case.
+  join-or-fail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        nextflow-version: ['24.10.5', '25.10.4', '26.04.6']
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v2
+
+    - name: Set up Java 21
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '21'
+
+    - name: Check join_or_fail() (nf ${{ matrix.nextflow-version }})
+      env:
+        NXF_VER: ${{ matrix.nextflow-version }}
+      run: |
+        echo "Installing Nextflow ${NXF_VER}:"
+        curl -s https://get.nextflow.io | bash
+        chmod +x nextflow
+        export PATH="$PWD:$PATH"
+        test-resources/check-join-or-fail.sh
 
   # Slack notifications must never fail a run. With slack.enabled = true, each case below sets
   # the SLACK_WEBHOOK_URL secret to something unusable (or leaves it unset) and expects the run
