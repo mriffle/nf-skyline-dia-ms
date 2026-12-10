@@ -260,6 +260,107 @@ def run_is_aborted() {
 }
 
 /**
+ * True when Nextflow is stopping the run for any reason: aborted, or cancelled.
+ *
+ * A run is *aborted* by an error raised in the workflow script or in a channel operator, by a
+ * task that fails under the `terminate` error strategy, and by a signal. It is *cancelled* by
+ * a task that fails under `finish`, which was this workflow's default until 2026-12 and
+ * which a configuration can still set (the default is `terminate` now, conf/base.config):
+ * Nextflow lets the running tasks end, and does not set the flag `run_is_aborted()` reads.
+ * In both cases it terminates every channel operator, and an operator that collects or pairs
+ * its input (`toList`, `groupTuple`, `join`, ...) answers by emitting what it holds, as if its
+ * input had ended. Both flags are set before the operators are terminated.
+ *
+ * The same caveat as `run_is_aborted()`: the session object is not a documented interface.
+ *
+ * @return true if the session has been aborted or cancelled.
+ */
+def run_is_stopping() {
+    try {
+        def session = nextflow.Global.session
+        return session?.aborted == true || session?.cancelled == true
+    } catch (Exception e) {
+        log.warn "Could not read the run's state (${e.class.simpleName}). If this run stops on an error, " +
+                 "a second, misleading error may be printed with it or instead of it."
+        return false
+    }
+}
+
+/**
+ * Join two channels on their first element, where every key must be on both sides.
+ *
+ * It is `left.join(right, failOnMismatch: true, failOnDuplicate: true)` with one difference:
+ * a key that is on one side only stops the run when the run is healthy
+ * (`test-diann-calibration-failure-ignored-skyline.config`), and is dropped without a word
+ * when the run is already stopping. Nextflow's own `failOnMismatch` cannot
+ * tell the two apart. When a run stops, every operator is terminated, a `join` then looks at
+ * the keys it has from one side only, and it printed `Join mismatch for the following
+ * entries: key=... values=` under the real error (audit item R23). It did so after an error
+ * raised in a channel, after a failed task under `terminate`, and after a failed task under
+ * `finish`; in the last case that second error was also what aborted the session.
+ *
+ * How: the values of each side are wrapped in one list, the join is made with
+ * `remainder: true`, which hands on an unmatched key with `null` for the missing side, and
+ * `join_row_is_matched()` judges each row. Wrapping makes the test exact, because a value
+ * may itself be null (the batch name of a run without batches is).
+ *
+ * Both channels must emit lists whose first element is the key.
+ *
+ * @param left  The first channel.
+ * @param right The second channel.
+ * @param what  What is being matched, for the error message ("Skyline documents and batches").
+ * @return A channel of [key, left values..., right values...], as `join` emits.
+ */
+def join_or_fail(left, right, String what) {
+    def wrap_values = { row -> [row[0], row.size() > 1 ? row[1..-1] : []] }
+    return left.map(wrap_values)
+        .join(right.map(wrap_values), remainder: true, failOnDuplicate: true)
+        .filter { key, left_values, right_values -> join_row_is_matched(key, left_values, right_values, what) }
+        .map { key, left_values, right_values -> [key] + left_values + right_values }
+}
+
+/**
+ * Judge one row of `join_or_fail()`: true for a key found on both sides; for a key found on
+ * one side only, an error on a healthy run and false (drop the row) on a run that is stopping.
+ *
+ * A task that fails ends its process, and with it the channels after it, a moment *before*
+ * Nextflow flags the run as stopping (in `TaskPollingMonitor.finalizeTask`, Nextflow 24.10 to
+ * 26.04). A mismatch seen in that moment is therefore given a few seconds for the flag to
+ * appear before it is believed. A real mismatch is reported that much later, which costs
+ * nothing: it can only be seen once both inputs have ended.
+ *
+ * @return true if the row has both sides.
+ */
+def join_row_is_matched(key, left_values, right_values, String what) {
+    if (left_values != null && right_values != null) {
+        return true
+    }
+    // Up to five seconds. (No loop statement: Nextflow 26.04's parser has none.)
+    def stopping
+    try {
+        stopping = (1..20).any { attempt ->
+            if (run_is_stopping()) {
+                return true
+            }
+            Thread.sleep(250)
+            return false
+        } || run_is_stopping()
+    } catch (InterruptedException e) {
+        // The operator is being terminated: the run is stopping.
+        stopping = true
+    }
+    if (stopping) {
+        return false
+    }
+    def present = left_values != null ? left_values : right_values
+    error "Join mismatch for the following entries: key=${key} values=${present.join(', ')}\n" +
+          "  Matching ${what}: nothing with this key arrived on the other side, so an earlier step " +
+          "did not produce what this one needs.\n" +
+          "  If the failure of a task was ignored (errorStrategy 'ignore'), that is the reason. " +
+          "Otherwise this is a defect in the workflow: please report it."
+}
+
+/**
  * Resolve a user-supplied path parameter to a Path with clear, parameter-attributed
  * error messages instead of bare NIO exceptions (e.g. an opaque `ERROR ~ /root`).
  *

@@ -161,10 +161,12 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 ### The whole suite, as CI runs it
 
 `.github/workflows/push-stub-run.yml` is the suite: 71 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 26 negative
-cases that must fail with a given message, 3 Slack cases that must succeed with a given
-warning, and the [resource-caps check](#the-resource-caps-check), all on Nextflow 24.10.5,
-25.10.4 and 26.04.6, plus the quoting check and the calibration-parser test. That is 305 jobs.
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 28 negative
+cases that must fail with a given message (two of them must also *not* print or log a given
+text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
+warning, and two checks that are scripts (the [resource-caps check](#the-resource-caps-check)
+and the [join check](#the-join-check)), all on Nextflow 24.10.5,
+25.10.4 and 26.04.6, plus the quoting check and the calibration-parser test. That is 314 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -334,6 +336,35 @@ machine. `KEEP=1` keeps the launch directories.
 On Nextflow 26.04 the case that gives `--max_cpus` on the command line is skipped: 26.04
 passes command-line values on as strings and the schema rejects a number given that way
 (audit item R24), as it does the booleans mentioned above.
+
+### The join check
+
+```bash
+test-resources/check-join-or-fail.sh           # NXF_VER picks the Nextflow version
+```
+
+It tests `join_or_fail()` (`modules/utils.nf`), the join the workflow uses where every key
+must be on both sides, on a small pipeline of its own (`test-resources/join-or-fail/`): the
+matched rows are the ones Nextflow's `join` emits; a key on one side only, and a duplicate
+key, stop a healthy run; and when the run is stopping for another reason (an error raised
+in a channel, a task that fails under `terminate`, one that fails under `finish`) no
+`Join mismatch` is printed or logged (audit item R23). `NEXTFLOW_JOIN=1` runs the last three
+with Nextflow's own `join(failOnMismatch: true)` and expects the mismatch: that is how the
+test is known to fail on the old behaviour. Run it after touching `join_or_fail()`,
+`run_is_stopping()` or one of the five joins that use them, and when a Nextflow version is
+added to the matrix. No Docker and no stub mode; about a minute.
+
+### A run that fails must end
+
+`test-diann-search-task-failure.config` is a negative case for it: a per-file search task
+fails with Skyline on, and the run must end with that error and no `Join mismatch`. The
+default error strategy is `terminate` because a run that fails under `finish` can stay alive
+for ever (audit item R46, a Nextflow defect), and nothing in the suite can show that a
+strategy never hangs: under `finish` this case hung in about one run in four once the
+`Join mismatch` was gone, and never while it was there. So do not change the strategy in
+`conf/base.config` on the strength of a green suite. A run that hangs in a negative job is
+stopped by the job's time limit
+(`run-stub-suite.py` counts a job with no result in 15 minutes as failed).
 
 ### Docs
 
@@ -939,6 +970,12 @@ Resume and configuration:
   The directory is in the previous run's `tasks.txt`: a line
   `CACHED  1d/355f6f  dia_search:diann:BLIB_BUILD_LIBRARY` means
   `$NFDIA_TEST_HOME/runs/<lane>/work/1d/355f6f…`. The step and everything after it then run.
+- **To make a task fail in a real run without touching the workflow**, give its process a
+  `beforeScript` that exits 1 in a test config (`withName: 'X' { beforeScript = 'exit 1' }`,
+  or a closure on the input to fail one task of several). It runs in the task's wrapper
+  before the container starts, and the task fails with exit status 1 under the default
+  error strategy. A cached task does not execute it: move the step's work directory aside
+  first, as above, or the run simply succeeds.
 - **The Skyline imports run again on every resume.** Under symlink staging the merge step
   deletes the import tasks' `.skyd` files. Expected; half a minute to a minute per file.
 - **`skyline.use_hardlinks = true` fails under Docker here**, in `SKYLINE_IMPORT_MS_FILE`,

@@ -173,11 +173,42 @@ showed only `Unexpected error [InvocationTargetException]`, with the message in
 `.nextflow.log` (audit item R21), and the downloads started regardless.
 `test-pdc-n-raw-files-too-large.config` is the negative test.
 
-One thing these checks do not prevent: after an error raised inside a channel, the `join`
-operators further down the workflow (they use `failOnMismatch`) are terminated with part of
-their input, and print `Join mismatch for the following entries: ...` after the real message.
-The real message comes first on the three Nextflow versions of the matrix. This is audit item
-R23 and is not fixed.
+A `join` that needs every key on both sides is the same kind of check, made by Nextflow:
+with `failOnMismatch: true` it printed `Join mismatch for the following entries: ...` under
+the real message whenever a run stopped, because it was terminated with part of its input
+(audit item R23). Such a join is made with `join_or_fail(left, right, what)`
+(`modules/utils.nf`) instead, and a new one must be too. It still stops a healthy run when a
+key is on one side only (`test-diann-calibration-failure-ignored-skyline.config`), and says
+nothing when the run is stopping. Do not use `failOnMismatch`.
+
+When a run stops:
+
+Nextflow stops a run in two ways, and a check inside a channel has to know both.
+
+- It **aborts** the session after an error raised in the workflow script or in a channel
+  operator, after a task that fails under the `terminate` error strategy, and on a signal.
+  Running tasks are killed. `run_is_aborted()` is true. This is what a failed task does
+  here: `terminate` is the default for a failure that a retry cannot cure
+  (`conf/base.config`).
+- It **cancels** the session after a task that fails for good under `finish`. Running tasks
+  are left to end. `run_is_aborted()` is false; `run_is_stopping()` is true in both cases.
+  `finish` was the default until 2026-12, and a configuration can still set it.
+
+A failed task ends its process, and so the channels after it, a moment before either flag
+is set, which is why `join_or_fail()` waits a few seconds before it believes a mismatch, and
+why the calibration summary counts its inputs.
+
+In both cases Nextflow terminates every operator, and an operator that collects or pairs its
+input answers as if the input had ended. A cancelled run has a second problem, which is why
+`finish` is not the default any more (audit item R46): Nextflow then waits for every
+operator to end, and a `concat` whose current input was cut short subscribes to its next
+input with a new operator that nothing terminates. When that input comes from a step that
+will now never run, Nextflow never exits (seen on 24.10.5, 25.10.4, 26.04.6 and 26.10.7).
+An aborted run does not wait for its operators. So: keep `terminate`. Going back to `finish`
+needs either a Nextflow in which this is fixed, or a guard that terminates the late
+operators; one was written and tested and not taken (the R46 entry of the audit says where
+it is). Every `concat` with an input that depends on a later step is a place where a
+cancelled run can hang, and the workflow has about fifty.
 
 The reason: when Nextflow aborts a run it terminates every operator, and a collecting
 operator (`toList`, `groupTuple`, `ifEmpty`) answers by emitting what it has gathered so far.
@@ -900,8 +931,9 @@ Calibration mechanics worth knowing before changing them:
 - `calibration_round_files()` says which files each round is given, and the rounds and the
   summary all use it. Each of them first checks that the rounds before it returned one record
   per file they were given, and does nothing otherwise. `run_is_aborted()` alone is not
-  enough here: when a task fails under the `finish` error strategy, Nextflow closes the
-  channels without marking the session as aborted, and `toList` hands on what had arrived.
+  enough here: when a task fails, Nextflow closes the channels after it a moment before it
+  marks the session as aborted (and under the `finish` error strategy, which a configuration
+  can set, never marks it), and `toList` hands on what had arrived.
   Without the count, a failure in any other step was followed by a false "DIA-NN could not
   calibrate any file"
 - when the count is short the summary hands on **no** flags (`tolerance_flags` is filtered
@@ -911,8 +943,9 @@ Calibration mechanics worth knowing before changing them:
   ran every DIA-NN step of the search with no tolerance flag, exit status 0 and no
   `calibration.tsv` (audit item R48, found by the pre-merge review).
   `test-diann-calibration-failure-ignored.config` is the test; its stub marker is `calfail`.
-  With Skyline on, such a run ends with the `Join mismatch` lines of R23, because the
-  library Skyline waits for never arrives
+  With Skyline on, such a run ends with a `Join mismatch` error, because the
+  library Skyline waits for never arrives: the run is not stopping, so `join_or_fail()`
+  reports the key that has no partner (`test-diann-calibration-failure-ignored-skyline.config`)
 - a calibrated value is never rounded below one step (1 ppm, 0.5 ppm, 1 scan): DIA-NN reads
   0 as "choose automatically"
 - `DIANN_CALIBRATE` pipes DIA-NN's standard output to `tee` instead of using `> >(tee ...)`
@@ -1467,9 +1500,10 @@ Rules that must be preserved:
 - **Both `onComplete` and `onError` are registered.** Nextflow versions before 25 fire only
   `onError` for an error during workflow construction; 25 and later fire both.
   `SlackNotifier` sends the end message once. `onError` sends it only if the start point was
-  never reached, because with the default `finish` error strategy `onError` fires at the first
-  failed task while the run may continue for a long time; the "failed" message therefore
-  comes from `onComplete`, the real end.
+  never reached, because `onError` fires at the first failed task while the run may continue
+  (for a long time under the `finish` error strategy, which was the default until 2026-12
+  and which a configuration can set); the "failed" message therefore comes from
+  `onComplete`, the real end.
 - **"Started" is sent from the last statement of the workflow block**, after every
   construction-time check in `main.nf` and the subworkflows, so a bad config yields a single
   "failed" message. The `msconvert_only` branch returns early and makes the same call just
@@ -1709,6 +1743,15 @@ check inside a channel: a batch whose Panorama folder lists no matching file (th
 than the study has, which must be reported with the message as written.
 `test-quant-spectra-dir-missing.config` and `test-batch-without-directory.config` cover a
 run with no source of MS files and a batch with no directory.
+A negative case may also name a `reject` text, which must appear neither on the console nor
+in `.nextflow.log`, and every negative run has a time limit. Two cases use both to hold what
+happens when a run stops ("When a run stops"): `test-diann-calibration-none-usable.config`
+(an error raised in a channel) and `test-diann-search-task-failure.config` (a failed task
+under the default error strategy) must end, with the real message and no `Join mismatch`.
+`test-diann-calibration-failure-ignored-skyline.config` is the other direction: a run that
+is not stopping, in which a key without a partner must still be reported. A script job,
+`join-or-fail`, tests `join_or_fail()` on a small pipeline of its own, in every kind of
+stop, `finish` included (TESTING.md).
 
 FASTA files on Panorama are covered by `test-skyline-fasta-panorama.config` (a local `fasta`
 with a `skyline.fasta` on Panorama) and `test-fasta-both-panorama.config` (both on Panorama).

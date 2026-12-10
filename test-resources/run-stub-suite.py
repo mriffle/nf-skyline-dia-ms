@@ -4,7 +4,8 @@ Run every job of .github/workflows/push-stub-run.yml on this machine.
 
 The job list is read from the workflow file, so this cannot drift from CI: every positive
 config (with its upload-manifest check and its stub-expectations check), every negative case,
-every Slack case and the resource-caps check, on every Nextflow version in the matrix, plus
+every Slack case and the script jobs (the resource-caps check, the join_or_fail() check),
+on every Nextflow version in the matrix, plus
 the script-quoting check and the calibration-parser test.
 
 Each job runs in its own throw-away copy of the working tree (uncommitted and untracked
@@ -45,6 +46,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW_FILE = os.path.join(REPO, '.github', 'workflows', 'push-stub-run.yml')
 JOB_TIMEOUT_SECONDS = 900
 PLACEHOLDER_KEY = {'name': 'PANORAMA_API_KEY', 'value': 'ci-stub-not-a-real-key'}
+# CI jobs that run one script per Nextflow version; the script makes its own runs.
+SCRIPT_JOBS = [('resource-caps', 'check-resource-caps.sh'),
+               ('join-or-fail', 'check-join-or-fail.sh')]
 NOT_COPIED = shutil.ignore_patterns('.git', 'work', '.nextflow', '.nextflow.log*', 'results',
                                     'reports', '.nf-cache', 'mzml_cache', 'raw_cache')
 
@@ -59,20 +63,21 @@ def read_ci_jobs():
         jobs.append({'kind': 'positive', 'name': config, 'config': config})
     for case in ci['negative-stub-run']['strategy']['matrix']['case']:
         jobs.append({'kind': 'negative', 'name': case['config'], 'config': case['config'],
-                     'expect': case['expect']})
+                     'expect': case['expect'], 'reject': case.get('reject')})
     for case in ci['slack-stub-run']['strategy']['matrix']['case']:
         jobs.append({'kind': 'slack', 'name': case['name'], 'expect': case['expect'],
                      'config': 'test-slack-notifications.config', 'secret': case['secret']})
-    if 'resource-caps' in ci:
-        jobs.append({'kind': 'caps', 'name': 'check-resource-caps.sh'})
+    for ci_job, script in SCRIPT_JOBS:
+        if ci_job in ci:
+            jobs.append({'kind': 'script', 'name': script})
     return versions, jobs
 
 
 def run_job(job, version, base_dir, keep_failed):
     """Run one job the way CI does. Returns (passed, note, seconds)."""
     started = time.time()
-    if job['kind'] == 'caps':
-        return run_caps_job(version, base_dir, keep_failed, started)
+    if job['kind'] == 'script':
+        return run_script_job(job['name'], version, base_dir, keep_failed, started)
     job_dir = tempfile.mkdtemp(prefix='job-', dir=base_dir)
     repo_copy = os.path.join(job_dir, 'repo')
     shutil.copytree(REPO, repo_copy, symlinks=True, ignore=NOT_COPIED)
@@ -132,6 +137,14 @@ def run_job(job, version, base_dir, keep_failed):
         found = job['expect'] in output
         passed = run.returncode != 0 and found
         note = 'exit=%d expected-message-found=%s' % (run.returncode, found)
+        if job.get('reject'):
+            # As in CI: neither on the console nor in the log (Nextflow 25 and later print
+            # only the first error they log).
+            log_file = os.path.join(repo_copy, '.nextflow.log')
+            log = open(log_file, errors='replace').read() if os.path.exists(log_file) else ''
+            unwanted = job['reject'] in output or job['reject'] in log
+            passed = passed and not unwanted
+            note += ' rejected-text-found=%s' % unwanted
     else:
         found = job['expect'] in output
         log_file = os.path.join(repo_copy, '.nextflow.log')
@@ -148,8 +161,8 @@ def run_job(job, version, base_dir, keep_failed):
     return passed, note, time.time() - started
 
 
-def run_caps_job(version, base_dir, keep_failed, started):
-    """The CI job `resource-caps`: a script that makes its own stub runs, one per case."""
+def run_script_job(script, version, base_dir, keep_failed, started):
+    """A CI job that is one script (SCRIPT_JOBS): it makes its own runs, one per case."""
     job_dir = tempfile.mkdtemp(prefix='job-', dir=base_dir)
     repo_copy = os.path.join(job_dir, 'repo')
     shutil.copytree(REPO, repo_copy, symlinks=True, ignore=NOT_COPIED)
@@ -157,7 +170,7 @@ def run_caps_job(version, base_dir, keep_failed, started):
     if keep_failed:
         env['KEEP'] = '1'
     try:
-        run = subprocess.run(['test-resources/check-resource-caps.sh'], cwd=repo_copy, env=env,
+        run = subprocess.run(['test-resources/' + script], cwd=repo_copy, env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                              timeout=JOB_TIMEOUT_SECONDS * 2)
     except subprocess.TimeoutExpired:
@@ -191,11 +204,11 @@ def main():
         if not jobs:
             sys.exit('No job name contains any of: ' + ', '.join(args.only))
     counts = {kind: sum(1 for job in jobs if job['kind'] == kind)
-              for kind in ('positive', 'negative', 'slack', 'caps')}
+              for kind in ('positive', 'negative', 'slack', 'script')}
     print('CI matrix: Nextflow %s' % ', '.join(ci_versions))
-    print('Running %d positive, %d negative, %d Slack and %d resource-caps jobs on Nextflow %s, '
+    print('Running %d positive, %d negative, %d Slack and %d script jobs on Nextflow %s, '
           '%d at a time'
-          % (counts['positive'], counts['negative'], counts['slack'], counts['caps'],
+          % (counts['positive'], counts['negative'], counts['slack'], counts['script'],
              ', '.join(versions), args.jobs), flush=True)
 
     started = time.time()

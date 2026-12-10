@@ -1,6 +1,7 @@
 
 include { CALCULATE_MD5 } from "../modules/file_stats"
 include { WRITE_FILE_STATS } from "../modules/file_stats"
+include { join_or_fail } from "../modules/utils.nf"
 
 def get_search_file_dir() {
     def search_engine = params.search_engine.toLowerCase().trim()
@@ -59,15 +60,14 @@ workflow combine_file_hashes {
             }
 
         // process skyline hash text files
-        skyline_doc_data = final_skyline_file
-            .map{ it -> tuple(it.name, params.output_directories.skyline.final_documents, it.size()) }
-            .join(
+        skyline_doc_data = join_or_fail(
+                final_skyline_file
+                    .map{ it -> tuple(it.name, params.output_directories.skyline.final_documents, it.size()) },
                 final_skyline_hash.splitText().map{ it ->
                     def elems = it.trim().split('\t')
                     tuple(elems[1], elems[0])
                 },
-                failOnMismatch: true, failOnDuplicate: true
-            )
+                'final Skyline documents and their hashes')
             .map{ it -> tuple(it[0], it[1], it[3], it[2]) }
 
         // Combine files we need to calculate the hash of into a single channel
@@ -97,8 +97,7 @@ workflow combine_file_hashes {
         output_file_hash_ch = search_file_data.mzml_files
             .concat(search_file_data.raw_files)
             .concat(
-                file_stat_files
-                    .join(calc_md5_hashes, failOnMismatch: true, failOnDuplicate: true)
+                join_or_fail(file_stat_files, calc_md5_hashes, 'result files and their MD5 hashes')
                     .map{ it -> tuple(it[0], it[2], it[4], it[3]) }
             )
             .concat(search_file_data.search_files, skyline_doc_data)

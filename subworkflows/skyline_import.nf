@@ -9,6 +9,7 @@ include { SKYLINE_ANNOTATE_DOCUMENT } from "../modules/skyline"
 // functions
 include { annotated_basename } from "../modules/skyline"
 include { minimized_basename } from "../modules/skyline"
+include { join_or_fail } from "../modules/utils.nf"
 
 def get_skyline_doc_name_per_batch(document_basename, batch_name) {
     return "${document_basename}${batch_name == null ? '' : '_' + batch_name}"
@@ -77,8 +78,8 @@ workflow skyline_import {
         batched_skyd_file_ch = SKYLINE_IMPORT_MS_FILE.out.skyd_file.groupTuple()
         batched_ms_file_ch = ms_file_ch.groupTuple()
 
-        batched_input_files = batched_skyd_file_ch
-            .join(batched_ms_file_ch, failOnMismatch: true, failOnDuplicate: true)
+        batched_input_files = join_or_fail(batched_skyd_file_ch, batched_ms_file_ch,
+                                           'imported chromatograms and MS files of each batch')
             .combine(skyline_document_name)
             .map{ batch_name, ms_files, skyd_files, document_name ->
                     [ms_files, skyd_files, get_skyline_doc_name_per_batch(document_name, batch_name)]
