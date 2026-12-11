@@ -66,10 +66,7 @@ workflow skyline {
             // the run, as they are in the documents. Written for every run that makes a
             // document, whatever the QC and batch report settings. The reports are sorted
             // by name so that a resumed run hands the step the same list.
-            SKYLINE_EXPORT_QUANT_REPORT(
-                batched_skyline_files,
-                file("${projectDir}/resources/quant_tables.skyr", checkIfExists: true)
-            )
+            SKYLINE_EXPORT_QUANT_REPORT(batched_skyline_files)
             WRITE_QUANT_TABLES(
                 SKYLINE_EXPORT_QUANT_REPORT.out.report.toSortedList{ a, b -> a.name <=> b.name }
             )

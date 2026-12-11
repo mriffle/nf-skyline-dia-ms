@@ -1215,10 +1215,14 @@ Quantity tables:
   written now. For one day (2026-12-08, commit `4b8cdcf`, image 0.1.0) the two files had no
   prefix
 - `SKYLINE_EXPORT_QUANT_REPORT` (`modules/quant_tables.nf`) exports one report from each
-  final document with the template `resources/quant_tables.skyr`: a line per precursor and
-  replicate. The template is read from the checked-out workflow (`projectDir`), not fetched,
-  so it is the one of the revision that runs. The report is an intermediate file and is not
-  published; it is as large as the tables are when written one line per value
+  final document: a line per precursor and replicate. The report definition is written by
+  the step's own script, so it is the one of the revision that runs and the task needs
+  nothing but its work directory. It is not a file of the workflow handed to the task: such
+  a file is staged as a link into Nextflow's clone of the workflow, and the task would then
+  run only where that clone can be seen (audit item R78; until 2026-12-10 it was
+  `resources/quant_tables.skyr`). Do not hand a task a file from `projectDir`. The report is
+  an intermediate file and is not published; it is as large as the tables are when written
+  one line per value
 - `WRITE_QUANT_TABLES` gets the reports of all documents at once, sorted by name so that a
   resumed run hands it the same list, and writes the two tables. In multi-batch mode that is
   one pair of tables for the whole run. A replicate name may therefore be used once in a

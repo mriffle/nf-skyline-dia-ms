@@ -8,15 +8,21 @@
  * imputed, not filtered. Neither step depends on the QC or batch report settings.
  *
  * The program is nf-skyline-dia-ms-quant-tables (its own repository and image). The
- * report template is resources/quant_tables.skyr; its columns are the ones the program
- * reads, under Skyline's invariant names, so the two change together.
+ * report definition is written by SKYLINE_EXPORT_QUANT_REPORT itself; its columns are the
+ * ones the program reads, under Skyline's invariant names, so the two change together.
+ *
+ * The definition is in the step's script, and not a file of the workflow handed to the
+ * task, on purpose. Nextflow stages a local file as a link to where the file is, and a file
+ * of the workflow is in Nextflow's clone of it (~/.nextflow/assets by default): the task
+ * would run only where that directory can be seen, which is not a thing a user would think
+ * to check (audit item R78).
  */
 
 include { get_total_file_sizes } from "./utils"
 
 /**
- * The name of the view in resources/quant_tables.skyr, which is also the first part of
- * the name of the report file.
+ * The name of the view in the report definition, which is also the first part of the name
+ * of the report file.
  */
 def quant_report_name() {
     return 'quant_tables_precursors'
@@ -36,7 +42,6 @@ process SKYLINE_EXPORT_QUANT_REPORT {
 
     input:
         tuple val(batch), path(skyline_zipfile)
-        path report_template
 
     output:
         path("${batch == null ? '' : batch + '_'}${quant_report_name()}.report.tsv"), emit: report
@@ -48,9 +53,25 @@ process SKYLINE_EXPORT_QUANT_REPORT {
     """
     unzip ${skyline_zipfile}
 
+    # The report definition: a line per precursor and replicate
+    {
+        echo '<?xml version="1.0"?>'
+        echo '<views>'
+        echo '  <view name="${quant_report_name()}" rowsource="pwiz.Skyline.Model.Databinding.Entities.Precursor" sublist="Results!*" uimode="proteomic">'
+        echo '    <column name="Peptide.Protein.Name" />'
+        echo '    <column name="Peptide.Protein.Accession" />'
+        echo '    <column name="Peptide.Protein.Gene" />'
+        echo '    <column name="ModifiedSequence" />'
+        echo '    <column name="Charge" />'
+        echo '    <column name="Results!*.Value.PeptideResult.ResultFile.Replicate.Name" />'
+        echo '    <column name="Results!*.Value.TotalAreaFragment" />'
+        echo '  </view>'
+        echo '</views>'
+    } > quant_tables.skyr
+
     # Skyline batch file: add the report to the document and export it
     echo '--in="${skyline_zipfile.baseName}"' > export_quant_report.bat
-    echo '--report-add="${report_template.name}" --report-conflict-resolution=overwrite' >> export_quant_report.bat
+    echo '--report-add="quant_tables.skyr" --report-conflict-resolution=overwrite' >> export_quant_report.bat
     echo '--report-name="${quant_report_name()}" --report-file="${prefix}${quant_report_name()}.report.tsv" --report-format=TSV --report-invariant' >> export_quant_report.bat
 
     wine SkylineCmd --batch-commands=export_quant_report.bat \
