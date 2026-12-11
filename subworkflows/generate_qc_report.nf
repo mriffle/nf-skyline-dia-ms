@@ -39,7 +39,7 @@ workflow generate_dia_qc_report {
             sky_reports
                 .filter{ it[1] =~ /precursor_quality\.report\.tsv$/ }
                 .map{ batch, file_name, file -> [batch, file] },
-            'replicate and precursor QC reports of each batch'
+            'replicate QC reports of each batch', 'precursor QC reports of each batch'
         ).set{ batched_sky_reports }
 
         study_names = batched_sky_reports.map{ it -> it[0] == null ? params.skyline.document_name : it[0] }

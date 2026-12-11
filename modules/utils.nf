@@ -299,29 +299,55 @@ def run_is_stopping() {
  * raised in a channel, after a failed task under `terminate`, and after a failed task under
  * `finish`; in the last case that second error was also what aborted the session.
  *
- * How: the values of each side are wrapped in one list, the join is made with
- * `remainder: true`, which hands on an unmatched key with `null` for the missing side, and
- * `join_row_is_matched()` judges each row. Wrapping makes the test exact, because a value
- * may itself be null (the batch name of a run without batches is).
+ * How: the values of each side are wrapped in one list and the join is made with
+ * `remainder: true`, which hands on an unmatched key with `null` for the missing side.
+ * Wrapping makes the test exact, because a value may itself be null (the batch name of a
+ * run without batches is). The rows that have both sides go on. The others are collected
+ * and judged together by `report_join_mismatches()` once both inputs have ended, so that
+ * one error names every key without a partner and the side it was on, as Nextflow's own
+ * message named them all (audit item R77: judged one by one, only the first was reported,
+ * and a document under an unexpected name no longer showed both names). The channel that
+ * is returned ends only when that judgement has been made.
  *
  * Both channels must emit lists whose first element is the key.
  *
- * @param left  The first channel.
- * @param right The second channel.
- * @param what  What is being matched, for the error message ("Skyline documents and batches").
+ * @param left       The first channel.
+ * @param right      The second channel.
+ * @param left_name  What the first channel holds, in the plural, for the error message
+ *                   ("batches").
+ * @param right_name What the second channel holds ("final Skyline documents").
  * @return A channel of [key, left values..., right values...], as `join` emits.
  */
-def join_or_fail(left, right, String what) {
+def join_or_fail(left, right, String left_name, String right_name) {
     def wrap_values = { row -> [row[0], row.size() > 1 ? row[1..-1] : []] }
-    return left.map(wrap_values)
+    def joined = left.map(wrap_values)
         .join(right.map(wrap_values), remainder: true, failOnDuplicate: true)
-        .filter { key, left_values, right_values -> join_row_is_matched(key, left_values, right_values, what) }
-        .map { key, left_values, right_values -> [key] + left_values + right_values }
+        .branch { row ->
+            matched: row[1] != null && row[2] != null
+            unmatched: true
+        }
+    // The verdict emits nothing. It is mixed into the result so that the result does not end
+    // before the verdict is in: the steps after the join must not take "no more rows" for
+    // "nothing to do" and start on what they have while a mismatch is about to stop the run.
+    // (Seen when this was a side branch: with an ignored calibration failure a later step
+    // was started on an empty input and its error was printed in place of the mismatch.)
+    // `mix`, not `concat`: see "When a run stops" in SPECIFICATION.md.
+    def verdict = joined.unmatched.toList()
+        .flatMap { rows -> report_join_mismatches(rows, left_name, right_name); [] }
+    return joined.matched.map { row -> [row[0]] + row[1] + row[2] }.mix(verdict)
 }
 
 /**
- * Judge one row of `join_or_fail()`: true for a key found on both sides; for a key found on
- * one side only, an error on a healthy run and false (drop the row) on a run that is stopping.
+ * One line of the message of `report_join_mismatches()`. (A function, not a closure in a
+ * variable: Nextflow 26.04 does not compile a call of one.)
+ */
+def join_mismatch_line(key, List values, String here, String there) {
+    return "- key=${key} values=${values.join(', ')}: among the ${here}, with no partner among the ${there}".toString()
+}
+
+/**
+ * Judge the rows of `join_or_fail()` that have one side only: nothing to do when there are
+ * none or when the run is stopping, an error that names them all on a healthy run.
  *
  * A task that fails ends its process, and with it the channels after it, a moment *before*
  * Nextflow flags the run as stopping (in `TaskPollingMonitor.finalizeTask`, Nextflow 24.10 to
@@ -329,10 +355,13 @@ def join_or_fail(left, right, String what) {
  * appear before it is believed. A real mismatch is reported that much later, which costs
  * nothing: it can only be seen once both inputs have ended.
  *
- * @return true if the row has both sides.
+ * @param rows       Rows of [key, left values or null, right values or null].
+ * @param left_name  What the first input holds.
+ * @param right_name What the second input holds.
+ * @return true if there was nothing to report.
  */
-def join_row_is_matched(key, left_values, right_values, String what) {
-    if (left_values != null && right_values != null) {
+def report_join_mismatches(List rows, String left_name, String right_name) {
+    if (!rows) {
         return true
     }
     // Up to five seconds. (No loop statement: Nextflow 26.04's parser has none.)
@@ -352,12 +381,17 @@ def join_row_is_matched(key, left_values, right_values, String what) {
     if (stopping) {
         return false
     }
-    def present = left_values != null ? left_values : right_values
-    error "Join mismatch for the following entries: key=${key} values=${present.join(', ')}\n" +
-          "  Matching ${what}: nothing with this key arrived on the other side, so an earlier step " +
-          "did not produce what this one needs.\n" +
-          "  If the failure of a task was ignored (errorStrategy 'ignore'), that is the reason. " +
-          "Otherwise this is a defect in the workflow: please report it."
+    // The first input's keys first, each side in the order of its keys, so that the message
+    // is the same from run to run.
+    def left_only = rows.findAll { row -> row[1] != null }
+        .collect { row -> join_mismatch_line(row[0], row[1], left_name, right_name) }.sort()
+    def right_only = rows.findAll { row -> row[1] == null }
+        .collect { row -> join_mismatch_line(row[0], row[2], right_name, left_name) }.sort()
+    error "Join mismatch for the following entries:\n" +
+          (left_only + right_only).join('\n') + "\n" +
+          "  An earlier step did not produce what this one needs. If the failure of a task was " +
+          "ignored (errorStrategy 'ignore'), that is the reason. Otherwise this is a defect in " +
+          "the workflow: please report it."
 }
 
 /**

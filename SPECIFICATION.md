@@ -176,10 +176,12 @@ showed only `Unexpected error [InvocationTargetException]`, with the message in
 A `join` that needs every key on both sides is the same kind of check, made by Nextflow:
 with `failOnMismatch: true` it printed `Join mismatch for the following entries: ...` under
 the real message whenever a run stopped, because it was terminated with part of its input
-(audit item R23). Such a join is made with `join_or_fail(left, right, what)`
-(`modules/utils.nf`) instead, and a new one must be too. It still stops a healthy run when a
-key is on one side only (`test-diann-calibration-failure-ignored-skyline.config`), and says
-nothing when the run is stopping. Do not use `failOnMismatch`.
+(audit item R23). Such a join is made with
+`join_or_fail(left, right, left_name, right_name)` (`modules/utils.nf`) instead, and a new
+one must be too. It still stops a healthy run when a key is on one side only
+(`test-diann-calibration-failure-ignored-skyline.config`), with one error that names every
+such key and the side it was on (audit item R77), and says nothing when the run is
+stopping. Do not use `failOnMismatch`.
 
 When a run stops:
 

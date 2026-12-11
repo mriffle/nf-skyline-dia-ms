@@ -214,7 +214,7 @@ jobs:
           # The other direction: on a run that is NOT stopping, a key on one side of a join
           # only must still stop the run (an ignored calibration failure with Skyline on).
           - config: 'test-diann-calibration-failure-ignored-skyline.config'
-            expect: 'Join mismatch for the following entries: key='
+            expect: 'Join mismatch for the following entries:'
 
     steps:
     - name: Checkout repository

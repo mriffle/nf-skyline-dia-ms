@@ -59,7 +59,7 @@ workflow skyline {
                         .combine(skyline_document_name)
                         .map{ it, doc_name -> ["${get_final_skyline_doc_name(doc_name, it)}.sky.zip".toString(), it] },
                     final_skyline_file.map{ it -> [it.name, it] },
-                    'batches and final Skyline documents')
+                    'batches', 'final Skyline documents')
                 .map{ it -> [it[1], it[2]] }
 
             // Quantity tables: the precursor and protein quantities of every replicate of

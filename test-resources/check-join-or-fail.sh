@@ -8,7 +8,8 @@
 # It runs the small pipeline in test-resources/join-or-fail/ once per case and checks that
 #
 #   - matched rows come out exactly as Nextflow's own join emits them;
-#   - a key on one side only stops a healthy run with "Join mismatch ... key=<key>", so the
+#   - a key on one side only stops a healthy run with "Join mismatch ...", one error that
+#     names every such key and the side it was on (audit item R77), so the
 #     protection against a wiring defect is still there;
 #   - a duplicate key still stops the run;
 #   - when the run is being stopped for another reason (an error raised in a channel, a
@@ -85,10 +86,30 @@ if [ "${NEXTFLOW_JOIN:-}" != "1" ]; then
     wanted=$(printf 'ROW [a, 1, x, A]\nROW [b, 2, y, B]\nROW [null, 3, z, N]')
     if [ "$status" -ne 0 ]; then fail matched "expected exit status 0, got $status"
     elif [ "$rows" != "$wanted" ]; then fail matched "the joined rows are not the expected ones"
+    elif ! echo "$output" | grep -qF 'END after 3 rows'; then fail matched "the joined channel did not end after its three rows"
     else echo "ok   matched: three rows, as Nextflow's join emits them"; fi
 
-    expect_failure_with left-only  'Join mismatch for the following entries: key=c values=4, w'
-    expect_failure_with right-only 'Join mismatch for the following entries: key=d values=D'
+    expect_failure_with left-only  '- key=c values=4, w: among the left rows, with no partner among the right rows'
+    expect_failure_with right-only '- key=d values=D: among the right rows, with no partner among the left rows'
+    # One error names every key without a partner, the first input's first (audit item R77).
+    expect_failure_with both-sides 'Join mismatch for the following entries:'
+    for line in '- key=c values=4, w: among the left rows' '- key=e values=5, v: among the left rows' \
+                '- key=d values=D: among the right rows'; do
+        if ! echo "$output" | grep -qF -- "$line"; then fail both-sides "did not print: $line"; fi
+    done
+    if [ "$(echo "$output" | grep -c 'Join mismatch for the following entries')" -ne 1 ]; then
+        fail both-sides "expected the mismatch to be reported once"
+    fi
+    # The joined channel must not end before the mismatch is reported: a step after the
+    # join would take the end for "nothing more to do" and start on what it has.
+    for mismatch_case in left-only right-only both-sides; do
+        run "$mismatch_case"
+        if echo "$output" | grep -q '^END after'; then
+            fail "$mismatch_case" "the joined channel ended before the mismatch was reported"
+        else
+            echo "ok   $mismatch_case: the joined channel did not end before the error"
+        fi
+    done
     expect_failure_with duplicate  'Detected join operation duplicate emission'
 fi
 

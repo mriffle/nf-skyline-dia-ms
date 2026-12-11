@@ -67,7 +67,7 @@ workflow combine_file_hashes {
                     def elems = it.trim().split('\t')
                     tuple(elems[1], elems[0])
                 },
-                'final Skyline documents and their hashes')
+                'final Skyline documents', 'hashes of final Skyline documents')
             .map{ it -> tuple(it[0], it[1], it[3], it[2]) }
 
         // Combine files we need to calculate the hash of into a single channel
@@ -97,7 +97,7 @@ workflow combine_file_hashes {
         output_file_hash_ch = search_file_data.mzml_files
             .concat(search_file_data.raw_files)
             .concat(
-                join_or_fail(file_stat_files, calc_md5_hashes, 'result files and their MD5 hashes')
+                join_or_fail(file_stat_files, calc_md5_hashes, 'result files', 'MD5 hashes of result files')
                     .map{ it -> tuple(it[0], it[2], it[4], it[3]) }
             )
             .concat(search_file_data.search_files, skyline_doc_data)

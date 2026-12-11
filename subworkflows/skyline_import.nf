@@ -79,7 +79,7 @@ workflow skyline_import {
         batched_ms_file_ch = ms_file_ch.groupTuple()
 
         batched_input_files = join_or_fail(batched_skyd_file_ch, batched_ms_file_ch,
-                                           'imported chromatograms and MS files of each batch')
+                                           'imported chromatograms of each batch', 'MS files of each batch')
             .combine(skyline_document_name)
             .map{ batch_name, ms_files, skyd_files, document_name ->
                     [ms_files, skyd_files, get_skyline_doc_name_per_batch(document_name, batch_name)]

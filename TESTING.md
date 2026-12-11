@@ -346,7 +346,8 @@ test-resources/check-join-or-fail.sh           # NXF_VER picks the Nextflow vers
 It tests `join_or_fail()` (`modules/utils.nf`), the join the workflow uses where every key
 must be on both sides, on a small pipeline of its own (`test-resources/join-or-fail/`): the
 matched rows are the ones Nextflow's `join` emits; a key on one side only, and a duplicate
-key, stop a healthy run; and when the run is stopping for another reason (an error raised
+key, stop a healthy run; keys without a partner on both sides are all named in one error,
+each with its side (audit item R77); and when the run is stopping for another reason (an error raised
 in a channel, a task that fails under `terminate`, one that fails under `finish`) no
 `Join mismatch` is printed or logged (audit item R23). `NEXTFLOW_JOIN=1` runs the last three
 with Nextflow's own `join(failOnMismatch: true)` and expects the mismatch: that is how the
