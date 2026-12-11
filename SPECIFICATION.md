@@ -724,6 +724,22 @@ Converting Carafe's library, as seen in real runs (2026-12-04, EncyclopeDIA 2.12
 - searching a library predicted for a whole FASTA is slow: 24 to 30 minutes per file on
   4 CPUs with a 5,099-protein FASTA, against under a minute with a small `.blib` library
 
+EncyclopeDIA returns 0 after most failures (audit item R16; 2.12.30 and 3.0.0, each step made
+to fail by hand on 2026-12-11), so three steps check what was written before they end:
+
+- `ENCYCLOPEDIA_BLIB_TO_DLIB`, `ENCYCLOPEDIA_DLIB_TO_TSV` (both also run on the DIA-NN branch,
+  for a `.blib` or `.dlib` library) and `ENCYCLOPEDIA_CREATE_ELIB` stop the task when the
+  output file is missing or empty, and when the library has no entries
+- a library with no entries is what the `.blib` conversion writes, with exit status 0, when
+  the FASTA holds none of the library's peptides (the wrong FASTA, or a file that is not a
+  FASTA). The message names `fasta` and `spectral_library`. A FASTA that holds only some of
+  them still cuts the library down without any message but a line in the log
+- the entries of a `.dlib` or `.elib` are counted with `sqlite3`, which both EncyclopeDIA
+  images have. With an image that lacks it (`images.encyclopedia` is a parameter) that one
+  check is left out
+- `ENCYCLOPEDIA_SEARCH_FILE` has no such check: a search that fails returns 1
+- a script for a new EncyclopeDIA call needs the same checks: do not rely on its exit status
+
 ### DIA-NN branch
 
 Implemented in:

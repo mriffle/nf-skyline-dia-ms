@@ -4,6 +4,21 @@ def exec_java_command(mem) {
     return "java -Djava.aws.headless=true ${xmx} -jar /usr/local/bin/encyclopedia.jar"
 }
 
+// EncyclopeDIA's converters and its -libexport step return 0 after most failures (audit
+// item R16; EncyclopeDIA 2.12.30 and 3.0.0, each made to fail by hand):
+//   - an input they cannot read ("Encountered Fatal Error!" and a Java exception), or
+//     per-file results that -libexport does not find ("Can't find any representative
+//     jobs! Failing..."): exit status 0 and no output file;
+//   - a .blib converted with a FASTA that holds none of its peptides, or one that is not a
+//     FASTA: exit status 0 and a library with no entries, the only sign being a log line
+//     that so many entries "can't be linked to proteins" and "will be dropped". The TSV
+//     made from such a library is a header and nothing else.
+// ENCYCLOPEDIA_BLIB_TO_DLIB, ENCYCLOPEDIA_DLIB_TO_TSV and ENCYCLOPEDIA_CREATE_ELIB therefore
+// end with two checks: the file is there and not empty, and the library has an entry. A
+// .dlib or .elib is an SQLite file; its entries are counted with sqlite3, which both images
+// have. An image of the user's own may not, and then that one check is left out.
+// ENCYCLOPEDIA_SEARCH_FILE needs neither: the search returns 1 when it fails.
+
 process ENCYCLOPEDIA_SEARCH_FILE {
     publishDir params.output_directories.encyclopedia.search_file, pattern: "*.stderr", failOnError: true, mode: 'copy'
     publishDir params.output_directories.encyclopedia.search_file, pattern: "*.stdout", failOnError: true, mode: 'copy'
@@ -118,6 +133,19 @@ process ENCYCLOPEDIA_CREATE_ELIB {
         ${encyclopedia_params} \\
         > >(tee "${outputFilePrefix}.stdout") 2> >(tee "${outputFilePrefix}.stderr" >&2)
 
+    # EncyclopeDIA returns 0 after most failures
+    if [ ! -s '${outputFilePrefix}-combined-results.elib' ]; then
+        echo "EncyclopeDIA did not write ${outputFilePrefix}-combined-results.elib. Its log is above." >&2
+        exit 1
+    fi
+    if command -v sqlite3 > /dev/null; then
+        n_entries=\$(sqlite3 '${outputFilePrefix}-combined-results.elib' 'select count(*) from entries')
+        if [ "\$n_entries" -eq 0 ]; then
+            echo "${outputFilePrefix}-combined-results.elib has no entries: EncyclopeDIA did not identify a peptide in any of the MS files. Its log is above." >&2
+            exit 1
+        fi
+    fi
+
     # get EncyclopeDIA version info
     ${exec_java_command(task.memory)} --version > version.txt || echo "encyclopedia_version_exit=\$?"
     echo "encyclopedia_version=\$(cat version.txt| awk '{print \$4}')" > encyclopedia_version.txt
@@ -159,6 +187,19 @@ process ENCYCLOPEDIA_BLIB_TO_DLIB {
         -i ${blib} \\
         -f ${fasta} \\
         > >(tee "encyclopedia-convert-blib.stdout") 2> >(tee "encyclopedia-convert-blib.stderr" >&2)
+
+    # EncyclopeDIA returns 0 after most failures
+    if [ ! -s "${blib.baseName}.dlib" ]; then
+        echo "EncyclopeDIA did not convert the spectral library (.blib to .dlib). Its log is above." >&2
+        exit 1
+    fi
+    if command -v sqlite3 > /dev/null; then
+        n_entries=\$(sqlite3 "${blib.baseName}.dlib" 'select count(*) from entries')
+        if [ "\$n_entries" -eq 0 ]; then
+            echo "The converted spectral library has no entries. EncyclopeDIA drops a library entry whose peptide is not in the FASTA file, and it dropped all of them: check that the FASTA file (fasta) is the one the spectral library (spectral_library) was made with." >&2
+            exit 1
+        fi
+    fi
     """
 
     stub:
@@ -187,9 +228,9 @@ process ENCYCLOPEDIA_BLIB_TO_DLIB {
 // precursors (5.7 GB): every entry converted, 1,677,600 of them with +79.966331, the
 // fragments with a neutral loss kept, in under two minutes within a 10 GB heap.
 // As a safeguard for any other name, the script fails the task when the .dlib holds a
-// `[+0.0]`, because the library would be wrong. The .dlib is an SQLite file and the image
-// has no sqlite3, so the check is a `grep` for the text: SQLite stores the modified sequence
-// as plain text.
+// `[+0.0]`, because the library would be wrong. The .dlib is an SQLite file, and the check
+// is a `grep` for the text: SQLite stores the modified sequence as plain text. (This comment
+// used to say that the image has no sqlite3. It has, 3.7.17; the check was left as it is.)
 process ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB {
     publishDir params.output_directories.encyclopedia.convert_carafe, failOnError: true, mode: 'copy'
     label 'process_medium'
@@ -263,6 +304,17 @@ process ENCYCLOPEDIA_DLIB_TO_TSV {
         -o "${dlib.baseName}.tsv" \\
         -i ${dlib} \\
         > >(tee "encyclopedia-convert-dlib.stdout") 2> >(tee "encyclopedia-convert-dlib.stderr" >&2)
+
+    # EncyclopeDIA returns 0 after most failures
+    if [ ! -s "${dlib.baseName}.tsv" ]; then
+        echo "EncyclopeDIA did not convert the spectral library (.dlib to .tsv). Its log is above." >&2
+        exit 1
+    fi
+    n_lines=\$(head -n 2 "${dlib.baseName}.tsv" | wc -l)
+    if [ "\$n_lines" -lt 2 ]; then
+        echo "The converted spectral library has no entries: the .dlib library it was made from has none." >&2
+        exit 1
+    fi
     """
 
     stub:

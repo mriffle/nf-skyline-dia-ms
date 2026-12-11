@@ -874,9 +874,10 @@ A run is good when all of these hold:
    For one that should: the difference is the one you intended, and you can say why.
 
 When a run fails, `out/<case>/failed-task/` has the task's `.command.sh` (the rendered
-script: read it, it is the thing under test) and its logs. Several tools exit 0 after
-failing (audit item R16), so "Missing output file(s)" usually means the tool's own log has
-the real error.
+script: read it, it is the thing under test) and its logs. Some tools exit 0 after
+failing, so "Missing output file(s)" usually means the tool's own log has the real error.
+(EncyclopeDIA's converters and its combine step did; since 2026-12-11 their scripts check
+what was written and say so, audit item R16.)
 
 ## 7. Comparing a change against main
 
