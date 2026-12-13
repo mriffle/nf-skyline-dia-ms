@@ -88,6 +88,7 @@ passed. They are described in [section 6](#6-real-runs).
 | A change to `DIANN_ASSEMBLE_LIBRARY` or `DIANN_SUMMARY` that could make them need an MS file | the scenario above that runs them, `+ copy-staging` |
 | Run times, memory, or anything that depends on library size or file count | `pdc + pdc6-full-fasta` (six files, full FASTA), one workflow at a time |
 | `CASCADIA_*`, `BLIB_BUILD_LIBRARY` (cascadia) | `cascadia` (`+ cascadia-gpu`) |
+| `OSPREY_*` (`OSPREY_PREDICT_LIBRARY`, `OSPREY_SCORE`, `OSPREY_FIRST_PASS_FDR`, `OSPREY_RESCORE`, `OSPREY_SECOND_PASS_FDR`) | `local + osprey`; add `vendor-raw` for Osprey reading the `.raw` files (the symlink workaround for Thermo's reader), `one-file` for a run list of one, `library-blib` for a library of the user's (no prediction, no `--decoys-in-library`). Run with `NFDIA_TEST_CPUS=16 NFDIA_TEST_MEMORY=32.GB`, or the machine caps cut the steps down |
 | `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` for the CPU image; `+ carafe-gpu` for the GPU image and the container's GPU options (minutes instead of 20 to 30, so use it when the machine has a GPU and the change is not about the CPU image); `+ carafe-gpu + skip-skyline + apptainer` for the Apptainer options. See [Carafe and GPUs](#carafe-and-gpus) |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
 | `SKYLINE_EXPORT_QUANT_REPORT`, `WRITE_QUANT_TABLES` (the quantity tables) | Every scenario that makes a document; `local no-search` is the quickest. `local-batches no-search` gives the second step two reports |
@@ -160,13 +161,13 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 71 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 28 negative
+`.github/workflows/push-stub-run.yml` is the suite: 78 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 36 negative
 cases that must fail with a given message (two of them must also *not* print or log a given
 text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
 warning, and two checks that are scripts (the [resource-caps check](#the-resource-caps-check)
 and the [join check](#the-join-check)), all on Nextflow 24.10.5,
-25.10.4 and 26.04.6, plus the quoting check and the calibration-parser test. That is 314 jobs.
+25.10.4 and 26.04.6, plus the quoting check and the calibration-parser test. That is 359 jobs.
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -693,6 +694,7 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local apptainer` | The whole `local` scenario under Apptainer: msconvert (give it an empty mzML cache), DIA-NN, the Skyline steps. | 7 min cold with `diann-tolerances-pdc-181` and an empty mzML cache, 3 of them pulling and converting three images (1.6 GB) (2026-12-06) | `MATCH` against the Docker run of the same scenario; the new mzML files byte-identical to the ones in the Docker cache; no `.mzML` or `.skyd` in the host's `/tmp` and no `.wine-tmp.*` left in a work directory. See [Apptainer](#apptainer) |
 | `local carafe carafe-gpu skip-skyline apptainer` | Carafe on the GPU under Apptainer; on WSL2 that is `--nv` plus the two options for the Windows driver libraries. No Skyline steps (to save time; they run under Apptainer). | 16 min the first time, 10 of them Nextflow pulling and converting three images (3.6 GB, kept in `$NFDIA_TEST_HOME/apptainer`); Carafe 2.9 min | exit 0; `carafe/` and `diann/` and no `skyline/`; `carafe.stdout` has `GPU is enabled!`; the library is byte-identical to the Docker GPU run's |
 | `local carafe carafe-encyclopedia` | EncyclopeDIA searching the library Carafe makes, with no `spectral_library`: `ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`, then three searches of a library predicted for the whole FASTA. | 36 min in a lane where Carafe's three steps were cached (conversion 40 to 50 s and 4.9 GB; each search 27 to 33 min, three at once on 4 CPUs each); about 50 min without | `final.sky.zip` holding `wide-combined-results.elib`, 1,212 proteins and 8,455 peptides; `encyclopedia/convert-carafe/carafe_spectral_library.dlib` with 845,627 entries; no `diann/` directory |
+| `local osprey` (`+ vendor-raw`, `+ one-file`, `+ library-blib`) | Osprey: library prediction from the FASTA, then the split search (per-file scoring, first-pass FDR, per-file re-scoring, second-pass FDR); Skyline imports `osprey.blib`. Needs `NFDIA_TEST_CPUS=16 NFDIA_TEST_MEMORY=32.GB`: the prediction step asks for 16 CPUs and 32 GB. | 701 s cold with the mzML cached, 26 tasks (2026-12-13): prediction 4.4 min at 20 GB, scoring 2.5 to 4 min per file, the rest under 40 s a step | `final.sky.zip` holding `osprey.blib`; 1,063 proteins, 7,536 peptides, 8,183 precursors (`+ vendor-raw` 1,069 / 7,588 / 8,237; `+ one-file` 844 / 5,398 / 5,898; `+ library-blib` 1,163 / 7,096 / 7,659). `osprey/osprey.predicted.blib` is 1.65 GB |
 | `cascadia cascadia-gpu` | Cascadia de novo search of two four-minute files, scan-number fix, `.blib`, FASTA. | 8 min with a GPU (3.7 min per file) | `final.sky.zip` holding `lib.blib`; a few dozen peptides (26 here) |
 | `panorama-public` | The two Panorama Public steps on one MS file (316 MB), then stop. | 24 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-public` (delete it afterwards) |
 | `gpf` | Real narrow-window data from Panorama Public: both public Panorama steps, msconvert with demultiplexing, the DIA-NN narrow-window (subset library) search, then the wide files. | 20 min cold before the DIA-NN restructuring of 2026-12, of which 1 min download (3.8 GB) and about 10 min conversion; 8 to 12 min with the downloads and mzML cached (36 tasks then, 8 of them calibration) | `final.sky.zip` with three `…MMCC_N01_…` replicates; `diann/subset_library/subset_library.tsv.speclib` |

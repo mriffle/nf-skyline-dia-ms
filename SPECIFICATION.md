@@ -29,7 +29,7 @@ The workflow is designed for DIA proteomics runs that may start from:
 - wide-window quantification data
 - optional narrow-window / GPF data for chromatogram-library generation
 - a FASTA
-- a spectral library, or no spectral library for DIA-NN prediction
+- a spectral library, or no spectral library for DIA-NN or Osprey prediction
 - optional replicate metadata
 - local files, Panorama WebDAV locations, or PDC study data
 
@@ -59,7 +59,7 @@ The implementation standardizes:
   reporting, Panorama upload, and provenance.
 
 - `modules/`
-  Individual process wrappers for DIA-NN, EncyclopeDIA, Skyline, msconvert, Panorama,
+  Individual process wrappers for DIA-NN, EncyclopeDIA, Osprey, Skyline, msconvert, Panorama,
   PDC, Cascadia, Carafe, the quantity tables, QC tooling, and file statistics.
 
 - `conf/`
@@ -106,10 +106,11 @@ The implementation standardizes:
   before the Panorama authentication check, which is the first code to read the directories
 - rejects `use_vendor_raw` when `search_engine` is EncyclopeDIA or Cascadia. `use_vendor_raw`
   skips msconvert for every engine (`get_ms_files` and `get_pdc_files` do not look at the
-  engine), but only DIA-NN and Skyline read vendor raw files. Without this guard an
+  engine), but only DIA-NN, Osprey and Skyline read vendor raw files. Without this guard an
   EncyclopeDIA run failed in the search step and a Cascadia run handed raw files to a tool
-  that reads mzML. It is allowed with DIA-NN and with `search_engine = null`, where Skyline
-  alone reads the files, and it is not checked under `msconvert_only`, where no search runs.
+  that reads mzML. It is allowed with DIA-NN, with Osprey (Thermo `.raw` only; Bruker input
+  is refused for Osprey by the allow-list of section 3) and with `search_engine = null`, where
+  Skyline alone reads the files, and it is not checked under `msconvert_only`, where no search runs.
   Checked before the two guards below: `msconvert.do_demultiplex` is true by default, and
   being told to turn it off would be the wrong advice for these engines. The config GUI has
   the same rule (`vendor-raw-engine` in its `crossFieldRules.ts`)
@@ -124,10 +125,19 @@ The implementation standardizes:
   whole. The same function warns when a `diann.chrom_lib_*` value is set without
   `chromatogram_library_spectra_dir`. The config GUI has the same rule
   (`diann-search-params-managed-flags` in its `crossFieldRules.ts`)
+- rejects, for Osprey searches (`search_engine` is `osprey`, not `msconvert_only`), what an
+  Osprey search cannot run with (`check_osprey_params` in `main.nf`; see "Osprey branch"): an
+  option in `osprey.search_params` that has a parameter of its own, that the workflow passes
+  itself or that belongs to library prediction; an option in `osprey.library_params` that is
+  not a prediction option; `chromatogram_library_spectra_dir`; a `spectral_library` that is
+  not a `.blib`, `.tsv` or `.parquet` (unless Carafe makes the library); and
+  `osprey.fragment_tolerance` without `osprey.fragment_unit` or the other way round. The
+  config GUI has none of these rules yet (2026-12-13)
 - rejects `msconvert.do_demultiplex` when `use_vendor_raw` is set. Demultiplexing overlapping
   (staggered) DIA windows is done by msconvert's `demultiplex` filter, but `use_vendor_raw`
-  skips msconvert and hands the raw files to DIA-NN and Skyline, neither of which demultiplexes
-  them. Without this guard the run completed normally and silently quantified
+  skips msconvert and hands the raw files to DIA-NN (or Osprey) and Skyline, none of which
+  demultiplexes them (Osprey can, with `--demux`, which the workflow does not use; see
+  "Osprey branch"). Without this guard the run completed normally and silently quantified
   non-demultiplexed spectra. Checked before the `msconvert_only` guard below, so a config
   setting all three flags reports the conflict that changes results.
 - rejects `use_vendor_raw` when `msconvert_only` is set, since skipping msconvert leaves an
@@ -273,10 +283,11 @@ For non-PDC runs, `get_ms_files`:
   "Checks inside channels")
 - enforces that all matched files have one MS-file type
 - enforces a caller-supplied `allowed_extensions` allow-list, so engine/format
-  incompatibilities (e.g., Bruker `.d.zip` with EncyclopeDIA or Cascadia) fail fast
+  incompatibilities (e.g., Bruker `.d.zip` with EncyclopeDIA, Cascadia or Osprey) fail fast
   with a clear error instead of an opaque tool-internal failure later. `main.nf`
   derives the allow-list from `params.search_engine`:
-  - `'encyclopedia'`, `'cascadia'` → `['raw', 'mzML']`
+  - `'encyclopedia'`, `'cascadia'`, `'osprey'` → `['raw', 'mzML']`. Osprey can read a Bruker
+    `.d` directory but ignores its ion mobility, so it is refused for Osprey too
   - `'diann'`, `null` (no-search), or `params.msconvert_only == true` → `['raw', 'mzML', 'd.zip']`
 - resolves one of:
   - `.mzML`
@@ -406,7 +417,7 @@ Additional behavior:
 Constraints:
 
 - when `pdc.study_id` is set and `msconvert_only` is `false`, `search_engine` must be `'diann'`.
-  EncyclopeDIA, Cascadia, and no-search mode are rejected at startup with an informative error.
+  EncyclopeDIA, Cascadia, Osprey and no-search mode are rejected at startup with an informative error.
   `msconvert_only` runs are exempt because no search executes.
 
 Relevant files:
@@ -576,6 +587,9 @@ Current Carafe behavior:
 - the output library format is chosen from `params.search_engine`
   - `diann` if the search engine is DIA-NN
   - `diann` by default when `search_engine == null`
+  - `diann` if the search engine is Osprey, which reads DIA-NN `.tsv` libraries. Osprey is
+    mapped to `diann` in `workflows/carafe.nf`, before `run_carafe` is called, not in the
+    `CARAFE` process, whose script would change and make a resumed run repeat Carafe
   - Encyclopedia-style output for other search engines
 
 Carafe's image and device (`modules/carafe.nf`):
@@ -625,7 +639,9 @@ Carafe's library and the search engines:
 - the search-engine branches learn that the library they are handed is Carafe's from
   `carafe_library_requested()` (`modules/utils.nf`), not from `params.spectral_library`,
   which may be unset or may name a library Carafe's has replaced
-- DIA-NN reads Carafe's library (`-lf_type diann`) as it is
+- DIA-NN reads Carafe's library (`-lf_type diann`) as it is, and so does Osprey (searched as a
+  library of the user's: no prediction, Osprey adds the decoys). Covered by
+  `test-osprey-carafe.config`; not run for real as of 2026-12-13
 - EncyclopeDIA cannot: Carafe's library for it (`-lf_type encyclopedia`) is a tab-separated
   table, and EncyclopeDIA 2.12.30 stops with "Can't read library file type". The EncyclopeDIA
   branch converts it to a `.dlib` first (`ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`; see that branch).
@@ -643,12 +659,13 @@ Relevant files:
 
 ### 10. DIA search dispatch
 
-`workflows/dia_search.nf` routes execution to one of four branches:
+`workflows/dia_search.nf` routes execution to one of five branches:
 
 - no-search
 - EncyclopeDIA
 - DIA-NN
 - Cascadia
+- Osprey
 
 The shared output contract is:
 
@@ -1079,6 +1096,266 @@ Practical note:
 
 - the workflow always feeds Cascadia mzML: `use_vendor_raw` is rejected at startup with
   Cascadia (and with EncyclopeDIA), see section 1
+
+### Osprey branch
+
+Implemented in:
+
+- `subworkflows/osprey/main.nf`
+- `modules/osprey.nf`
+- `check_osprey_params()` and `osprey_option_tokens()` in `main.nf` (startup checks)
+
+Osprey is the DIA search engine of ProteoWizard (`pwiz_tools/Osprey`), C# on .NET 10. It runs
+natively in `images.osprey` (see "Containers and External Programs"). The user-facing account,
+with the reasons, is `docs/source/osprey.rst`. What was learned about the image before the
+workflow was written is in `$NFDIA_TEST_HOME/osprey-dev/FINDINGS.md` (2026-12-13).
+
+Behavior:
+
+- requires `params.fasta` (checked in the subworkflow)
+- a library from the user (`spectral_library`: `.blib`, DIA-NN `.tsv` or DIA-NN 2 `.parquet`)
+  or from Carafe (`carafe_library_requested()`) is searched as it is: Osprey adds a reversed
+  decoy for each target, and the search steps get no library flag. `osprey.library_params`
+  plays no part then
+- otherwise `OSPREY_PREDICT_LIBRARY` predicts `osprey.predicted.blib` from the FASTA
+  (AlphaPeptDeep and Chronologer, on the CPU, in Osprey), with `osprey.library_params`. That
+  library holds the decoys beside the targets, so every search step gets
+  `--decoys-in-library`
+- searches every MS file of every batch in one search with one library; batch mode is
+  supported, with a Skyline document per batch, as on the DIA-NN branch
+- the library Skyline imports is `osprey.blib`, written by `OSPREY_SECOND_PASS_FDR`: one
+  `RefSpectra` row per precursor that passed the experiment-level FDR, with each run's peak
+  boundaries in `RetentionTimes`, which Skyline uses. Its spectra are the searched library's,
+  not observed ones. There is no `BLIB_BUILD_LIBRARY` step
+- the FASTA handed on for Skyline is `params.fasta`
+- a single MS file runs the same steps (the FDR steps get a run list of one)
+- no narrow-window (chromatogram library) search, no PDC branch, no Bruker input: all
+  refused at startup
+
+Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engine` is
+`osprey` and not `msconvert_only`):
+
+- `osprey.search_params` may not hold an option that has a parameter of its own (the message
+  names the parameter: `--resolution`, `--fragment-tolerance`, `--fragment-unit`,
+  `--run-fdr`, `--experiment-fdr`, `--protein-fdr`, `--fdr-level`, `--shared-peptides`), an
+  input, output or step option or one the workflow passes itself (`-i`, `-l`, `-o`,
+  `--fasta`, `--task`, `--threads`, `--output-dir`, `--cache-dir`, `--parallel-files*`,
+  `--spectra-cache`, `--demux` and the rest of the list in the
+  function), or a library-prediction option (the message says to move it to
+  `osprey.library_params`)
+- `osprey.library_params` may not hold any of the first two kinds, `--device` (the step
+  passes `--device cpu`) or `--decoys-in-library`
+- `--decoys-in-library` is allowed in `osprey.search_params`: it is how a library that holds
+  decoys already (`osprey.predicted.blib` from an earlier run) is searched. With a predicted
+  library the workflow adds it itself, once
+- `chromatogram_library_spectra_dir` is refused
+- `spectral_library` must end in `.blib`, `.tsv` or `.parquet`, unless Carafe makes the
+  library
+- `osprey.fragment_tolerance` and `osprey.fragment_unit` are set together or not at all
+- tokens are compared whole; `--name=value` is read as `--name`, and underscores in a long
+  option as hyphens, as Osprey's own parser reads them
+- negative stub configs: `test-osprey-search-params-*.config`,
+  `test-osprey-fragment-tolerance-no-unit.config`, `test-osprey-chromatogram-library.config`,
+  `test-osprey-library-dlib.config`, `test-osprey-dzip.config`,
+  `test-osprey-vendor-raw-demultiplex.config`
+
+The search is split at Osprey's own stage boundaries (`--task`), one process per stage. `S` is
+the search flag string (`osprey_search_flags()`: the seven parameters, then
+`osprey.search_params`), `L` the library flag (`--decoys-in-library` or nothing):
+
+| Process | `--task` | Given | Writes | cpus | memory | time |
+|---|---|---|---|---|---|---|
+| `OSPREY_PREDICT_LIBRARY` (once, only without a library) | `PredictLibrary` | FASTA, `osprey.library_params` | `osprey.predicted.blib` | 16 | `32 GB * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_SCORE` (per MS file) | `PerFileScoring` | one MS file, library, `L`, `S` | `<stem>.scores.parquet`, `<stem>.calibration.json`, `<stem>.1st-pass.model.json` | 16 | `max(16 GB, 1.25 x (MS file + library)) * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_FIRST_PASS_FDR` (once) | `FirstPassFDR` | MS file **names**, every run's three files, library, `L`, `S` | `osprey.1st-pass.consensus.json`, `osprey.1st-pass.fdr_experiment.bin`, `osprey.1st-pass.retained_base_ids.bin` | 8 | `max(16 GB, 1.5 x scoring files) * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_RESCORE` (per MS file) | `PerFileRescoring` | one MS file with its three files (`join_or_fail` on the file name), the three first-pass files (a value channel), library, `L`, `S` | `<stem>.scores-reconciled.parquet`, `<stem>.reconciliation.json`, `<stem>.ms_file_stats.txt` | 8 | as `OSPREY_SCORE` | `8.h * task.attempt` |
+| `OSPREY_SECOND_PASS_FDR` (once) | `SecondPassFDR` | MS file names, every run's two files, the three first-pass files, library, `L`, `S` | `osprey.blib`, `osprey_version.txt`, `output_file_stats.txt` | 8 | `max(16 GB, 4 x re-scoring files) * task.attempt` | `8.h * task.attempt` |
+
+`<stem>` is the MS file name without its extension (`ms_file.baseName`), which is how Osprey
+names a run's files and how the FDR steps look for them. Every step is given
+`-o osprey.blib --output-dir . --cache-dir . --threads ${task.cpus}`: Osprey names the
+experiment's files after `-o`, which must be the same in every step, and without
+`--output-dir` it writes beside its input. `OSPREY_PREDICT_LIBRARY` also gets `--device cpu`,
+has the `error_retry` label (up to three attempts), sets `DOTNET_GCgen0size=0x40000000` (see
+below) and keeps its `TMPDIR` in the task directory.
+
+Rules every script keeps (the header of `modules/osprey.nf` says the same):
+
+- **the same library and the same flags in every step.** Osprey stamps a hash of the search
+  options and of the library into each file it writes, and the two FDR steps refuse a file
+  whose hash differs. `S` is built once in the subworkflow and handed to all four search
+  steps; `L` likewise. Verified with the image: what must be identical is the library file
+  (name, size, modification time), the `-o` name and every search, FDR, decoy and digest
+  option; the absolute `--output-dir`/`--cache-dir` and the form of the `-i` path may differ
+- **a sorted run list.** Osprey's result depends on the order of the runs, and both FDR
+  steps must get the same order. The names are sorted in the channel
+  (`ms_file_ch.map { it.name }.toSortedList()`; a `val` list is hashed in order, so an
+  unsorted one would make `-resume` repeat the steps) and again in the script
+  (`osprey_run_list_script()`, which writes `runs.txt` for `--input-list`, independent of the
+  locale). The FDR steps do not need the MS files: Osprey accepts names of absent files there
+  (verified)
+- **every run's files are present before an FDR step starts** (`osprey_run_files_check_script()`,
+  script and stub). Osprey reads a run's calibration file only if it exists, and a missing one
+  changes the result without an error
+- **no symlink reaches Osprey.** Osprey 26.1.1.346 identifies the library by the `FileInfo`
+  of the path it is given, which for a symlink is the link's own (made when the task
+  starts), so each task would see a different library and the FDR steps would refuse the
+  results ("scored against a different spectral library"); it checks the size of the files one
+  step hands the next the same way and calls a symlinked one "missing or unreadable"; and
+  Thermo's reader fails on a symlinked `.raw` file ("Thermo RAW file reports IsError";
+  symlinked mzML is fine). So the library is given as the path the link resolves to
+  (`osprey_library_path_script()`, which also stops on a missing or empty library), with
+  `--cache-dir .` so that what Osprey derives from it (a `.tsv` library is converted to
+  `<name>.tsv.blib` in every step) stays in the task directory and is never written beside
+  the file it resolves to; the MS file likewise, unless the file it resolves to has another
+  name, which would change the run's name, and then a hard link or copy under
+  `osprey-input/` (`osprey_ms_file_path_script()`); and the files from earlier steps are
+  replaced by hard links, or by copies with `cp -p` where a hard link cannot be made (another
+  file system, another Docker mount; `osprey_relink_script()`). Osprey never writes to its
+  inputs. `vendor_raw_copy` and `stageInMode` play no part. To be reported to Osprey's
+  authors (`nf-skyline-dia-ms-test/osprey-dev/FINDINGS.md`); the workarounds can go with a fixed Osprey
+- **`DOTNET_PROCESSOR_COUNT=${task.cpus}`.** .NET sizes its thread pool and its server
+  garbage collector by the processors it can see, and under Docker's CPU shares (Nextflow's
+  default) that is the whole machine: under `--cpu-shares` Osprey logged `Threads: 64`
+  (tested with the image; `--cpus` and `--cpuset-cpus` are respected)
+- **exit status.** Any status but 0 fails the task. Osprey's 2 means it wrote an `Error:` line
+  and carried on (an unreadable `osprey.1st-pass.fdr_experiment.bin` does that). Under the
+  default error strategy (`conf/base.config`) only the prediction step is retried for it
+- the log goes through `> >(tee x.stdout) 2> >(tee x.stderr >&2)`. Osprey writes its log to
+  standard error; the `.stdout` files are empty in a good run
+
+Published layout (`params.output_directories.osprey`, `<result_dir>/osprey/`):
+
+| Location | Contents |
+|---|---|
+| `osprey/` | `osprey.blib`; `osprey.predicted.blib` and `osprey-predict-library.{stdout,stderr}` when predicted; `osprey-second-pass-fdr.{stdout,stderr}`, `osprey_version.txt`, `output_file_stats.txt` |
+| `osprey/logs/` | `<stem>.score.{stdout,stderr}`, `<stem>.rescore.{stdout,stderr}`, `osprey-first-pass-fdr.{stdout,stderr}` |
+
+The intermediate files (per-run parquet and JSON files, the three first-pass files, the
+per-file `ms_file_stats.txt`) are not published.
+
+Panorama upload: `search_files` is `osprey.blib`, the second-pass logs and, when predicted,
+the predicted library and its logs, all to `results/osprey/`
+(`test-osprey-panorama-upload.uploads.tsv`). The per-file and first-pass logs, the version
+file and `output_file_stats.txt` are not uploaded.
+
+File checksums: `OSPREY_RESCORE` records each MS file's name, md5 and size, as
+`DIANN_SECOND_PASS` does, and `search_file_stats` is the second-pass step's
+`output_file_stats.txt` (the row for `osprey.blib`) `mix`ed with those records (`mix`, not
+`concat`: see `search_and_summarise.nf`). `get_search_file_dir()` in
+`subworkflows/combine_file_hashes.nf` gives `osprey` its directory.
+
+Run details: `osprey_version.txt` holds `osprey_version=<version>`, taken from
+`osprey --version` (`Osprey v26.1.1.346 (4293c73038)`) by the second-pass step.
+
+Task names: `dia_search:osprey:OSPREY_PREDICT_LIBRARY`, `dia_search:osprey:OSPREY_SCORE`,
+`dia_search:osprey:OSPREY_FIRST_PASS_FDR`, `dia_search:osprey:OSPREY_RESCORE`,
+`dia_search:osprey:OSPREY_SECOND_PASS_FDR`.
+
+Design decisions and their reasons:
+
+- **The split, not one Osprey process.** Osprey's author documents that the split gives the
+  same library as one process (pwiz `pwiz_tools/Osprey/README.md`, "Notes that matter for a
+  workflow engine"), and with the image it gave the same library content as one process with
+  the predicted library and with a DIA-NN `.tsv` library, and for one file. Scoring is the
+  long stage (about five minutes per Astral file on 32 threads, from the author's
+  measurements) and as a per-file task it runs for many files at once, across machines under
+  SLURM; a per-file task needs the memory of one file, not of the experiment; a resumed run
+  repeats only what did not finish
+- **Prediction as a process of its own, then `-l osprey.predicted.blib --decoys-in-library`**,
+  rather than `--fasta` on every step (Osprey's documented cluster form, which then stages the
+  predicted library in each step anyway). Both gave the same content with the image
+- **No spectra cache** (`--spectra-cache` refused). Re-scoring reads the MS file again, which
+  is what one Osprey process does too since 26.1.1.346, whose default is no cache. A cache
+  would be written where no later step reads it, and is about 70% of the size of an Astral
+  `.raw` file
+- **No `--demux`** (refused). Demultiplexing is msconvert's (`msconvert.do_demultiplex`), as
+  for every engine. Osprey's demultiplexer writes `<stem>.demux.spectra.bin` cache files that
+  do not survive the hand-off between the steps
+- **The default `osprey.library_params` matches the default Skyline template** (trypsin, one
+  missed cleavage, carbamidomethyl C, no variable modification, charges 2 and 3) and the
+  length range of `diann.fasta_digest_params` (8 to 30), for the reason given for the DIA-NN
+  digest: a precursor the template does not allow is searched and then dropped from the
+  document. Osprey's own defaults (two missed cleavages, 7 to 35, oxidized M) predicted
+  4,121,980 precursors for `human_sp_q4.fasta`; the workflow's predict 1,163,900 (targets and
+  decoys). The instrument is left at Osprey's default (Eclipse, NCE 27); a comment beside the
+  default in `nextflow.config` says to add `--ms-instrument` and `--nce`
+- **The search parameters' defaults are Osprey's own.** `osprey.resolution = 'auto'`: each
+  per-file step measures its own file, and the FDR steps read the resolution "from the search
+  settings recorded in" a run's scores file (their logs, 2026-12-13)
+- **Bruker refused.** Osprey reads a `.d` with Bruker's Linux library but reads no
+  ion-mobility dimension at all, which leaves it no sensible way to search timsTOF data
+- **`DOTNET_GCgen0size=0x40000000` in the prediction step, and `error_retry`.** Large
+  predictions crash in libtorch (`Expected false to be true ... toFloat`, exit 1): with
+  Osprey's defaults on `human_sp_q4.fasta`, three of three attempts at 8 threads, at 31%, 66%
+  and 96% after 9, 29 and 57 minutes. The cause is a temporary `Scalar` that TorchSharp
+  0.106.0's finalizer can free during a native call (in TorchSharp's source, unfixed on its
+  main branch; that this is what crashes is inferred). Fewer gen0 collections leave it fewer
+  chances: with the setting, at 16 threads, the same prediction completed once (1,758 s,
+  peak RSS 29.3 GB against about 6 GB). Predictions of 1,380 and 261,164 precursors never
+  crashed. A crash leaves nothing to resume from, so the step is retried
+- **Resources**, from the Astral benchmark below: scoring is the long step and stops gaining
+  much beyond 16 threads (one `.raw` file is read on one thread); re-scoring and the FDR steps
+  keep 3 to 5 cores busy, so they ask for 8. .NET's collector works within a memory cap, so
+  the memory requests are floors with some headroom, not peaks: an Astral scoring task held
+  24.5 GB with no cap and 16.5 GB under 16 GB, at the same speed. All requests are cut down to
+  `max_cpus` / `max_memory`, 8 and 12 GB on the `standard` and `slurm` profiles, and 12 GB is
+  too little for Astral data against a whole-proteome library (scoring ran out of memory), so
+  `warn_about_osprey_memory_cap()` warns at startup when the cap is under 16 GB. The
+  per-step comments in `modules/osprey.nf` hold the measurements
+
+Known gaps:
+
+- `osprey.predicted.blib` given back as `spectral_library` needs `--decoys-in-library` in
+  `osprey.search_params` (it holds decoys, and Osprey refuses such a library without the flag;
+  Osprey's source). Run for real in the Astral benchmark below
+- no GPU prediction: the image is built without the CUDA libtorch packages, and the
+  prediction step passes `--device cpu`
+- the config GUI does not know Osprey yet (2026-12-13)
+- a search of Thermo `.raw` files is not exactly reproducible: two runs of `local + osprey +
+  vendor-raw` on the final code and the code before it, with libraries of the same content,
+  gave 7,902 and 7,894 library spectra (documents 8,237 and 8,229 precursors). The same files
+  as mzML gave identical libraries twice, and the four Astral `.raw` runs agreed exactly. An
+  Osprey matter (in `nf-skyline-dia-ms-test/osprey-dev/FINDINGS.md`); compare `.raw` runs with a
+  tolerance
+
+As seen in real runs (2026-12-13, Nextflow 26.04.6, `quay.io/protio/osprey:26.1.1.346`, the
+three `.raw` files of the `local` scenario, `human_sp_q4.fasta`, 16 CPUs and 48 GB, before
+the resource requests were set from the Astral benchmark):
+
+- `local + osprey` (mzML): 26 tasks, 701 s; the document had 1,063 proteins, 7,536 peptides
+  and 8,183 precursors, and `osprey.blib` 7,847 spectra. Prediction: 1,163,900 precursors
+  in 4.4 min, 20 GB peak, 16 CPUs; `osprey.predicted.blib` 1.65 GB. Scoring about 2.5 to 4
+  min per file at 5 to 6 GB; each FDR and re-scoring step under 40 s at about 2 GB
+- `local + osprey + vendor-raw`: 1,069 proteins, 7,588 peptides, 8,237 precursors
+- `local + osprey + one-file`: 844, 5,398, 5,898
+- `local + osprey + library-blib` (the DIA-NN `.blib` of the test cache): 1,163, 7,096, 7,659
+- DIA-NN 2.3.0 on the same three files: 1,326 proteins and 11,266 precursors. Osprey found
+  about 73% of DIA-NN's precursors, with its default instrument model (Eclipse, NCE 27) for
+  these Orbitrap files; not investigated
+- `local + osprey + carafe + carafe-gpu`: 1,198 proteins, 8,960 peptides, 9,681 precursors
+  (Osprey searching Carafe's DIA-NN-format `.tsv`; no prediction)
+- `local-batches + osprey`: one search of the three files, two documents (`final_Plate1`, two
+  replicates; `final_Plate2`, one), each 1,074 proteins, 7,620 peptides, 8,272 precursors
+- not run for real: Panorama upload, a `.tsv` or `.parquet` library given by the user, MS
+  file names with spaces, SLURM, Apptainer
+
+The Astral benchmark (2026-12-13, aduck, 64 cores; four HeLa Orbitrap Astral `.raw` files of
+PXD056793, 6.3 GB each, 2 m/z windows, 20 min gradient; `use_vendor_raw`; `human_sp_full.fasta`,
+20,429 proteins; default `osprey.library_params`; each per-file step's four tasks in parallel):
+
+- prediction: 4,488,454 precursors (6.4 GB library), 16.6 min with 16 CPUs, peak 21.4 GB;
+  21 min and 10 GB under an 8 CPU / 12 GB cap. No crash in either
+- scoring per file: 10.6 to 12.1 min with 8 threads, 8.6 to 9.0 with 16, 7.2 to 7.9 with 32
+  (about 5, 9 and 13 cores busy); peak 23.5 to 25.5 GB with no cap, 16.5 GB under a 16 GB cap
+  at the same speed; out of memory under 12 GB (exit 1)
+- first-pass FDR 2.3 min, 8 GB; re-scoring about 3 min per file, 15 GB; second-pass FDR 1.5 to
+  2.2 min, 8.4 GB
+- whole run with Skyline: 50 min, of which Osprey about 33 and the Skyline import 7 to 8 min
+  per file; document 10,537 proteins, 123,553 peptides, 148,849 precursors; `osprey.blib`
+  139,383 spectra. Every run at 8, 16 and 32 threads, and with the predicted library given back
+  as `spectral_library` with `--decoys-in-library`, wrote the same 139,383 spectra with 557,203
+  peaks
 
 ## Skyline, QC, and Reporting
 
@@ -1619,6 +1896,9 @@ spaces in its name: `DIANN_CALIBRATE`, both per-file passes and the two steps th
 file names instead of files (`DIANN_ASSEMBLE_LIBRARY`, `DIANN_SUMMARY`, which must find
 `<MS file name>.quant` by that name) all completed, and the documents had the same counts
 as with the plain name.
+Osprey has not been run on a name with spaces (2026-12-13). Its scripts follow the rules above:
+the names in the run list of the FDR steps are written as they are, one per line, and a name
+derived from an input is quoted.
 
 Changing a process script:
 
@@ -1672,6 +1952,10 @@ The workflow is containerized and wraps these major tools:
 - ProteoWizard / SkylineCmd
 - DIA-NN
 - EncyclopeDIA
+- Osprey (`images.osprey`, built by the `osprey-docker` repository from the ProteoWizard
+  source; .NET 10 run natively, no Wine; reads mzML and Thermo `.raw`; library prediction on
+  the CPU only). The tag is the Osprey version, and every step of a search must use the same
+  image: Osprey accepts only intermediate files written by its own version
 - Cascadia
 - Carafe
 - Panorama Client
@@ -1750,12 +2034,17 @@ configurations, including:
   expose the GPU can only be seen in a real run)
 - no-search mode
 - `msconvert_only`
+- Osprey: a predicted library, a library of the user's, Carafe's library, a single file,
+  `use_vendor_raw`, every search parameter away from its default, and multi-batch mode with
+  replicate metadata and a Panorama upload (`test-osprey*.config`, each with a stub
+  expectations file that checks which steps ran and that every search step got the same
+  options)
 
 A companion `negative-stub-run` job covers configs that must fail fast, asserting both a
 non-zero exit and an expected message fragment. It includes `use_vendor_raw` combined with
 `msconvert.do_demultiplex`, with `msconvert_only`, and with EncyclopeDIA or Cascadia
 (`test-skip-dia-search-vendor-raw.config` is the positive counterpart: no search, where
-`use_vendor_raw` stays allowed), and document
+`use_vendor_raw` stays allowed), the Osprey startup checks (see "Osprey branch"), and document
 names that cannot be used as file names (`test-document-name-invalid.config` and its
 siblings). `test-panorama-no-spectra-match.config` is one of two cases whose error comes from a
 check inside a channel: a batch whose Panorama folder lists no matching file (the stub of
@@ -1850,6 +2139,13 @@ When modifying behavior, the most useful inspection order is:
 3. the relevant file in `subworkflows/`
 4. the concrete process wrapper in `modules/`
 5. related defaults in `nextflow.config` and `conf/*.config`
+
+For a search-engine change, start with `workflows/dia_search.nf`, then the branch's
+subworkflow and module (`subworkflows/diann/` and `modules/diann.nf`,
+`subworkflows/osprey/main.nf` and `modules/osprey.nf`, and so on), the engine's startup
+checks in `main.nf` (`check_diann_search_params()`, `check_osprey_params()`,
+`allowed_ms_extensions_for_engine()`) and `get_search_file_dir()` in
+`subworkflows/combine_file_hashes.nf`.
 
 For input-resolution changes, start with:
 

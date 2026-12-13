@@ -33,6 +33,7 @@ include { validate_document_name } from "./modules/utils.nf"
 include { validate_batch_names_for_documents } from "./modules/utils.nf"
 include { reject_whitespace_in_file_name } from "./modules/utils.nf"
 include { require_spectra_dir } from "./modules/utils.nf"
+include { carafe_library_requested } from "./modules/utils.nf"
 
 // Check if old Skyline parameter variables are defined.
 // If the old variable is defnied, return the params value of the old variable,
@@ -116,26 +117,34 @@ workflow {
         }
     }
 
-    // use_vendor_raw skips msconvert for every search engine, but only DIA-NN and Skyline
-    // read vendor raw files. EncyclopeDIA and Cascadia need mzML, so with them the run failed
+    // use_vendor_raw skips msconvert for every search engine, but only DIA-NN, Osprey and
+    // Skyline read vendor raw files. EncyclopeDIA and Cascadia need mzML, so with them the run failed
     // in the search step, after the inputs had been resolved, with nothing pointing at this
-    // setting. Allowed with DIA-NN and with no search (Skyline alone reads the files).
+    // setting. Allowed with DIA-NN, with Osprey (which reads Thermo .raw files natively) and
+    // with no search (Skyline alone reads the files).
     // Checked first of the use_vendor_raw guards: do_demultiplex is true by default, and
     // being told to turn it off would be the wrong advice here. Not checked in
     // msconvert_only mode, where no search runs; the guard below covers that.
     if(params.use_vendor_raw && !params.msconvert_only && search_engine in ['encyclopedia', 'cascadia']) {
         error "Parameter `use_vendor_raw` cannot be true when `search_engine` is '${params.search_engine}'.\n" +
               "  use_vendor_raw skips msconvert and hands the vendor raw files to the search engine,\n" +
-              "  but EncyclopeDIA and Cascadia read mzML only. DIA-NN is the only search engine\n" +
-              "  that reads vendor raw files.\n" +
+              "  but EncyclopeDIA and Cascadia read mzML only. DIA-NN and Osprey are the search\n" +
+              "  engines that read vendor raw files.\n" +
               "  - To keep this search engine, set use_vendor_raw = false.\n" +
-              "  - To search the raw files directly, set search_engine = 'diann'."
+              "  - To search the raw files directly, set search_engine = 'diann' or 'osprey'."
     }
 
     // DIA-NN flags that the workflow passes itself, or that would break one of its DIA-NN
     // steps, must not also be in diann.search_params. Checked for DIA-NN searches only.
     if(search_engine == 'diann' && !params.msconvert_only) {
         check_diann_search_params()
+    }
+
+    // The same for Osprey, whose steps must all be given the same options; and the inputs
+    // Osprey cannot use. See docs/source/osprey.rst.
+    if(search_engine == 'osprey' && !params.msconvert_only) {
+        check_osprey_params()
+        warn_about_osprey_memory_cap()
     }
 
     // Demultiplexing overlapping DIA windows requires msconvert. use_vendor_raw skips
@@ -146,7 +155,7 @@ workflow {
     if(params.use_vendor_raw && params.msconvert.do_demultiplex) {
         error "Parameter `msconvert.do_demultiplex` cannot be true when `use_vendor_raw` is true.\n" +
               "  Demultiplexing overlapping DIA windows requires msconvert, but use_vendor_raw feeds\n" +
-              "  the vendor raw files directly to DIA-NN and Skyline, neither of which demultiplexes them.\n" +
+              "  the vendor raw files directly to the search engine and Skyline, neither of which demultiplexes them.\n" +
               "  - If your DIA windows overlap (staggered windows), set use_vendor_raw = false.\n" +
               "  - If they do not overlap, set msconvert.do_demultiplex = false."
     }
@@ -624,16 +633,18 @@ def is_panorama_authentication_required() {
 
 }
 
-// Allowed MS-input extensions for the chosen search engine. EncyclopeDIA and Cascadia
-// cannot read Bruker .d directories, so .d.zip and pre-extracted .d are excluded for those
-// engines. msconvert_only runs no search and accepts any supported input. The 'd' entry is
+// Allowed MS-input extensions for the chosen search engine. EncyclopeDIA, Cascadia and
+// Osprey cannot search Bruker .d directories, so .d.zip and pre-extracted .d are excluded for
+// those engines. msconvert_only runs no search and accepts any supported input. The 'd' entry is
 // a local-only, pre-extracted Bruker .d directory (enforced in get_ms_files).
 def allowed_ms_extensions_for_engine(search_engine) {
     if (params.msconvert_only) {
         return ['raw', 'mzML', 'd.zip', 'd']
     }
     def normalized = search_engine == null ? null : search_engine.toString().toLowerCase().trim()
-    if (normalized == 'encyclopedia' || normalized == 'cascadia') {
+    // Osprey reads a Bruker .d with the vendor library but ignores the ion mobility of the
+    // data, which leaves it no sensible way to search timsTOF data; it is refused here too.
+    if (normalized == 'encyclopedia' || normalized == 'cascadia' || normalized == 'osprey') {
         return ['raw', 'mzML']
     }
     return ['raw', 'mzML', 'd.zip', 'd']
@@ -709,6 +720,129 @@ def check_diann_search_params() {
 }
 
 /**
+ * Stop the run when an Osprey search is configured in a way it cannot run.
+ *
+ * - `osprey.search_params` must not hold an option the workflow passes itself. Every Osprey step
+ *   of a search must be given the same options (Osprey stamps a hash of them into what each
+ *   step writes and refuses a mismatch), so the options that have parameters of their own are
+ *   written by the workflow, and the inputs, outputs and the step (`--task`) are the
+ *   workflow's. `--demux`: the workflow demultiplexes with msconvert
+ *   (`msconvert.do_demultiplex`); Osprey's own demultiplexer writes cache files that do not
+ *   survive the hand-off between steps. `--spectra-cache` would write a cache beside each MS
+ *   file that no later step reads. Prediction options belong in `osprey.library_params`.
+ *   `--decoys-in-library` is allowed: it is how a library that already holds decoys (such as
+ *   `osprey.predicted.blib` from an earlier run) is searched. The workflow adds it itself for
+ *   the library it predicts.
+ * - `osprey.library_params` must not hold an option of the search or an input or output.
+ * - A narrow-window (chromatogram library) search is DIA-NN's and EncyclopeDIA's; Osprey has
+ *   none.
+ * - The spectral library must be one Osprey reads: a `.blib`, a DIA-NN `.tsv` library or a
+ *   DIA-NN 2 `.parquet` library.
+ *
+ * Tokens are compared whole, and `--name=value` is read as `--name`.
+ * See docs/source/osprey.rst.
+ */
+def check_osprey_params() {
+    def own_params = [
+        '--resolution':         'osprey.resolution',
+        '--fragment-tolerance': 'osprey.fragment_tolerance',
+        '--fragment-unit':      'osprey.fragment_unit',
+        '--run-fdr':            'osprey.run_fdr',
+        '--experiment-fdr':     'osprey.experiment_fdr',
+        '--protein-fdr':        'osprey.protein_fdr',
+        '--fdr-level':          'osprey.fdr_level',
+        '--shared-peptides':    'osprey.shared_peptides',
+    ]
+    def io_and_steps = [
+        '-i', '--input', '--input-list', '-l', '--library', '-o', '--output', '--fasta',
+        '--task', '--task-files', '--work-dir', '--output-dir', '--cache-dir', '--threads',
+        '--parallel-files', '--parallel-files-caching', '--parallel-files-scoring',
+        '--parallel-files-rescoring', '--spectra-cache', '--demux',
+        '--export-library', '--log-file', '--precursors', '--training-input',
+        '--training-input-list', '--install-cuda-runtime', '-h', '--help', '-v', '--version',
+    ]
+    def library_only = [
+        '--enzyme', '--miss-c', '--min-length', '--max-length', '--clip-n-m', '--fix-mod',
+        '--var-mod', '--max-var', '--min-pep-mz', '--max-pep-mz', '--min-pep-charge',
+        '--max-pep-charge', '--i2l', '--nce', '--ms-instrument', '--rt-max', '--ccs',
+        '--device', '--model', '--rt-model', '--pretrained', '--lf-frag-mz-min',
+        '--lf-frag-mz-max', '--lf-top-n-frag', '--lf-min-n-frag', '--lf-frag-n-min',
+        '--activation', '--analyzer',
+    ]
+    def search_tokens = osprey_option_tokens(params.osprey.search_params)
+    def found_own = own_params.keySet().findAll { it in search_tokens }
+    def found_io = io_and_steps.findAll { it in search_tokens }
+    def found_library = library_only.findAll { it in search_tokens }
+    if(found_own || found_io || found_library) {
+        def message = "Parameter `osprey.search_params` contains options that cannot be set there.\n"
+        found_own.each { flag ->
+            message += "  - `${flag}`: set the parameter `${own_params[flag]}` instead.\n"
+        }
+        if(found_io) {
+            message += "  - ${found_io.collect { "`${it}`" }.join(', ')}: the workflow passes " +
+                       "${found_io.size() == 1 ? 'this option' : 'these options'} itself, or " +
+                       "${found_io.size() == 1 ? 'it' : 'they'} would break the hand-off between its Osprey steps. " +
+                       "Remove ${found_io.size() == 1 ? 'it' : 'them'}." +
+                       ('--demux' in found_io ? " To demultiplex overlapping windows, use msconvert.do_demultiplex." : '') +
+                       "\n"
+        }
+        if(found_library) {
+            message += "  - ${found_library.collect { "`${it}`" }.join(', ')}: " +
+                       "${found_library.size() == 1 ? 'this option is' : 'these options are'} for library " +
+                       "prediction; put ${found_library.size() == 1 ? 'it' : 'them'} in `osprey.library_params`.\n"
+        }
+        error message.trim()
+    }
+
+    def library_tokens = osprey_option_tokens(params.osprey.library_params)
+    // --device: the prediction step passes --device cpu itself; the image has no GPU runtime.
+    def misplaced = (own_params.keySet() + io_and_steps + ['--device', '--decoys-in-library']).findAll { it in library_tokens }
+    if(misplaced) {
+        error "Parameter `osprey.library_params` contains ${misplaced.collect { "`${it}`" }.join(', ')}, " +
+              "which cannot be set there.\n" +
+              "  It holds only the options of library prediction (digest, modifications, charges,\n" +
+              "  instrument). Search options have parameters of their own or go in `osprey.search_params`;\n" +
+              "  the inputs and outputs are the workflow's."
+    }
+
+    if(params.chromatogram_library_spectra_dir) {
+        error "Parameter `chromatogram_library_spectra_dir` cannot be used with search_engine = 'osprey'.\n" +
+              "  Osprey has no narrow-window (chromatogram library) search.\n" +
+              "  - Remove chromatogram_library_spectra_dir to search the files to be quantified alone.\n" +
+              "  - To build a library from narrow-window data, use search_engine = 'diann'."
+    }
+
+    if(params.spectral_library && !carafe_library_requested()) {
+        def name = params.spectral_library.toString()
+        if(!(name.endsWith('.blib') || name.endsWith('.tsv') || name.endsWith('.parquet'))) {
+            error "Parameter `spectral_library` must be a .blib, a DIA-NN .tsv or a DIA-NN 2 .parquet library " +
+                  "when search_engine = 'osprey'.\n" +
+                  "  Got: ${name}\n" +
+                  "  Osprey does not read EncyclopeDIA libraries (.dlib, .elib) or DIA-NN .speclib files.\n" +
+                  "  - Leave spectral_library unset to have Osprey predict a library from the FASTA."
+        }
+    }
+
+    if((params.osprey.fragment_tolerance == null) != (params.osprey.fragment_unit == null)) {
+        error "Parameters `osprey.fragment_tolerance` and `osprey.fragment_unit` must be set together.\n" +
+              "  With neither set, Osprey uses its default for the resolution (10 ppm for HRAM data,\n" +
+              "  0.5 m/z for unit-resolution data)."
+    }
+}
+
+/**
+ * The option names in a string of Osprey options: `--name=value` is read as `--name`, and
+ * underscores as hyphens, as Osprey reads them. (A function, not a closure in a variable:
+ * Nextflow 26.04 does not compile a call of one.)
+ */
+def osprey_option_tokens(value) {
+    return (value == null ? '' : value.toString()).tokenize()
+        .findAll { it.startsWith('-') }
+        .collect { it.contains('=') ? it.substring(0, it.indexOf('=')) : it }
+        .collect { it.startsWith('--') ? it.replace('_', '-') : it }
+}
+
+/**
  * The resource caps in effect: a Map with `cpus`, `memory` and `time`.
  *
  * `process.resourceLimits` is a closure over `params.max_*` unless a config file replaced it
@@ -727,6 +861,32 @@ def resource_caps_in_effect() {
         log.debug "Could not read process.resourceLimits from the session (${e.class.simpleName})"
     }
     return [cpus: params.max_cpus, memory: params.max_memory, time: params.max_time]
+}
+
+/**
+ * Warn when Osprey will run under a memory cap below 16 GB, which the default caps of the
+ * `standard` and `slurm` profiles (12 GB) are.
+ *
+ * Measured on 2026-12-13: scoring a 6.3 GB Orbitrap Astral file against the library predicted
+ * from the human Swiss-Prot FASTA (4.5 million precursors) ran out of memory under a 12 GB cap
+ * (OutOfMemoryException, exit 1) and completed under 16 GB. Smaller files or libraries need
+ * less: three Orbitrap files against a library of 1.2 million precursors peaked at 6 GB. So
+ * this is a warning, not an error.
+ */
+def warn_about_osprey_memory_cap() {
+    try {
+        def caps = resource_caps_in_effect()
+        if (caps.memory != null &&
+                nextflow.util.MemoryUnit.of(caps.memory.toString()) < nextflow.util.MemoryUnit.of('16.GB')) {
+            log.warn "The memory cap for this run is ${nextflow.util.MemoryUnit.of(caps.memory.toString())} per task. " +
+                     "Osprey's scoring steps ask for at least 16 GB: scoring one Orbitrap Astral file " +
+                     "against a library predicted from a whole human proteome ran out of memory under " +
+                     "12 GB and completed under 16 GB. Raise params.max_memory (or " +
+                     "process.resourceLimits) to at least 16.GB if the machine allows it."
+        }
+    } catch (Exception e) {
+        log.debug "Could not compare the memory cap with Osprey's needs (${e.class.simpleName})"
+    }
 }
 
 /**
@@ -758,7 +918,8 @@ def warn_about_low_resource_caps() {
             log.warn "The resource caps for this run are lower than the default for the " +
                      "'${workflow.profile}' profile: ${low.join(' and ')} per task. Steps that ask " +
                      "for more are cut down to the cap: the DIA-NN search steps ask for at least " +
-                     "16 GB and 8 CPUs, and BLIB_BUILD_LIBRARY for at least 32 GB. Raise " +
+                     "16 GB and 8 CPUs, the Osprey steps for at least 16 GB and up to 16 CPUs " +
+                     "(32 GB to predict a library), and BLIB_BUILD_LIBRARY for at least 32 GB. Raise " +
                      "params.max_cpus and params.max_memory (or process.resourceLimits) if the " +
                      "machine allows it."
         }

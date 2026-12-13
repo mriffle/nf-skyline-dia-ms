@@ -3,7 +3,7 @@ Skyline DIA Nextflow Documentation
 ===================================
 This workflow is designed to go from RAW files to a Skyline document with search and quantification
 results. These results may be optionally uploaded to PanoramaWeb/ProteomeXchange. It makes use of
-DIA-NN, EncyclopeDIA, or Cascadia to perform the search.
+DIA-NN, EncyclopeDIA, Cascadia, or Osprey to perform the search.
 
 Please use the links below to navigate to pages describing how to install and run the workflow,
 how to retrieve results, and how to set up AWS Batch to run the workflow in the cloud.
@@ -27,6 +27,7 @@ Documentation Sections
    disk_space
    custom_diann
    diann_design
+   osprey
    set_up_aws
 
 Funding & Attribution

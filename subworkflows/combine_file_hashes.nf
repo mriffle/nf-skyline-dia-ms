@@ -14,6 +14,9 @@ def get_search_file_dir() {
     if(search_engine == 'cascadia') {
         return params.output_directories.cascadia
     }
+    if(search_engine == 'osprey') {
+        return params.output_directories.osprey
+    }
     return 'UNKNOWN_SEARCH_ENGINE'
 }
 

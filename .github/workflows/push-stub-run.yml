@@ -84,7 +84,14 @@ jobs:
           'test-diann-pass-selectors.config',
           'test-diann-vendor-raw.config',
           'test-skyline-group-by-gene.config',
-          'test-skyline-protein-association.config'
+          'test-skyline-protein-association.config',
+          'test-osprey.config',
+          'test-osprey-library.config',
+          'test-osprey-single-file.config',
+          'test-osprey-vendor-raw.config',
+          'test-osprey-carafe.config',
+          'test-osprey-params.config',
+          'test-osprey-panorama-upload.config'
         ]
 
     steps:
@@ -215,6 +222,25 @@ jobs:
           # only must still stop the run (an ignored calibration failure with Skyline on).
           - config: 'test-diann-calibration-failure-ignored-skyline.config'
             expect: 'Join mismatch for the following entries:'
+          # Osprey: options the workflow manages or that have parameters of their own may not
+          # be in osprey.search_params, and inputs Osprey cannot use stop the run. All checked
+          # at startup (check_osprey_params() and allowed_ms_extensions_for_engine() in main.nf).
+          - config: 'test-osprey-search-params-threads.config'
+            expect: '`--threads`: the workflow passes this option itself'
+          - config: 'test-osprey-search-params-run-fdr.config'
+            expect: '`--run-fdr`: set the parameter `osprey.run_fdr` instead.'
+          - config: 'test-osprey-search-params-library-option.config'
+            expect: '`--miss-c`: this option is for library prediction; put it in `osprey.library_params`.'
+          - config: 'test-osprey-fragment-tolerance-no-unit.config'
+            expect: 'Parameters `osprey.fragment_tolerance` and `osprey.fragment_unit` must be set together.'
+          - config: 'test-osprey-chromatogram-library.config'
+            expect: "Parameter `chromatogram_library_spectra_dir` cannot be used with search_engine = 'osprey'."
+          - config: 'test-osprey-library-dlib.config'
+            expect: "Parameter `spectral_library` must be a .blib, a DIA-NN .tsv or a DIA-NN 2 .parquet library when search_engine = 'osprey'."
+          - config: 'test-osprey-dzip.config'
+            expect: "Allowed for this run: '.raw' or '.mzML'."
+          - config: 'test-osprey-vendor-raw-demultiplex.config'
+            expect: 'Parameter `msconvert.do_demultiplex` cannot be true when `use_vendor_raw` is true'
 
     steps:
     - name: Checkout repository

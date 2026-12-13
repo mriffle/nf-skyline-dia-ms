@@ -67,7 +67,10 @@ same MS files start at the search instead of at the download. Things to know:
 and are kept for reuse rather than for reading: the predicted library
 (``*.predicted.speclib``), which is a library that ``spectral_library`` accepts, so that a later
 run with the same FASTA and digestion settings can skip prediction, and the per-file ``.quant``
-files of the second pass.
+files of the second pass. With Osprey the large file is ``osprey/osprey.predicted.blib``, the
+library Osprey predicted: 1.65 GB for a quarter of the human proteome with the default settings.
+It is kept for the record; unlike DIA-NN's, it cannot at present be given back as
+``spectral_library`` (see :doc:`osprey`).
 
 How much space to allow
 =======================

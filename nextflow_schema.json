@@ -119,7 +119,9 @@
         "DiaNN",
         "EncyclopeDIA",
         "CascaDIA",
-        "Cascadia"
+        "Cascadia",
+        "osprey",
+        "Osprey"
       ]
     },
     "email": {
@@ -518,6 +520,59 @@
         }
       }
     },
+    "osprey": {
+      "type": "object",
+      "properties": {
+        "library_params": {
+          "type": "string",
+          "default": "--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0"
+        },
+        "resolution": {
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "hram", "unit"]
+        },
+        "fragment_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fragment_unit": {
+          "type": "string",
+          "enum": ["ppm", "mz"]
+        },
+        "run_fdr": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "default": 0.01
+        },
+        "experiment_fdr": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "default": 0.01
+        },
+        "protein_fdr": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "default": 0.01
+        },
+        "fdr_level": {
+          "type": "string",
+          "default": "precursor",
+          "enum": ["precursor", "peptide", "both"]
+        },
+        "shared_peptides": {
+          "type": "string",
+          "default": "all",
+          "enum": ["all", "razor", "unique"]
+        },
+        "search_params": {
+          "type": "string"
+        }
+      }
+    },
     "panorama": {
       "type": "object",
       "properties": {
@@ -719,6 +774,10 @@
         "carafe_gpu": {
           "type": "string",
           "default": "quay.io/protio/carafe:2.2.0-gpu"
+        },
+        "osprey": {
+          "type": "string",
+          "default": "quay.io/protio/osprey:26.1.1.346"
         }
       },
       "additionalProperties": false,

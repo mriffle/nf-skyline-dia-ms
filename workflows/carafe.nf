@@ -135,7 +135,14 @@ workflow carafe {
             carafe_psm_file = DIANN_SEARCH.out.precursor_report
         }
 
+        // The library format Carafe writes: DIA-NN's for DIA-NN, for no search and for Osprey
+        // (which reads DIA-NN .tsv libraries), EncyclopeDIA's otherwise. Osprey is mapped
+        // here rather than in the CARAFE process, whose script would change and make a
+        // resumed run repeat Carafe.
         search_engine = params.search_engine == null ? 'diann' : params.search_engine.toLowerCase()
+        if (search_engine == 'osprey') {
+            search_engine = 'diann'
+        }
         run_carafe(spectra_files,
                    carafe_fasta,
                    carafe_psm_file,

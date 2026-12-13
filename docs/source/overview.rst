@@ -6,7 +6,7 @@ These documents describe a standardized Nextflow workflow for processing **DIA m
 data to quantify peptides and proteins**. The source code for the workflow can be found at:
 https://github.com/mriffle/nf-skyline-dia-ms.
 
-This workflow supports three search engines: DIA-NN, Encyclopedia, and Cascadia for performing *de novo* searches.
+This workflow supports four search engines: DIA-NN, Encyclopedia, Osprey, and Cascadia, the last for performing *de novo* searches.
 Each search engine works as a drop-in replacement for the other, supporting all the same pre- and post-analysis steps.
 In all cases, the workflow supports converting RAW files, integrating with PanoramaWeb (ProteomeXchange) and Proteomic Data Commons,
 and will generate a Skyline document suitable for visualization and analysis in Skyline.
@@ -16,8 +16,8 @@ Supported input file formats
 The workflow accepts the following MS input file formats for ``quant_spectra_dir`` and ``chromatogram_library_spectra_dir``:
 
 * ``.mzML`` — supported by all search engines.
-* ``.raw`` (Thermo) — supported by all search engines. Files are converted to mzML using *msconvert* unless ``use_vendor_raw`` is enabled, which is only possible when ``search_engine`` is ``'diann'`` or ``null``. If your DIA windows overlap (staggered windows), the files must be converted so *msconvert* can demultiplex them; ``use_vendor_raw`` cannot be used in that case.
-* ``.d.zip`` (Bruker) — a zipped Bruker ``.d`` directory. The workflow extracts these to ``.d`` directories rather than running *msconvert*. **Bruker ``.d.zip`` input is only supported when ``search_engine`` is ``'diann'`` or ``null`` (no-search, Skyline-only).** EncyclopeDIA and Cascadia do not read Bruker data.
+* ``.raw`` (Thermo) — supported by all search engines. Files are converted to mzML using *msconvert* unless ``use_vendor_raw`` is enabled, which is only possible when ``search_engine`` is ``'diann'``, ``'osprey'`` or ``null``. If your DIA windows overlap (staggered windows), the files must be converted so *msconvert* can demultiplex them; ``use_vendor_raw`` cannot be used in that case.
+* ``.d.zip`` (Bruker) — a zipped Bruker ``.d`` directory. The workflow extracts these to ``.d`` directories rather than running *msconvert*. **Bruker ``.d.zip`` input is only supported when ``search_engine`` is ``'diann'`` or ``null`` (no-search, Skyline-only).** EncyclopeDIA and Cascadia do not read Bruker data, and Osprey ignores its ion mobility.
 * ``.d`` (Bruker) — a pre-extracted Bruker ``.d`` directory (match with a ``*.d`` glob). These are passed straight to DIA-NN or Skyline with no extraction or *msconvert* step. **Pre-extracted ``.d`` directories are only supported for local filesystem inputs, not Panorama, Panorama Public, or PDC** — use ``.d.zip`` archives for Bruker data hosted on those sources. The same per-engine restrictions as ``.d.zip`` apply (``'diann'`` or ``null`` only).
 
 All matched files in a single directory must share one extension; mixing formats within a batch is not supported.
@@ -34,6 +34,13 @@ The workflow will quantify peptides and proteins using user-supplied DIA RAW, mz
 library (optional). If the user does not specify a spectral library, DIA-NN will be run in "library-free" mode, where
 it will create its own library using AI. Finally the workflow will generate a Skyline document using the quantified peptides
 and proteins.
+
+Osprey workflow:
+===================================
+The workflow will quantify peptides and proteins using user-supplied DIA RAW or mzML files, a FASTA file, and a spectral
+library (optional). If the user does not specify a spectral library, Osprey will predict one from the FASTA file. Osprey
+writes its results as a spectral library that Skyline imports directly, and the workflow generates a Skyline document from it.
+See :doc:`osprey`.
 
 EncyclopeDIA workflow:
 ===================================
@@ -100,7 +107,7 @@ The workflow is made up of the following software components, each may be run mu
 *  **msconvert** (https://proteowizard.sourceforge.io/)
 
    If users supply RAW files as input, they will be converted to mzML using *msconvert* (unless ``use_vendor_raw`` is set).
-   *msconvert* is also where overlapping (staggered) DIA windows are demultiplexed, via ``msconvert.do_demultiplex``. Because DIA-NN and Skyline read vendor raw files directly and do not demultiplex them, ``use_vendor_raw`` and ``msconvert.do_demultiplex`` cannot both be enabled.
+   *msconvert* is also where overlapping (staggered) DIA windows are demultiplexed, via ``msconvert.do_demultiplex``. Because DIA-NN, Osprey and Skyline read vendor raw files directly and do not demultiplex them, ``use_vendor_raw`` and ``msconvert.do_demultiplex`` cannot both be enabled.
    Bruker ``.d.zip`` inputs bypass *msconvert* and are extracted to ``.d`` directories that are passed directly to DIA-NN or Skyline. The extracted ``.d`` directories are cached in ``panorama_cache_directory`` so the extraction is skipped on subsequent runs. An archive downloaded from PanoramaWeb or the PDC is extracted as soon as it has been downloaded and is not kept: only the ``.d`` directory is cached.
 
 *  **EncyclopeDIA** (http://www.searlelab.org/software/encyclopedia/index.html)
@@ -113,7 +120,11 @@ The workflow is made up of the following software components, each may be run mu
 
 *  **DIA-NN** (https://github.com/vdemichev/DiaNN)
 
-   When ``search_engine = 'diann'``, *DIA-NN* performs the search. It can use a user-supplied spectral library, a Carafe-generated library, or run in library-free mode where it predicts a library from the FASTA. DIA-NN is the only search engine that supports Bruker ``.d.zip`` input and multi-batch runs. :doc:`diann_design` explains how the workflow runs DIA-NN and why.
+   When ``search_engine = 'diann'``, *DIA-NN* performs the search. It can use a user-supplied spectral library, a Carafe-generated library, or run in library-free mode where it predicts a library from the FASTA. DIA-NN is the only search engine that supports Bruker ``.d.zip`` input, and it and Osprey are the ones that support multi-batch runs. :doc:`diann_design` explains how the workflow runs DIA-NN and why.
+
+*  **Osprey** (https://github.com/ProteoWizard/pwiz/tree/master/pwiz_tools/Osprey)
+
+   When ``search_engine = 'osprey'``, *Osprey*, the DIA search engine of ProteoWizard, performs the search. It can use a user-supplied spectral library, a Carafe-generated library, or predict a library from the FASTA. It reads Thermo ``.raw`` and mzML files, not Bruker data, and supports multi-batch runs. :doc:`osprey` explains how the workflow runs Osprey and why.
 
 *  **Cascadia** (https://github.com/Noble-Lab/Cascadia)
 
@@ -121,7 +132,7 @@ The workflow is made up of the following software components, each may be run mu
 
 *  **Carafe** (https://github.com/Noble-Lab/Carafe)
 
-   Optionally generates a spectral library before the main search when ``carafe.spectra_dir`` (or the legacy ``carafe.spectra_file``) is set. The generated library overrides any user-supplied ``spectral_library`` for downstream search, with DIA-NN or EncyclopeDIA (for EncyclopeDIA the library is converted to a ``dlib`` first, and no ``spectral_library`` is needed). Carafe accepts ``.mzML``, ``.raw``, and Bruker ``.d.zip`` inputs; ``.raw`` files are converted to mzML and ``.d.zip`` files are extracted to ``.d`` directories before Carafe runs.
+   Optionally generates a spectral library before the main search when ``carafe.spectra_dir`` (or the legacy ``carafe.spectra_file``) is set. The generated library overrides any user-supplied ``spectral_library`` for downstream search, with DIA-NN, Osprey or EncyclopeDIA (for EncyclopeDIA the library is converted to a ``dlib`` first, and no ``spectral_library`` is needed). Carafe accepts ``.mzML``, ``.raw``, and Bruker ``.d.zip`` inputs; ``.raw`` files are converted to mzML and ``.d.zip`` files are extracted to ``.d`` directories before Carafe runs.
 
 *  **PDC Client** (https://proteomic.datacommons.cancer.gov/)
 
@@ -129,7 +140,7 @@ The workflow is made up of the following software components, each may be run mu
 
 *  **Skyline** (https://skyline.ms/project/home/begin.view)
 
-   *Skyline* imports MS data and search results from any of the three search engines (or the user-supplied library in no-search mode) into a Skyline template document. The document is annotated with replicate metadata, optionally minimized, and used to run any user-supplied ``.skyr`` reports.
+   *Skyline* imports MS data and search results from any of the four search engines (or the user-supplied library in no-search mode) into a Skyline template document. The document is annotated with replicate metadata, optionally minimized, and used to run any user-supplied ``.skyr`` reports.
 
 *  **DIA-QC report tooling** (https://github.com/ajmaurais/DIA_QC_report)
 

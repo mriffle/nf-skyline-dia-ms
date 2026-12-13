@@ -58,7 +58,7 @@ The ``params`` Section
      - Description
    * -
      - ``spectral_library``
-     - That path to the spectral library to use. May be a ``dlib``, ``elib``, ``blib``, ``speclib`` (DIA-NN), ``tsv`` (DIA-NN), or other formats supported by EncyclopeDIA or DIA-NN. If a Carafe library is being generated the Carafe spectral library will override this parameter. EncyclopeDIA needs a library: set this parameter or have Carafe make one (when Carafe makes it, leave this unset). If omitted when using DIA-NN, DIA-NN will be run in library-free mode. This parameter is ignored when running Cascadia.
+     - That path to the spectral library to use. May be a ``dlib``, ``elib``, ``blib``, ``speclib`` (DIA-NN), ``tsv`` (DIA-NN), or other formats supported by EncyclopeDIA or DIA-NN. If a Carafe library is being generated the Carafe spectral library will override this parameter. EncyclopeDIA needs a library: set this parameter or have Carafe make one (when Carafe makes it, leave this unset). If omitted when using DIA-NN, DIA-NN will be run in library-free mode. With Osprey it must be a ``blib``, a DIA-NN ``tsv`` or a DIA-NN 2 ``parquet`` library; if omitted, Osprey predicts a library from the FASTA (see :doc:`osprey`). This parameter is ignored when running Cascadia.
    * -
      - ``fasta``
      - The path to the background FASTA file to use. This parameter is required, except when running Cascadia.
@@ -66,7 +66,7 @@ The ``params`` Section
      - ``quant_spectra_dir``
      - The path to the directory containing the raw data to be quantified. If using narrow window DIA and GPF to generated a chromatogram library this is the location of the wide-window data to be searched using the chromatogram library.
        May also be a ``Map`` of batch name to directory (or to a list of directories) to run in multi-batch mode -- see :ref:`multi-batch mode <batch_names>`.
-       Supported file formats are ``.mzML``, ``.raw`` (Thermo), ``.d.zip`` (Bruker), and pre-extracted ``.d`` directories (Bruker, local filesystem only). All matched files must share a single extension. Bruker ``.d.zip`` and ``.d`` are only compatible with ``search_engine = 'diann'`` or ``search_engine = null``; EncyclopeDIA and Cascadia do not read Bruker data. Pre-extracted ``.d`` directories (selected with a ``*.d`` glob) must be local — Panorama and Panorama Public Bruker inputs must be supplied as ``.d.zip`` archives.
+       Supported file formats are ``.mzML``, ``.raw`` (Thermo), ``.d.zip`` (Bruker), and pre-extracted ``.d`` directories (Bruker, local filesystem only). All matched files must share a single extension. Bruker ``.d.zip`` and ``.d`` are only compatible with ``search_engine = 'diann'`` or ``search_engine = null``; EncyclopeDIA and Cascadia do not read Bruker data, and Osprey ignores its ion mobility. Pre-extracted ``.d`` directories (selected with a ``*.d`` glob) must be local — Panorama and Panorama Public Bruker inputs must be supplied as ``.d.zip`` archives.
    * -
      - ``quant_spectra_glob``
      - Which files in this directory to use. Default: ``*.raw``
@@ -81,6 +81,7 @@ The ``params`` Section
      - ``chromatogram_library_spectra_dir``
      - If you are creating a chromatogram library using GPF and narrow window DIA, this is the path to the directory containing the narrow-window raw data.
        Accepts the same file formats as ``quant_spectra_dir``, with the same per-engine restrictions (Bruker ``.d.zip`` only with DIA-NN; EncyclopeDIA narrow-window searches require ``.mzML`` or ``.raw``).
+       Not available with ``search_engine = 'osprey'``, which has no narrow-window search: the run stops at startup.
    * -
      - ``chromatogram_library_spectra_glob``
      - Which files in this directory to use. Default: ``*.raw``
@@ -91,13 +92,14 @@ The ``params`` Section
    * -
      - ``use_vendor_raw``
      - Skip the ``MSCONVERT`` step to generate mzMLs and use vendor raw files for the search and to generate the Skyline document.
-       Only DIA-NN reads vendor raw files, so this can only be ``true`` when ``search_engine`` is ``'diann'`` or ``null`` (no search; Skyline reads the files). With ``'encyclopedia'`` or ``'cascadia'`` the workflow stops at startup.
-       This cannot be used with overlapping (staggered) DIA windows: demultiplexing them requires *msconvert*, but the vendor raw files are read directly by DIA-NN and Skyline, neither of which demultiplexes them.
+       Only DIA-NN and Osprey read vendor raw files, so this can only be ``true`` when ``search_engine`` is ``'diann'``, ``'osprey'`` or ``null`` (no search; Skyline reads the files). Osprey reads Thermo ``.raw`` files only. With ``'encyclopedia'`` or ``'cascadia'`` the workflow stops at startup.
+       This cannot be used with overlapping (staggered) DIA windows: demultiplexing them requires *msconvert*, but the vendor raw files are read directly by the search engine and Skyline, none of which demultiplexes them (Osprey can, but the workflow does not use it; see :doc:`osprey`).
        ``msconvert.do_demultiplex`` must therefore be ``false`` when this is ``true``, and this must be ``false`` when ``msconvert_only`` is ``true``.
        Default is ``false``.
    * -
      - ``vendor_raw_copy``
      - If `use_vendor_raw` is set to true, Nextflow will attempt to use hard links to the raw file, which is required by vendor libraries. However, this is not supported in all environment. If hard links are not supported, set this to true to create physical copies of the files instead of hard links. This will use extra space.
+       Osprey's steps do not use this parameter: they give Osprey the file the link points to.
        Default is ``false``.
    * -
      - ``files_per_chrom_lib``
@@ -107,10 +109,11 @@ The ``params`` Section
      - The seed used to randomly select files for the ``files_per_chrom_lib`` and ``files_per_quant_batch`` parameters. A seed is used so that if the workflow is re-run the same sequence of files will be randomly selected each time. Default is ``12``.
    * -
      - ``search_engine``
-     - Must be set to either ``'encyclopedia'``, ``'diann'``, ``'cascadia'``, or ``null``.
+     - Must be set to either ``'encyclopedia'``, ``'diann'``, ``'cascadia'``, ``'osprey'``, or ``null``.
        If set to ``'cascadia'``, ``chromatogram_library_spectra_dir``, ``chromatogram_library_spectra_glob``, and EncyclopeDIA-specific parameters will be ignored.
        If set to ``null``, the workflow will skip the search step and generate Skyline document(s) using ``spectral_library``, ``fasta``, and files in ``quant_spectra_dir``.
-       Bruker MS input (``.d.zip`` or pre-extracted ``.d`` directories) is only supported with ``'diann'`` or ``null``; ``'encyclopedia'`` and ``'cascadia'`` require ``.mzML`` or ``.raw`` input.
+       If set to ``'osprey'``, see :doc:`osprey` and the ``params.osprey`` section below.
+       Bruker MS input (``.d.zip`` or pre-extracted ``.d`` directories) is only supported with ``'diann'`` or ``null``; ``'encyclopedia'``, ``'cascadia'`` and ``'osprey'`` require ``.mzML`` or ``.raw`` input.
        When ``pdc.study_id`` is set and ``msconvert_only`` is ``false``, this must be ``'diann'``.
        Default: ``'encyclopedia'``.
    * -
@@ -325,6 +328,55 @@ Two things to know when resuming a run with ``-resume``:
        See :doc:`diann_design`.
 
 
+``params.osprey``
+=================
+
+These parameters apply when ``search_engine = 'osprey'``. :doc:`osprey` explains how the workflow runs Osprey and why.
+
+Osprey needs ``fasta``. Without ``spectral_library`` (and without Carafe) it predicts a library from the FASTA, with the options in ``osprey.library_params``.
+It reads ``.mzML`` and Thermo ``.raw`` files (the latter directly with ``use_vendor_raw``), not Bruker data, and it has no narrow-window search, so ``chromatogram_library_spectra_dir`` cannot be used with it.
+Multi-batch mode is supported. A PDC study (``pdc.study_id``) must still be searched with DIA-NN.
+
+Every Osprey step of a search is given the same search options, which Osprey requires.
+The options that have a parameter below may not be repeated in ``osprey.search_params``, and neither may the options the workflow passes itself; the run stops at startup with a message that names the option.
+
+.. list-table:: Parameters for Osprey. All parameters in this section are optional.
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Parameter Name
+     - Description
+   * - ``osprey.library_params``
+     - The options of library prediction, used only when Osprey predicts the library. Default: ``'--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0'``
+
+       That is trypsin, one missed cleavage, peptides of 8 to 30 residues, precursor charges 2 and 3, carbamidomethylated cysteine and no variable modification.
+       The defaults match the default Skyline template, which keeps a library precursor only if its own settings allow it; with a template of your own, set these to match it.
+       Osprey's own defaults differ (two missed cleavages, 7 to 35 residues, oxidized methionine).
+       Add ``--ms-instrument`` and ``--nce`` for your instrument and collision energy: Osprey's default is ``--ms-instrument Eclipse --nce 27``.
+       Only prediction options may be given here (digestion, modifications, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections); ``docker run --rm quay.io/protio/osprey:26.1.1.346 osprey --help`` lists them, with the numbers of the enzymes and modifications.
+   * - ``osprey.resolution``
+     - How spectra are scored: ``'hram'`` (Orbitrap, Astral and TOF instruments), ``'unit'`` (ion traps such as the Stellar), or ``'auto'``, which measures it from each MS file. Set it when the files come from more than one instrument. Default: ``'auto'``.
+   * - ``osprey.fragment_tolerance``
+     - The fragment m/z tolerance, in the unit ``osprey.fragment_unit`` names. Set both or neither. Default: ``null``, which is Osprey's default for the resolution: 10 ppm for high-resolution data, 0.5 m/z for unit resolution.
+   * - ``osprey.fragment_unit``
+     - ``'ppm'`` or ``'mz'``, the unit of ``osprey.fragment_tolerance``. Default: ``null``.
+   * - ``osprey.run_fdr``
+     - The run-level FDR threshold. Default: ``0.01``.
+   * - ``osprey.experiment_fdr``
+     - The experiment-level FDR threshold: a precursor is reported, and is in the library Skyline imports, when its q-value across all the runs is at most this. Default: ``0.01``.
+   * - ``osprey.protein_fdr``
+     - The protein-group FDR threshold. Default: ``0.01``.
+   * - ``osprey.fdr_level``
+     - Which experiment-level q-value ``osprey.experiment_fdr`` applies to: ``'precursor'``, ``'peptide'`` (over all charge states of the peptide) or ``'both'`` (the larger of the two). Default: ``'precursor'``.
+   * - ``osprey.shared_peptides``
+     - How a peptide shared by several protein groups counts in protein inference: ``'all'`` (toward every group), ``'razor'`` (toward the group with the most unique peptides) or ``'unique'`` (toward none). Default: ``'all'``.
+   * - ``osprey.search_params``
+     - Further Osprey options, passed to every search step. Default: ``null``.
+
+       Do not set here an option that has a parameter above, a prediction option (those go in ``osprey.library_params``), or an option the workflow passes itself: the inputs and outputs, ``--task``, ``--threads``, ``--spectra-cache``, ``--parallel-files`` and ``--demux``. ``--decoys-in-library`` belongs here when ``spectral_library`` holds decoys already, as ``osprey.predicted.blib`` from an earlier run does.
+       To demultiplex overlapping windows, use ``msconvert.do_demultiplex``.
+
+
 ``params.encyclopedia`` and ``params.cascadia``
 ===============================================
 
@@ -492,7 +544,7 @@ Running the workflow in multi-batch mode
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The workflow can be run in multi-batch mode if the ``params.search_engine`` supports it.
-Among the search engines, only ``'diann'`` supports multi-batch mode; EncyclopeDIA and Cascadia raise an error at startup if invoked with batch inputs (a ``Map``-shaped ``quant_spectra_dir`` or a ``pdc.batch_file``). No-search mode (``search_engine = null``) also accepts batch inputs and produces one Skyline document per batch.
+Among the search engines, ``'diann'`` and ``'osprey'`` support multi-batch mode (every file of every batch is searched together, with one library, and a Skyline document is made per batch); EncyclopeDIA and Cascadia raise an error at startup if invoked with batch inputs (a ``Map``-shaped ``quant_spectra_dir`` or a ``pdc.batch_file``). No-search mode (``search_engine = null``) also accepts batch inputs and produces one Skyline document per batch.
 
 There are two ways to activate multi-batch mode:
 

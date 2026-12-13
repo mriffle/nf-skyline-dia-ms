@@ -230,6 +230,26 @@ In addition the following files will be present:
 - ``combined.fasta`` - A FASTA format file containing the peptides identified by Cascadia.
 - ``lib.blib`` - A spectral library containing the Cascadia search results.
 
+``osprey`` Subdirectory
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+This directory contains the output of Osprey when ``search_engine = 'osprey'`` (see :doc:`osprey`):
+
+- ``osprey.blib`` - The result of the search, and the spectral library Skyline imports: one entry for each
+  precursor that passed the experiment-level FDR, with the peak boundaries Osprey chose in each run.
+- ``osprey.predicted.blib`` - The library Osprey predicted from the FASTA file and searched. Present only when no
+  ``spectral_library`` was given and Carafe was not used. It is large (1.65 GB for a quarter of the human proteome
+  with the default settings).
+- ``osprey-predict-library.stderr`` / ``.stdout`` - The output of Osprey while predicting that library.
+- ``osprey-second-pass-fdr.stderr`` / ``.stdout`` - The output of the last step of the search, which writes
+  ``osprey.blib``.
+- ``osprey_version.txt`` - The version of Osprey used.
+- ``output_file_stats.txt`` - The checksum and size of ``osprey.blib``.
+- ``logs/`` - The output of the other steps: ``<file>.score.stderr`` and ``<file>.rescore.stderr`` for each MS
+  file, and ``osprey-first-pass-fdr.stderr``, each with its ``.stdout``.
+
+Osprey writes its log to standard error, so the ``.stderr`` files are the ones to read; the ``.stdout`` files are
+usually empty. The files the steps hand each other (each run's scores, calibration and model) are not published.
+
 ``pdc`` Subdirectory
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 Created only for PDC runs (that is, when ``pdc.study_id`` is set). It holds the study metadata that drove the run:

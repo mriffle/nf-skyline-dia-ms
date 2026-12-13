@@ -2,6 +2,7 @@
 include { encyclopedia } from "../subworkflows/encyclopedia"
 include { diann } from "../subworkflows/diann"
 include { cascadia } from "../subworkflows/cascadia"
+include { osprey } from "../subworkflows/osprey"
 
 include { run_is_aborted } from "../modules/utils.nf"
 
@@ -90,6 +91,18 @@ workflow dia_search{
             final_speclib = cascadia.out.final_speclib
             all_search_file_ch = cascadia.out.all_search_files
             search_fasta = cascadia.out.fasta
+
+        } else if(search_engine.toLowerCase() == 'osprey') {
+
+            // Batch mode is supported as it is with DIA-NN: one search of every file, one
+            // library, and a Skyline document per batch.
+            osprey(fasta, spectral_library, flat_wide_ms_file_ch)
+
+            search_engine_version = osprey.out.osprey_version
+            search_file_stats = osprey.out.search_file_stats
+            final_speclib = osprey.out.final_speclib
+            all_search_file_ch = osprey.out.search_files
+            search_fasta = fasta
 
         } else {
             error "'${search_engine}' is an invalid argument for params.search_engine!"

@@ -1,0 +1,23 @@
+# Two batches, one Osprey search of all six files, one library, and a document per batch.
+tasks	OSPREY_PREDICT_LIBRARY	1
+tasks	OSPREY_SCORE	6
+tasks	OSPREY_FIRST_PASS_FDR	1
+tasks	OSPREY_RESCORE	6
+tasks	OSPREY_SECOND_PASS_FDR	1
+tasks	SKYLINE_ADD_LIB	1
+tasks	SKYLINE_IMPORT_MS_FILE	6
+tasks	SKYLINE_MERGE_RESULTS	2
+tasks	SKYLINE_ANNOTATE_DOCUMENT	2
+tasks	WRITE_QUANT_TABLES	1
+# Both FDR steps get the files of both batches.
+script-contains	OSPREY_FIRST_PASS_FDR	test_narrow1.mzML
+script-contains	OSPREY_FIRST_PASS_FDR	test_wide4.mzML
+script-contains	OSPREY_SECOND_PASS_FDR	test_narrow1.mzML
+script-contains	OSPREY_SECOND_PASS_FDR	test_wide4.mzML
+# The same option string reaches every search step: the per-file logs of scoring and
+# re-scoring and the first-pass FDR log are under logs/, the second-pass log beside the library.
+log-contains	osprey/logs/*.stdout	search_flags: --resolution auto --run-fdr 0.01 --experiment-fdr 0.01 --protein-fdr 0.01 --fdr-level precursor --shared-peptides all library_flags: --decoys-in-library
+log-contains	osprey/osprey-second-pass-fdr.stdout	search_flags: --resolution auto --run-fdr 0.01 --experiment-fdr 0.01 --protein-fdr 0.01 --fdr-level precursor --shared-peptides all library_flags: --decoys-in-library
+file	skyline/final_documents/final_Plate1_annotated.sky.zip
+file	skyline/final_documents/final_Plate2_annotated.sky.zip
+# The upload plan, with the Osprey files, is in test-osprey-panorama-upload.uploads.tsv.
