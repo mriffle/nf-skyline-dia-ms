@@ -777,7 +777,7 @@
         },
         "osprey": {
           "type": "string",
-          "default": "quay.io/protio/osprey:26.1.1.346"
+          "default": "quay.io/protio/osprey:26.1.1.348"
         }
       },
       "additionalProperties": false,

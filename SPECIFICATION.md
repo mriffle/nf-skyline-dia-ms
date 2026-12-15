@@ -1165,7 +1165,7 @@ the search flag string (`osprey_search_flags()`: the seven parameters, then
 
 | Process | `--task` | Given | Writes | cpus | memory | time |
 |---|---|---|---|---|---|---|
-| `OSPREY_PREDICT_LIBRARY` (once, only without a library) | `PredictLibrary` | FASTA, `osprey.library_params` | `osprey.predicted.blib` | 16 | `32 GB * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_PREDICT_LIBRARY` (once, only without a library) | `PredictLibrary` | FASTA, `osprey.library_params` | `osprey.predicted.blib` | 16 | `16 GB * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_SCORE` (per MS file) | `PerFileScoring` | one MS file, library, `L`, `S` | `<stem>.scores.parquet`, `<stem>.calibration.json`, `<stem>.1st-pass.model.json` | 16 | `max(16 GB, 1.25 x (MS file + library)) * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_FIRST_PASS_FDR` (once) | `FirstPassFDR` | MS file **names**, every run's three files, library, `L`, `S` | `osprey.1st-pass.consensus.json`, `osprey.1st-pass.fdr_experiment.bin`, `osprey.1st-pass.retained_base_ids.bin` | 8 | `max(16 GB, 1.5 x scoring files) * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_RESCORE` (per MS file) | `PerFileRescoring` | one MS file with its three files (`join_or_fail` on the file name), the three first-pass files (a value channel), library, `L`, `S` | `<stem>.scores-reconciled.parquet`, `<stem>.reconciliation.json`, `<stem>.ms_file_stats.txt` | 8 | as `OSPREY_SCORE` | `8.h * task.attempt` |
@@ -1175,9 +1175,8 @@ the search flag string (`osprey_search_flags()`: the seven parameters, then
 names a run's files and how the FDR steps look for them. Every step is given
 `-o osprey.blib --output-dir . --cache-dir . --threads ${task.cpus}`: Osprey names the
 experiment's files after `-o`, which must be the same in every step, and without
-`--output-dir` it writes beside its input. `OSPREY_PREDICT_LIBRARY` also gets `--device cpu`,
-has the `error_retry` label (up to three attempts), sets `DOTNET_GCgen0size=0x40000000` (see
-below) and keeps its `TMPDIR` in the task directory.
+`--output-dir` it writes beside its input. `OSPREY_PREDICT_LIBRARY` also gets `--device cpu`
+and keeps its `TMPDIR` in the task directory.
 
 Rules every script keeps (the header of `modules/osprey.nf` says the same):
 
@@ -1195,25 +1194,27 @@ Rules every script keeps (the header of `modules/osprey.nf` says the same):
   locale). The FDR steps do not need the MS files: Osprey accepts names of absent files there
   (verified)
 - **every run's files are present before an FDR step starts** (`osprey_run_files_check_script()`,
-  script and stub). Osprey reads a run's calibration file only if it exists, and a missing one
-  changes the result without an error
-- **no symlink reaches Osprey.** Osprey 26.1.1.346 identifies the library by the `FileInfo`
-  of the path it is given, which for a symlink is the link's own (made when the task
-  starts), so each task would see a different library and the FDR steps would refuse the
-  results ("scored against a different spectral library"); it checks the size of the files one
-  step hands the next the same way and calls a symlinked one "missing or unreadable"; and
-  Thermo's reader fails on a symlinked `.raw` file ("Thermo RAW file reports IsError";
-  symlinked mzML is fine). So the library is given as the path the link resolves to
-  (`osprey_library_path_script()`, which also stops on a missing or empty library), with
-  `--cache-dir .` so that what Osprey derives from it (a `.tsv` library is converted to
-  `<name>.tsv.blib` in every step) stays in the task directory and is never written beside
-  the file it resolves to; the MS file likewise, unless the file it resolves to has another
-  name, which would change the run's name, and then a hard link or copy under
-  `osprey-input/` (`osprey_ms_file_path_script()`); and the files from earlier steps are
-  replaced by hard links, or by copies with `cp -p` where a hard link cannot be made (another
-  file system, another Docker mount; `osprey_relink_script()`). Osprey never writes to its
-  inputs. `vendor_raw_copy` and `stageInMode` play no part. To be reported to Osprey's
-  authors (`nf-skyline-dia-ms-test/osprey-dev/FINDINGS.md`); the workarounds can go with a fixed Osprey
+  script and stub), so that the error names every missing file. Osprey 26.1.1.346 read a run's
+  calibration file only if it existed, and a missing or damaged one changed the result without
+  an error; 26.1.1.348 stops (exit 1) on a missing, empty or truncated one (pwiz #5149,
+  verified)
+- **inputs as Nextflow stages them, except a `.raw` file.** Osprey 26.1.1.346 identified the
+  library by the `FileInfo` of the path it was given, which for a symlink is the link's own
+  (made when the task starts), so each task saw a different library and the FDR steps refused
+  the results ("scored against a different spectral library"); it checked the size of the files
+  one step hands the next the same way and called a symlinked one "missing or unreadable". The
+  workflow resolved the library and replaced the intermediate files by hard links or copies.
+  26.1.1.348 measures the file behind the link (pwiz #5142 and #5151), so the library and the
+  intermediate files are given as staged (verified on 2026-12-14: mzML, `.raw` and Astral runs
+  with every intermediate file a link). `osprey_library_path_script()` only stops on a missing
+  or empty library, and `--cache-dir .` keeps what Osprey derives from the library (a `.tsv`
+  library is converted to `<name>.tsv.blib` in every step) in the task directory, never beside
+  the file the link resolves to. Thermo's reader still fails on a symlinked `.raw` file
+  ("Thermo RAW file reports IsError"; pwiz #5143, not merged), so `osprey_ms_file_path_script()`
+  gives a `.raw` file as the path the link resolves to, or, when that file has another name
+  (which would change the run's name), as a hard link or copy under `osprey-input/`; an mzML
+  file is given as staged. Osprey never writes to its inputs. `vendor_raw_copy` and
+  `stageInMode` play no part
 - **`DOTNET_PROCESSOR_COUNT=${task.cpus}`.** .NET sizes its thread pool and its server
   garbage collector by the processors it can see, and under Docker's CPU shares (Nextflow's
   default) that is the whole machine: under `--cpu-shares` Osprey logged `Threads: 64`
@@ -1246,7 +1247,7 @@ File checksums: `OSPREY_RESCORE` records each MS file's name, md5 and size, as
 `subworkflows/combine_file_hashes.nf` gives `osprey` its directory.
 
 Run details: `osprey_version.txt` holds `osprey_version=<version>`, taken from
-`osprey --version` (`Osprey v26.1.1.346 (4293c73038)`) by the second-pass step.
+`osprey --version` (`Osprey v26.1.1.348 (2e9fd50b81)`) by the second-pass step.
 
 Task names: `dia_search:osprey:OSPREY_PREDICT_LIBRARY`, `dia_search:osprey:OSPREY_SCORE`,
 `dia_search:osprey:OSPREY_FIRST_PASS_FDR`, `dia_search:osprey:OSPREY_RESCORE`,
@@ -1285,22 +1286,23 @@ Design decisions and their reasons:
   settings recorded in" a run's scores file (their logs, 2026-12-13)
 - **Bruker refused.** Osprey reads a `.d` with Bruker's Linux library but reads no
   ion-mobility dimension at all, which leaves it no sensible way to search timsTOF data
-- **`DOTNET_GCgen0size=0x40000000` in the prediction step, and `error_retry`.** Large
-  predictions crash in libtorch (`Expected false to be true ... toFloat`, exit 1): with
-  Osprey's defaults on `human_sp_q4.fasta`, three of three attempts at 8 threads, at 31%, 66%
-  and 96% after 9, 29 and 57 minutes. The cause is a temporary `Scalar` that TorchSharp
-  0.106.0's finalizer can free during a native call (in TorchSharp's source, unfixed on its
-  main branch; that this is what crashes is inferred). Fewer gen0 collections leave it fewer
-  chances: with the setting, at 16 threads, the same prediction completed once (1,758 s,
-  peak RSS 29.3 GB against about 6 GB). Predictions of 1,380 and 261,164 precursors never
-  crashed. A crash leaves nothing to resume from, so the step is retried
+- **No garbage-collector setting and no retry in the prediction step.** Osprey 26.1.1.346
+  crashed in libtorch on large predictions (`Expected false to be true ... toFloat`, exit 1;
+  three of three with Osprey's defaults on `human_sp_q4.fasta`): TorchSharp 0.106.0's finalizer
+  could free a temporary `Scalar` during a native call. The workflow set
+  `DOTNET_GCgen0size=0x40000000` (fewer collections; it raised a 4.1-million-precursor
+  prediction's peak from about 6 to 29 GB) and the `error_retry` label. 26.1.1.348 keeps those
+  values alive (pwiz #5145): the human Swiss-Prot prediction of 4,488,408 precursors completed
+  without the setting at a peak of 9.6 GB (2026-12-14, one run), and the request went from 32
+  to 16 GB. The default error strategy still retries a task killed for memory
 - **Resources**, from the Astral benchmark below: scoring is the long step and stops gaining
   much beyond 16 threads (one `.raw` file is read on one thread); re-scoring and the FDR steps
   keep 3 to 5 cores busy, so they ask for 8. .NET's collector works within a memory cap, so
   the memory requests are floors with some headroom, not peaks: an Astral scoring task held
   24.5 GB with no cap and 16.5 GB under 16 GB, at the same speed. All requests are cut down to
   `max_cpus` / `max_memory`, 8 and 12 GB on the `standard` and `slurm` profiles, and 12 GB is
-  too little for Astral data against a whole-proteome library (scoring ran out of memory), so
+  too little for Astral data against a whole-proteome library (scoring ran out of memory with
+  26.1.1.346; with 26.1.1.348 scoring completed under 12 GB and re-scoring ran out), so
   `warn_about_osprey_memory_cap()` warns at startup when the cap is under 16 GB. The
   per-step comments in `modules/osprey.nf` hold the measurements
 
@@ -1312,12 +1314,20 @@ Known gaps:
 - no GPU prediction: the image is built without the CUDA libtorch packages, and the
   prediction step passes `--device cpu`
 - the config GUI does not know Osprey yet (2026-12-13)
-- a search of Thermo `.raw` files is not exactly reproducible: two runs of `local + osprey +
-  vendor-raw` on the final code and the code before it, with libraries of the same content,
-  gave 7,902 and 7,894 library spectra (documents 8,237 and 8,229 precursors). The same files
-  as mzML gave identical libraries twice, and the four Astral `.raw` runs agreed exactly. An
-  Osprey matter (in `nf-skyline-dia-ms-test/osprey-dev/FINDINGS.md`); compare `.raw` runs with a
-  tolerance
+- a search is not exactly reproducible, from `.raw` or mzML: with 26.1.1.346 two runs of
+  `local + osprey + vendor-raw` gave documents of 8,237 and 8,229 precursors; with 26.1.1.348
+  three mzML runs of `local + osprey` gave 8,183, 8,229 and 8,183, and runs on one thread
+  differed too. Each time the first difference is in which candidate peaks are removed as
+  "already claimed by a stronger candidate in the same isolation window" (pwiz #5147, open).
+  Compare Osprey runs with a tolerance
+
+With `quay.io/protio/osprey:26.1.1.348` (2026-12-14, Nextflow 26.04.6, 16 CPUs, 16 GB, four
+runs at once on aduck, so the times are not comparable): `local + osprey` 1,063 proteins, 7,536
+peptides, 8,183 precursors (`osprey.blib` 7,847 spectra), prediction peak 3.5 GB, no step over
+4.2 GB; `+ vendor-raw` the same counts; `+ one-file` 827, 5,390, 5,896; `+ library-blib` 1,163,
+7,096, 7,659 (as with 26.1.1.346); `+ carafe + carafe-gpu` 1,190, 8,844, 9,554 and, run again from
+scratch with a byte-identical Carafe library, 1,199, 8,971, 9,687 (1.4% apart: see the known gap
+on reproducibility).
 
 As seen in real runs (2026-12-13, Nextflow 26.04.6, `quay.io/protio/osprey:26.1.1.346`, the
 three `.raw` files of the `local` scenario, `human_sp_q4.fasta`, 16 CPUs and 48 GB, before

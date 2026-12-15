@@ -10,7 +10,8 @@ the Skyline document from that library.
 
 This page says what the workflow does with Osprey, why, and what that means for you. The
 parameters themselves are listed in :doc:`workflow_parameters`. Unless a section says otherwise,
-what was measured was measured on 2026-12-13, with Osprey 26.1.1.346 (the default image), on
+what was measured was measured on 2026-12-13 with Osprey 26.1.1.346, and the tests were run
+again on 2026-12-14 with Osprey 26.1.1.348, the default image now, on
 three Thermo Orbitrap ``.raw`` files of human pancreas tissue from PDC study PDC000504 and a
 FASTA of 5,108 human proteins (a quarter of the human proteome). No other Osprey version, and
 no Astral, timsTOF or Sciex data, was tested.
@@ -126,7 +127,7 @@ precursors for the FASTA of these tests, the workflow's 1.2 million (targets and
 
 * With a Skyline template of your own (``skyline.template_file``), set ``osprey.library_params``
   to match its digestion, modifications and charges. The enzymes and modifications are given by
-  number; ``docker run --rm quay.io/protio/osprey:26.1.1.346 osprey --help`` lists them.
+  number; ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them.
 * Osprey predicts fragment intensities for an instrument and a collision energy. Its default is
   ``--ms-instrument Eclipse --nce 27``, which was used for the Orbitrap files of these tests.
   Add ``--ms-instrument`` and ``--nce`` for your instrument and method. According to Osprey's
@@ -255,26 +256,21 @@ library of the Astral test below gave exactly the same result as in the run that
 Known limitations
 =================
 
-**Library prediction can crash.** Osprey 26.1.1.346 can crash part-way through predicting a
-large library, with a message from libtorch (``Expected false to be true`` and ``toFloat``).
-The cause is a defect in TorchSharp, the library Osprey predicts through, which is to be
-reported to Osprey's authors. A small prediction never crashed in our tests; a prediction for
-the full settings of Osprey (4.1 million precursors) crashed three times out of three, after 9
-to 57 minutes. The workflow does two things about it:
+**Results vary a little from run to run.** Two Osprey searches of the same files with the same
+settings can report slightly different results. With Osprey 26.1.1.348, three searches of the
+three test files from mzML gave documents of 8,183, 8,229 and 8,183 precursors, and two from
+``.raw`` 8,229 and 8,183; searches on a single thread differed too. The difference starts
+where Osprey removes candidate peaks that a stronger candidate in the same isolation window
+already claimed, and it has been reported to Osprey's authors (ProteoWizard issue 5147).
+Compare two runs with a tolerance, not exactly.
 
-* it makes .NET collect garbage less often (``DOTNET_GCgen0size``), which leaves the defect
-  fewer chances to strike. With it, the prediction that had crashed three times completed, at
-  the one attempt made. It costs memory: that prediction peaked at 29 GB;
-* the prediction step is tried up to three times. A crash leaves nothing to start again from,
-  so a retry predicts the whole library again.
-
-**Workarounds for symbolic links.** Nextflow hands each step its input files as symbolic
-links, and Osprey 26.1.1.346 cannot use some files that way: it identifies the library by the
-size and time of the link rather than of the file, it calls a linked intermediate file
-"missing or unreadable", and Thermo's reader cannot open a ``.raw`` file through a link. Each
-step therefore gives Osprey the file the link points to, or a hard link or copy of it. This is
-invisible in a run that works. It is to be reported to Osprey's authors, and the workarounds can
-go when Osprey is fixed.
+**Thermo** ``.raw`` **files are read through a workaround.** Nextflow hands each step its input
+files as symbolic links, and Thermo's reader cannot open a ``.raw`` file through one. The
+workflow therefore gives Osprey the file the link points to, or a hard link or copy of it. This
+is invisible in a run that works; the fix in Osprey (ProteoWizard pull request 5143) is not
+merged yet. Osprey 26.1.1.346 also could not use the library or its own intermediate files
+through a link, and could crash while predicting a large library; both are fixed in 26.1.1.348,
+and the workarounds the workflow had for them are gone.
 
 **No GPU.** The image predicts on the CPU only. Osprey can predict on an NVIDIA GPU, but the
 image does not contain the GPU libraries, and the workflow has no parameter for it.
@@ -299,7 +295,7 @@ What each step asks for:
      - Memory
    * - ``OSPREY_PREDICT_LIBRARY``
      - 16
-     - 32 GB
+     - 16 GB
    * - ``OSPREY_SCORE``
      - 16
      - 16 GB, or 1.25 times the MS file and the library if that is more
@@ -313,13 +309,23 @@ What each step asks for:
      - 8
      - 16 GB, or 4 times the re-scored results of all files if that is more
 
-A step never gets more than ``max_cpus`` and ``max_memory`` allow. On the ``standard`` and
-``slurm`` profiles these are 8 CPUs and 12 GB unless your configuration raises them, and **12 GB
-is not enough to search Orbitrap Astral data against a library predicted from a whole human
-proteome**: the scoring step runs out of memory. Set ``max_memory`` to at least ``16.GB``. The
-workflow warns at startup when an Osprey search will run under less. Smaller data need less:
-three Orbitrap files against a library predicted from a quarter of the human proteome peaked at
-6 GB.
+**CPUs.** To change how many CPUs each task can request, set ``params.max_cpus`` in your
+configuration file. If your configuration sets ``process.resourceLimits``, change its ``cpus``
+entry instead. For example, scoring requests 16 CPUs. With the default cap of 8 on the
+``standard`` and ``slurm`` profiles, each scoring task gets ``--threads 8`` and
+``DOTNET_PROCESSOR_COUNT=8``. The workflow sets both automatically for every Osprey step.
+
+Why both? When Docker uses CPU shares, .NET can see every CPU on the host. ``--threads``
+sets Osprey's thread count, while ``DOTNET_PROCESSOR_COUNT`` tells .NET how many CPUs to
+plan for. Docker shares determine how competing tasks share CPU time. If you need a hard
+limit on CPU time, configure a quota in Docker or your job scheduler.
+
+**Memory.** The default ``max_memory`` on the ``standard`` and ``slurm`` profiles is 12 GB.
+**12 GB is not enough to search Orbitrap Astral data against a library predicted from a
+whole human proteome.** The re-scoring step runs out of memory. Set ``max_memory`` to at least
+``16.GB``. The workflow warns at startup when an Osprey search will run under less. In a test
+with three smaller Orbitrap files and a library predicted from a quarter of the human proteome,
+no step used more than 4.5 GB with Osprey 26.1.1.348.
 
 *Measured* on 2026-12-13, on one machine with 64 cores, with four HeLa runs from an Orbitrap
 Astral (6.3 GB ``.raw`` files, 2 m/z windows, 20 minute gradient; PRIDE PXD056793) read
@@ -328,12 +334,17 @@ default ``osprey.library_params``:
 
 * prediction: 4,488,454 precursors (targets and decoys; a 6.4 GB library) in 16.6 minutes with
   16 CPUs, peak 21.4 GB. With 8 CPUs and a 12 GB cap it took 21 minutes and peaked at 10 GB.
+  Osprey 26.1.1.348 peaked at 9.6 GB with 16 CPUs: the workflow no longer needs a setting of
+  the .NET garbage collector that 26.1.1.346 needed against a crash in prediction, and that
+  cost memory.
 * scoring, per file: 10.6 to 12.1 minutes with 8 threads, 8.6 to 9.0 with 16, 7.2 to 7.9 with
   32. Reading a ``.raw`` file is single-threaded, so more threads help less and less. With no
   cap a task held about 24.5 GB; under a 16 GB cap it held 16.5 GB and took no longer, the .NET
-  garbage collector working within the cap. Under 12 GB it failed.
+  garbage collector working within the cap. Under 12 GB it failed with Osprey 26.1.1.346 and
+  completed with 26.1.1.348, which holds less in memory while it scores.
 * the first-pass FDR: 2.3 minutes, 8 GB. Re-scoring, per file: about 3 minutes, 15 GB, 3 to 5
-  cores busy. The second-pass FDR: 1.5 to 2.2 minutes, 8.4 GB.
+  cores busy; under a 12 GB cap it ran out of memory, with 26.1.1.348 too. The second-pass FDR:
+  1.5 to 2.2 minutes, 8.4 GB.
 * the whole Osprey search of the four files took about 33 minutes with each file's steps in
   parallel; the Skyline import that followed took 7 to 8 minutes per file. The document had
   10,537 proteins and 148,849 precursors.

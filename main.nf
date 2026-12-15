@@ -879,7 +879,7 @@ def warn_about_osprey_memory_cap() {
         if (caps.memory != null &&
                 nextflow.util.MemoryUnit.of(caps.memory.toString()) < nextflow.util.MemoryUnit.of('16.GB')) {
             log.warn "The memory cap for this run is ${nextflow.util.MemoryUnit.of(caps.memory.toString())} per task. " +
-                     "Osprey's scoring steps ask for at least 16 GB: scoring one Orbitrap Astral file " +
+                     "Osprey's scoring steps ask for at least 16 GB: re-scoring one Orbitrap Astral file " +
                      "against a library predicted from a whole human proteome ran out of memory under " +
                      "12 GB and completed under 16 GB. Raise params.max_memory (or " +
                      "process.resourceLimits) to at least 16.GB if the machine allows it."

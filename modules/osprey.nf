@@ -15,19 +15,15 @@ include { get_total_file_sizes } from './utils.nf'
 //
 // - every step is given the same library and the same search options. Osprey stamps a hash of
 //   both into each file it writes and the two FDR steps refuse a file whose hash differs;
-// - Osprey 26.1.1.346 cannot use the symlinks Nextflow stages inputs as (tested in its image,
-//   2026-12-13; to be reported to its authors). It identifies the library by its name, size and
-//   modification time, and on Linux .NET reports those of the link itself, made when the task
-//   starts, so each task would see a different library; it checks the size of the files one
-//   step hands the next the same way and calls a symlinked one "missing or unreadable"; and
-//   Thermo's reader fails on a symlinked .raw file. So:
-//     the library: Osprey is given the path the link resolves to (osprey_library_path_script()),
-//       and --cache-dir . keeps what it derives from it (a .tsv library is converted to a .blib
-//       in each step) in the task directory, never beside the file it resolves to;
-//     the MS file: likewise, unless the file it resolves to has another name, which would
-//       change the run's name (osprey_ms_file_path_script());
-//     the files from earlier steps: replaced by hard links, or copies where a hard link cannot
-//       be made (osprey_relink_script()). Osprey never writes to its inputs;
+// - Nextflow stages every input as a symlink. Osprey follows the links: since 26.1.1.348 it
+//   identifies the library, its cache and the files one step hands the next by the file behind
+//   the link (pwiz #5142 and #5151; before, each task saw a different library and a linked
+//   intermediate file was "missing or unreadable"), so they are given to it as staged.
+//   --cache-dir . keeps what Osprey derives from the library (a .tsv library is converted to a
+//   .blib in each step) in the task directory, never beside the file the link resolves to.
+//   Thermo's reader still fails on a symlinked .raw file (pwiz #5143, not merged), so a .raw
+//   file is given as the file the link resolves to (osprey_ms_file_path_script()). Osprey
+//   never writes to its inputs;
 // - .NET sizes its thread pool and garbage collector by the processors it can see, which under
 //   Docker's CPU shares are all of the machine's: DOTNET_PROCESSOR_COUNT is set to the task's;
 // - the two FDR steps get the MS file names in the same sorted order: Osprey's result depends
@@ -60,12 +56,11 @@ def osprey_search_flags() {
 }
 
 /**
- * Shell text that sets `library_path` to the file the staged library links to. See the note at
- * the top of this file: Osprey identifies the library by the size and time of the path it is
- * given, which for Nextflow's symlink would differ from task to task.
+ * Shell text that sets `library_path` to the staged library and stops the task if it is missing
+ * or empty.
  */
 def osprey_library_path_script(String library_name) {
-    return """library_path=\$(readlink -f "${library_name}")
+    return """library_path="${library_name}"
 if [[ ! -s "\$library_path" ]] ; then
     echo "The spectral library ${library_name} is missing or empty." >&2
     exit 1
@@ -73,33 +68,22 @@ fi"""
 }
 
 /**
- * Shell text that sets `ms_file_path` to the path Osprey is given for the staged MS file: the
- * file the link resolves to, when it has the same name (Osprey names the run after it), else a
- * hard link (or a copy) with the staged name in a directory of its own. See the note at the top.
+ * Shell text that sets `ms_file_path` to the path Osprey is given for the staged MS file. An
+ * mzML file is given as staged. A Thermo .raw file is given as the file the link resolves to,
+ * because Thermo's reader cannot open it through a link (pwiz #5143, not merged): the file
+ * itself when it has the same name (Osprey names the run after it), else a hard link (or a
+ * copy) with the staged name in a directory of its own.
  */
 def osprey_ms_file_path_script(String ms_file_name) {
+    if (!ms_file_name.toLowerCase().endsWith('.raw')) {
+        return 'ms_file_path="' + ms_file_name + '"'
+    }
     return """ms_file_path=\$(readlink -f "${ms_file_name}")
 if [[ "\$(basename "\$ms_file_path")" != "${ms_file_name}" ]] ; then
     mkdir -p osprey-input
     ln "\$ms_file_path" "osprey-input/${ms_file_name}" 2>/dev/null || cp -p "\$ms_file_path" "osprey-input/${ms_file_name}"
     ms_file_path="osprey-input/${ms_file_name}"
 fi"""
-}
-
-/**
- * Shell text that replaces each staged symlink matching the globs by a hard link to the file it
- * resolves to, or a copy that keeps its time where a hard link cannot be made (a file on
- * another file system, or in another Docker mount). See the note at the top.
- */
-def osprey_relink_script(List globs) {
-    return """shopt -s nullglob
-for staged in ${globs.join(' ')} ; do
-    [[ -L "\$staged" ]] || continue
-    target=\$(readlink -f "\$staged")
-    rm "\$staged"
-    ln "\$target" "\$staged" 2>/dev/null || cp -p "\$target" "\$staged"
-done
-shopt -u nullglob"""
 }
 
 /**
@@ -112,7 +96,7 @@ def osprey_run_list_script(List ms_file_names) {
 }
 
 // The Osprey version, as `osprey_version=<version>`, for the run details. Osprey prints
-// `Osprey v26.1.1.346 (4293c73038)`.
+// `Osprey v26.1.1.348 (2e9fd50b81)`.
 def osprey_version_script() {
     return """osprey_version=\$(osprey --version 2>&1 | grep -Eo 'v[0-9][0-9.]+' | head -1 | sed 's/^v//')
 echo "osprey_version=\${osprey_version:-unknown}" > osprey_version.txt"""
@@ -122,17 +106,17 @@ echo "osprey_version=\${osprey_version:-unknown}" > osprey_version.txt"""
 // for the retention times, on the CPU, inside Osprey. Writes `osprey.predicted.blib`, which
 // holds the decoys Osprey made beside the targets (so the search steps are given
 // --decoys-in-library). Run only when no spectral library is given.
-// Resources, measured on 2026-12-13 (aduck, 16 CPUs): the human Swiss-Prot FASTA (20,429
-// proteins) with the default osprey.library_params gave 4,488,454 precursors (targets and
-// decoys, a 6.4 GB library) in 16.6 min, peak 21.4 GB, about 26 cores busy (libtorch runs
-// threads of its own beside --threads).
+// Resources: the human Swiss-Prot FASTA (20,429 proteins) with the default
+// osprey.library_params gives 4,488,454 precursors (targets and decoys, a 6.4 GB library):
+// 16.6 min with 16 CPUs, about 26 cores busy (libtorch runs threads of its own beside
+// --threads), on 2026-12-13 with 26.1.1.346; peak 9.6 GB with 26.1.1.348 (2026-12-14), which
+// no longer needs the garbage-collector setting that 26.1.1.346 needed against a crash in
+// TorchSharp (pwiz #5145) and which made it peak at 21.4 GB.
 process OSPREY_PREDICT_LIBRARY {
     publishDir params.output_directories.osprey, failOnError: true, mode: 'copy'
     cpus   16
-    memory { 32.GB * task.attempt }
+    memory { 16.GB * task.attempt }
     time   { 8.h * task.attempt }
-    // A crash in prediction (see the script) leaves nothing to resume from, so try again.
-    label 'error_retry'
     container params.images.osprey
 
     input:
@@ -147,11 +131,6 @@ process OSPREY_PREDICT_LIBRARY {
     script:
         """
         export DOTNET_PROCESSOR_COUNT=${task.cpus}
-        # Fewer garbage collections: a large prediction otherwise crashes now and then in
-        # TorchSharp, when the collector frees a value libtorch is still using (Osprey
-        # 26.1.1.346). With this, a prediction of 4.1 million precursors that had crashed three
-        # times out of three completed, and so did two of 4.5 million. It costs memory.
-        export DOTNET_GCgen0size=0x40000000
         export TMPDIR="\$PWD/osprey-tmp"
         mkdir -p "\$TMPDIR"
 
@@ -182,8 +161,10 @@ process OSPREY_PREDICT_LIBRARY {
 // 20 min gradient) against the 6.4 GB predicted human library: 10.6 to 12.1 min per file with
 // 8 threads, 8.6 to 9.0 with 16, 7.2 to 7.9 with 32 (about 5, 9 and 13 cores busy: reading a
 // .raw file is single-threaded). Unconstrained, a task peaked at about 24.5 GB; under a 16 GB
-// limit it peaked at 16.5 GB and took no longer, .NET's collector working within the limit.
-// Hence 16 CPUs, and at least 16 GB or 1.25 times the MS file and the library.
+// limit it peaked at 16.5 GB and took no longer, .NET's collector working within the limit;
+// under 12 GB it ran out of memory. With 26.1.1.348, which holds less per file (pwiz #5146), it
+// completed under 12 GB (2026-12-14). Hence 16 CPUs, and at least 16 GB or 1.25 times the MS
+// file and the library (re-scoring, which asks for the same, still needs about 15 GB).
 process OSPREY_SCORE {
     publishDir "${params.output_directories.osprey}/logs", failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr}'
     cpus   16
@@ -234,8 +215,9 @@ process OSPREY_SCORE {
 
 // The experiment-level first-pass FDR over every file: it reads each run's three files from
 // OSPREY_SCORE (not the MS files) and writes the three files every OSPREY_RESCORE task needs.
-// A run's calibration file is read only if it exists, and a missing one changes the result
-// without an error, so the script checks that every run's three files are here first.
+// The script checks first that every run's three files are here, so that the error names every
+// missing file. (Osprey 26.1.1.346 read a run's calibration file only if it was there, and a
+// missing or damaged one changed the result without an error; 26.1.1.348 stops, pwiz #5149.)
 //
 // Resources: on the four Astral files of OSPREY_SCORE (about 4 GB of scores) 2.3 min, peak
 // 8 GB, about 4.5 cores busy (2026-12-13). Not measured with many files; the memory request
@@ -265,7 +247,6 @@ process OSPREY_FIRST_PASS_FDR {
         ${osprey_library_path_script(spectral_library.name)}
         ${osprey_run_list_script(ms_file_names)}
         ${osprey_run_files_check_script(['.scores.parquet', '.calibration.json', '.1st-pass.model.json'])}
-        ${osprey_relink_script(['*.scores.parquet', '*.calibration.json', '*.1st-pass.model.json'])}
 
         osprey --task FirstPassFDR \
             --input-list runs.txt \
@@ -317,6 +298,7 @@ fi"""
 //
 // Resources: on the four Astral files of OSPREY_SCORE 3.3 to 3.5 min with 8 threads and 2.8
 // to 3.0 with 32 (3 to 5 cores busy), peak about 15 GB, also under a 16 GB limit (2026-12-13).
+// Under a 12 GB limit it ran out of memory, also with 26.1.1.348 (2026-12-14).
 process OSPREY_RESCORE {
     publishDir "${params.output_directories.osprey}/logs", failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr}'
     cpus   8
@@ -343,7 +325,6 @@ process OSPREY_RESCORE {
         export DOTNET_PROCESSOR_COUNT=${task.cpus}
         ${osprey_library_path_script(spectral_library.name)}
         ${osprey_ms_file_path_script(ms_file.name)}
-        ${osprey_relink_script(['*.scores.parquet', '*.calibration.json', '*.1st-pass.model.json', 'osprey.1st-pass.*'])}
 
         osprey --task PerFileRescoring \
             -i "\$ms_file_path" \
@@ -409,7 +390,6 @@ process OSPREY_SECOND_PASS_FDR {
         ${osprey_library_path_script(spectral_library.name)}
         ${osprey_run_list_script(ms_file_names)}
         ${osprey_run_files_check_script(['.scores-reconciled.parquet', '.reconciliation.json'])}
-        ${osprey_relink_script(['*.scores-reconciled.parquet', '*.reconciliation.json', 'osprey.1st-pass.*'])}
 
         osprey --task SecondPassFDR \
             --input-list runs.txt \
