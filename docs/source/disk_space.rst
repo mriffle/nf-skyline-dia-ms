@@ -69,8 +69,10 @@ and are kept for reuse rather than for reading: the predicted library
 run with the same FASTA and digestion settings can skip prediction, and the per-file ``.quant``
 files of the second pass. With Osprey the large file is ``osprey/osprey.predicted.blib``, the
 library Osprey predicted: 1.65 GB for a quarter of the human proteome with the default settings.
-It is kept for the record; unlike DIA-NN's, it cannot at present be given back as
-``spectral_library`` (see :doc:`osprey`).
+It too can be given back as ``spectral_library``, with ``--decoys-in-library`` in
+``osprey.search_params`` (see :doc:`osprey`). When Osprey tunes its models on training files, a
+second library of at least that size, the one the training files are searched with, stays in the
+work directory.
 
 How much space to allow
 =======================

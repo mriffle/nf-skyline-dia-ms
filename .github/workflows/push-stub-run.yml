@@ -89,7 +89,10 @@ jobs:
           'test-osprey-library.config',
           'test-osprey-single-file.config',
           'test-osprey-vendor-raw.config',
-          'test-osprey-carafe.config',
+          'test-osprey-training.config',
+          'test-osprey-training-files.config',
+          'test-osprey-training-vendor-raw.config',
+          'test-osprey-training-mzml.config',
           'test-osprey-params.config',
           'test-osprey-panorama-upload.config'
         ]
@@ -231,6 +234,16 @@ jobs:
             expect: '`--run-fdr`: set the parameter `osprey.run_fdr` instead.'
           - config: 'test-osprey-search-params-library-option.config'
             expect: '`--miss-c`: this option is for library prediction; put it in `osprey.library_params`.'
+          - config: 'test-osprey-search-params-training-option.config'
+            expect: '`--cor`: this option is for tuning the prediction models; put it in `osprey.training_params`.'
+          - config: 'test-osprey-training-params-library-option.config'
+            expect: 'Parameter `osprey.training_params` contains `--miss-c`, which cannot be set there.'
+          - config: 'test-osprey-training-carafe-options.config'
+            expect: "`carafe.include_oxidized_methionine`: add 2 (oxidized M) to --var-mod in `osprey.library_params`."
+          - config: 'test-osprey-training-and-library.config'
+            expect: "Parameters `spectral_library` and `carafe.spectra_dir` cannot both be set with search_engine = 'osprey'."
+          - config: 'test-osprey-training-dzip.config'
+            expect: "Parameter `carafe.spectra_file` must be a .raw or .mzML file when search_engine = 'osprey'."
           - config: 'test-osprey-fragment-tolerance-no-unit.config'
             expect: 'Parameters `osprey.fragment_tolerance` and `osprey.fragment_unit` must be set together.'
           - config: 'test-osprey-chromatogram-library.config'

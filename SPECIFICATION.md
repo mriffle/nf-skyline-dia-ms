@@ -128,10 +128,12 @@ The implementation standardizes:
 - rejects, for Osprey searches (`search_engine` is `osprey`, not `msconvert_only`), what an
   Osprey search cannot run with (`check_osprey_params` in `main.nf`; see "Osprey branch"): an
   option in `osprey.search_params` that has a parameter of its own, that the workflow passes
-  itself or that belongs to library prediction; an option in `osprey.library_params` that is
-  not a prediction option; `chromatogram_library_spectra_dir`; a `spectral_library` that is
-  not a `.blib`, `.tsv` or `.parquet` (unless Carafe makes the library); and
-  `osprey.fragment_tolerance` without `osprey.fragment_unit` or the other way round. The
+  itself or that belongs to library prediction or model tuning; an option in
+  `osprey.library_params` that is not a prediction option or in `osprey.training_params` that is
+  not a tuning option; `chromatogram_library_spectra_dir`; a `spectral_library` that is
+  not a `.blib`, `.tsv` or `.parquet`; with training files (`carafe.spectra_file` or
+  `carafe.spectra_dir`), a `spectral_library`, a Bruker training file or a `carafe.*` parameter
+  that has no effect with Osprey; and `osprey.fragment_tolerance` without `osprey.fragment_unit` or the other way round. The
   config GUI has none of these rules yet (2026-12-13)
 - rejects `msconvert.do_demultiplex` when `use_vendor_raw` is set. Demultiplexing overlapping
   (staggered) DIA windows is done by msconvert's `demultiplex` filter, but `use_vendor_raw`
@@ -548,6 +550,10 @@ If any of `params.carafe.spectra_file`, `params.carafe.spectra_dir`,
 generates a spectral library before the main search branch. The four input sources are
 mutually exclusive; the PDC-driven options additionally require `params.pdc.study_id`.
 
+This step does not run when the search engine is Osprey. `carafe.spectra_file` and
+`carafe.spectra_dir` then name the files Osprey tunes its own prediction models on; see "Osprey
+branch".
+
 Current Carafe behavior:
 
 - `carafe.spectra_file` remains the backward-compatible single-file input
@@ -587,9 +593,6 @@ Current Carafe behavior:
 - the output library format is chosen from `params.search_engine`
   - `diann` if the search engine is DIA-NN
   - `diann` by default when `search_engine == null`
-  - `diann` if the search engine is Osprey, which reads DIA-NN `.tsv` libraries. Osprey is
-    mapped to `diann` in `workflows/carafe.nf`, before `run_carafe` is called, not in the
-    `CARAFE` process, whose script would change and make a resumed run repeat Carafe
   - Encyclopedia-style output for other search engines
 
 Carafe's image and device (`modules/carafe.nf`):
@@ -639,9 +642,7 @@ Carafe's library and the search engines:
 - the search-engine branches learn that the library they are handed is Carafe's from
   `carafe_library_requested()` (`modules/utils.nf`), not from `params.spectral_library`,
   which may be unset or may name a library Carafe's has replaced
-- DIA-NN reads Carafe's library (`-lf_type diann`) as it is, and so does Osprey (searched as a
-  library of the user's: no prediction, Osprey adds the decoys). Covered by
-  `test-osprey-carafe.config`; not run for real as of 2026-12-13
+- DIA-NN reads Carafe's library (`-lf_type diann`) as it is
 - EncyclopeDIA cannot: Carafe's library for it (`-lf_type encyclopedia`) is a tab-separated
   table, and EncyclopeDIA 2.12.30 stops with "Can't read library file type". The EncyclopeDIA
   branch converts it to a `.dlib` first (`ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB`; see that branch).
@@ -1114,13 +1115,16 @@ Behavior:
 
 - requires `params.fasta` (checked in the subworkflow)
 - a library from the user (`spectral_library`: `.blib`, DIA-NN `.tsv` or DIA-NN 2 `.parquet`)
-  or from Carafe (`carafe_library_requested()`) is searched as it is: Osprey adds a reversed
-  decoy for each target, and the search steps get no library flag. `osprey.library_params`
-  plays no part then
+  is searched as it is: Osprey adds a reversed decoy for each target, and the search steps get
+  no library flag. `osprey.library_params` plays no part then
 - otherwise `OSPREY_PREDICT_LIBRARY` predicts `osprey.predicted.blib` from the FASTA
   (AlphaPeptDeep and Chronologer, on the CPU, in Osprey), with `osprey.library_params`. That
   library holds the decoys beside the targets, so every search step gets
   `--decoys-in-library`
+- with training files (`carafe.spectra_file`, or `carafe.spectra_dir` with its glob or regex),
+  Osprey's prediction models are tuned on them first, in two more steps, and the library is
+  predicted with the tuned models; see "Training files" below. The Java Carafe step
+  (`workflows/carafe.nf`) never runs on this branch
 - searches every MS file of every batch in one search with one library; batch mode is
   supported, with a Skyline document per batch, as on the DIA-NN branch
 - the library Skyline imports is `osprey.blib`, written by `OSPREY_SECOND_PASS_FDR`: one
@@ -1141,16 +1145,28 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
   input, output or step option or one the workflow passes itself (`-i`, `-l`, `-o`,
   `--fasta`, `--task`, `--threads`, `--output-dir`, `--cache-dir`, `--parallel-files*`,
   `--spectra-cache`, `--demux` and the rest of the list in the
-  function), or a library-prediction option (the message says to move it to
-  `osprey.library_params`)
-- `osprey.library_params` may not hold any of the first two kinds, `--device` (the step
-  passes `--device cpu`) or `--decoys-in-library`
+  function), a library-prediction option (the message says to move it to
+  `osprey.library_params`) or a tuning option (to `osprey.training_params`)
+- `osprey.library_params` may not hold any of the first two kinds, a tuning option, `--device`
+  (the step passes `--device cpu`) or `--decoys-in-library`
+- `osprey.training_params` may not hold any of the first two kinds, a prediction option or
+  `--decoys-in-library`
 - `--decoys-in-library` is allowed in `osprey.search_params`: it is how a library that holds
   decoys already (`osprey.predicted.blib` from an earlier run) is searched. With a predicted
   library the workflow adds it itself, once
 - `chromatogram_library_spectra_dir` is refused
-- `spectral_library` must end in `.blib`, `.tsv` or `.parquet`, unless Carafe makes the
-  library
+- `spectral_library` must end in `.blib`, `.tsv` or `.parquet`
+- with training files (`check_osprey_training_params()`): no `spectral_library` (nothing would be
+  predicted); `carafe.spectra_file` must be `.raw` or `.mzML` (`get_ms_files` refuses other types
+  from `carafe.spectra_dir`); and the `carafe.*` parameters that would have no effect stop the run
+  (`peptide_results_file`, `carafe_fasta`, `diann_fasta`, `include_phosphorylation`,
+  `include_oxidized_methionine`, and `max_mod_option` and `cli_options` when they are not at their
+  defaults), each with what to use instead. The function holds a copy of the default of
+  `carafe.cli_options`; one that no longer matched `nextflow.config` would stop every run with
+  training files, which the positive stub configs show. `carafe.use_gpu` gets a warning
+- warnings: without a library or training files, when `osprey.library_params` lacks
+  `--ms-instrument` or `--nce` (the prediction then assumes Eclipse or NCE 27); with training
+  files, when it has either
 - `osprey.fragment_tolerance` and `osprey.fragment_unit` are set together or not at all
 - tokens are compared whole; `--name=value` is read as `--name`, and underscores in a long
   option as hyphens, as Osprey's own parser reads them
@@ -1165,7 +1181,9 @@ the search flag string (`osprey_search_flags()`: the seven parameters, then
 
 | Process | `--task` | Given | Writes | cpus | memory | time |
 |---|---|---|---|---|---|---|
-| `OSPREY_PREDICT_LIBRARY` (once, only without a library) | `PredictLibrary` | FASTA, `osprey.library_params` | `osprey.predicted.blib` | 16 | `16 GB * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_PREDICT_TRAINING_LIBRARY` (once, only with training files) | `PredictTrainingLibrary` | FASTA, `osprey.library_params`, training file **names**, `osprey.training_params` | `osprey.predicted/initial.blib` | 16 | `16 GB * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_TUNE_MODEL` (once, only with training files) | `PerFileScoring`, `FirstPassFDR`, `PerFileRescoring`, `SecondPassFDR`, each with `--training-search`, then `TrainModel` | the training files, that library, FASTA, `osprey.library_params`, `osprey.training_params`, `S` | `osprey.model.zip`, `osprey.predicted/model/` | 16 | `max(16 GB, 1.25 x (largest training file + library)) * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_PREDICT_LIBRARY` (once, only without a library) | `PredictLibrary` | FASTA, `osprey.library_params`; with training files also their names, `osprey.training_params` and both outputs of `OSPREY_TUNE_MODEL` | `osprey.predicted.blib` | 16 | `16 GB * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_SCORE` (per MS file) | `PerFileScoring` | one MS file, library, `L`, `S` | `<stem>.scores.parquet`, `<stem>.calibration.json`, `<stem>.1st-pass.model.json` | 16 | `max(16 GB, 1.25 x (MS file + library)) * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_FIRST_PASS_FDR` (once) | `FirstPassFDR` | MS file **names**, every run's three files, library, `L`, `S` | `osprey.1st-pass.consensus.json`, `osprey.1st-pass.fdr_experiment.bin`, `osprey.1st-pass.retained_base_ids.bin` | 8 | `max(16 GB, 1.5 x scoring files) * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_RESCORE` (per MS file) | `PerFileRescoring` | one MS file with its three files (`join_or_fail` on the file name), the three first-pass files (a value channel), library, `L`, `S` | `<stem>.scores-reconciled.parquet`, `<stem>.reconciliation.json`, `<stem>.ms_file_stats.txt` | 8 | as `OSPREY_SCORE` | `8.h * task.attempt` |
@@ -1177,6 +1195,36 @@ names a run's files and how the FDR steps look for them. Every step is given
 experiment's files after `-o`, which must be the same in every step, and without
 `--output-dir` it writes beside its input. `OSPREY_PREDICT_LIBRARY` also gets `--device cpu`
 and keeps its `TMPDIR` in the task directory.
+
+Training files (`subworkflows/osprey/get_training_files.nf`):
+
+- resolved from the `carafe.*` file parameters as Carafe's are (local, authenticated Panorama or
+  Panorama Public), `.raw` and `.mzML` only. A `.raw` file is read as it is with `use_vendor_raw`
+  and converted otherwise, as the files to be quantified are (Carafe's are always converted)
+- **a training file that is also to be quantified is converted once.** `get_ms_files` is told not to
+  convert (`convert_raw`, its last input), and a `.raw` file whose name is in the quant listing is
+  replaced by that file's converted mzML. Both conversion processes store their result in
+  `mzml_cache_directory` under the name of the `.raw` file, so two conversions of one file would
+  run side by side and the second would replace the mzML a step may be reading. The same name is
+  taken to mean the same file, as that cache does
+- the list reaches the steps as one value, sorted by name (a resumed run sees the same list; and
+  with several training files Osprey takes the collision energy of the last), and the workflow
+  stops if a file was lost on the way
+- a training file that is not to be quantified takes no part in the search or the document. The
+  training files are in `nextflow_run_details.txt` (`Osprey training file`), not in the checksum table
+
+What the tuned prediction takes from the training files, and what it does not (checked with the
+image on 2026-12-15, `$NFDIA_TEST_HOME/osprey-dev/handoff-check/README.md`):
+
+- the collision energy, the instrument, the gradient length and the precursor m/z range (the
+  isolation range; precursors outside it are not predicted). A `--ms-instrument` in
+  `osprey.library_params` replaces the instrument; a `--nce` is ignored without a message. Both are
+  used for the library the training files are searched with, hence the startup warnings
+- both outputs of the tuning are handed on, with `--training-input-list`, because `--model
+  osprey.model.zip` alone does not limit the m/z range (46% more precursors in that test). Osprey
+  needs only the names of the training files there, not the files
+- Osprey keeps the pretrained spectrum model if the tuned one is not better on held-out spectra on
+  all four of its measures; its log says which it kept
 
 Rules every script keeps (the header of `modules/osprey.nf` says the same):
 
@@ -1219,6 +1267,11 @@ Rules every script keeps (the header of `modules/osprey.nf` says the same):
   garbage collector by the processors it can see, and under Docker's CPU shares (Nextflow's
   default) that is the whole machine: under `--cpu-shares` Osprey logged `Threads: 64`
   (tested with the image; `--cpus` and `--cpuset-cpus` are respected)
+- **`OMP_NUM_THREADS=${task.cpus}`** in the three steps that run libtorch (both predictions and the
+  tuning). Its OpenMP threads follow neither `--threads` nor `DOTNET_PROCESSOR_COUNT` but the
+  machine: a task given 16 CPUs kept about 23 cores busy. On 2026-12-16, with a small FASTA on a
+  64-thread machine: alone 43 s instead of 44 with 44% less CPU time, two at once 52 to 57 s instead
+  of 69 to 75. The library had the same precursors; 28 of 143,272 spectra differed in a rounding
 - **exit status.** Any status but 0 fails the task. Osprey's 2 means it wrote an `Error:` line
   and carried on (an unreadable `osprey.1st-pass.fdr_experiment.bin` does that). Under the
   default error strategy (`conf/base.config`) only the prediction step is retried for it
@@ -1229,15 +1282,16 @@ Published layout (`params.output_directories.osprey`, `<result_dir>/osprey/`):
 
 | Location | Contents |
 |---|---|
-| `osprey/` | `osprey.blib`; `osprey.predicted.blib` and `osprey-predict-library.{stdout,stderr}` when predicted; `osprey-second-pass-fdr.{stdout,stderr}`, `osprey_version.txt`, `output_file_stats.txt` |
-| `osprey/logs/` | `<stem>.score.{stdout,stderr}`, `<stem>.rescore.{stdout,stderr}`, `osprey-first-pass-fdr.{stdout,stderr}` |
+| `osprey/` | `osprey.blib`; `osprey.predicted.blib` and `osprey-predict-library.{stdout,stderr}` when predicted; `osprey.model.zip` and `osprey-tune-model.{stdout,stderr}` with training files; `osprey-second-pass-fdr.{stdout,stderr}`, `osprey_version.txt`, `output_file_stats.txt` |
+| `osprey/logs/` | `<stem>.score.{stdout,stderr}`, `<stem>.rescore.{stdout,stderr}`, `osprey-first-pass-fdr.{stdout,stderr}`; `osprey-predict-training-library.{stdout,stderr}` with training files |
 
 The intermediate files (per-run parquet and JSON files, the three first-pass files, the
-per-file `ms_file_stats.txt`) are not published.
+per-file `ms_file_stats.txt`, the library the training files are searched with) are not published.
 
 Panorama upload: `search_files` is `osprey.blib`, the second-pass logs and, when predicted,
-the predicted library and its logs, all to `results/osprey/`
-(`test-osprey-panorama-upload.uploads.tsv`). The per-file and first-pass logs, the version
+the predicted library and its logs and, with training files, the tuned model and the logs of the
+tuning, all to `results/osprey/` (`test-osprey-panorama-upload.uploads.tsv`,
+`test-osprey-training-vendor-raw.uploads.tsv`). The per-file and first-pass logs, the version
 file and `output_file_stats.txt` are not uploaded.
 
 File checksums: `OSPREY_RESCORE` records each MS file's name, md5 and size, as
@@ -1249,7 +1303,8 @@ File checksums: `OSPREY_RESCORE` records each MS file's name, md5 and size, as
 Run details: `osprey_version.txt` holds `osprey_version=<version>`, taken from
 `osprey --version` (`Osprey v26.1.1.348 (2e9fd50b81)`) by the second-pass step.
 
-Task names: `dia_search:osprey:OSPREY_PREDICT_LIBRARY`, `dia_search:osprey:OSPREY_SCORE`,
+Task names: `dia_search:osprey:OSPREY_PREDICT_TRAINING_LIBRARY`,
+`dia_search:osprey:OSPREY_TUNE_MODEL`, `dia_search:osprey:OSPREY_PREDICT_LIBRARY`, `dia_search:osprey:OSPREY_SCORE`,
 `dia_search:osprey:OSPREY_FIRST_PASS_FDR`, `dia_search:osprey:OSPREY_RESCORE`,
 `dia_search:osprey:OSPREY_SECOND_PASS_FDR`.
 
@@ -1263,6 +1318,15 @@ Design decisions and their reasons:
   measurements) and as a per-file task it runs for many files at once, across machines under
   SLURM; a per-file task needs the memory of one file, not of the experiment; a resumed run
   repeats only what did not finish
+- **Osprey tunes its own models in place of the Java Carafe step** (the maintainer's decision of
+  2026-12-15). Osprey generates the decoys for a library that has none, as Carafe's does, and such
+  libraries gave an entrapment FDP of 1.2 to 1.6% at a nominal 1%, against 0.7 to 0.9% for
+  libraries Osprey predicts with their decoys (`$NFDIA_TEST_HOME/osprey-dev/carafe-vs/` and
+  `osprey-decoys/`). It also needs no DIA-NN search, no second image and, with `use_vendor_raw`, no
+  conversion. A library Carafe made in another run can still be given as `spectral_library`, with
+  that caveat
+- **The tuning is one process**, not one per stage and file. One training file is the usual number;
+  several are searched one after another
 - **Prediction as a process of its own, then `-l osprey.predicted.blib --decoys-in-library`**,
   rather than `--fasta` on every step (Osprey's documented cluster form, which then stages the
   predicted library in each step anyway). Both gave the same content with the image
@@ -1313,7 +1377,11 @@ Known gaps:
   Osprey's source). Run for real in the Astral benchmark below
 - no GPU prediction: the image is built without the CUDA libtorch packages, and the
   prediction step passes `--device cpu`
-- the config GUI does not know Osprey yet (2026-12-13)
+- the config GUI does not know Osprey yet (2026-12-13); it will also have to say that the `carafe.*`
+  file parameters mean training files with Osprey, and which of the others stop the run
+- the tuned models are published, but no parameter takes them back in: a `--model` in
+  `osprey.library_params` names a file that is not staged into the task
+- training files given as a Panorama URL have neither a stub config nor a real run
 - a search is not exactly reproducible, from `.raw` or mzML: with 26.1.1.346 two runs of
   `local + osprey + vendor-raw` gave documents of 8,237 and 8,229 precursors; with 26.1.1.348
   three mzML runs of `local + osprey` gave 8,183, 8,229 and 8,183, and runs on one thread
@@ -1328,6 +1396,31 @@ peptides, 8,183 precursors (`osprey.blib` 7,847 spectra), prediction peak 3.5 GB
 7,096, 7,659 (as with 26.1.1.346); `+ carafe + carafe-gpu` 1,190, 8,844, 9,554 and, run again from
 scratch with a byte-identical Carafe library, 1,199, 8,971, 9,687 (1.4% apart: see the known gap
 on reproducibility).
+
+Training files, as seen in real runs (2026-12-15 and 16, Nextflow 26.04.6,
+`quay.io/protio/osprey:26.1.1.348`, 16 CPUs, 16 GB; configs, queue log and notes in
+`$NFDIA_TEST_HOME/osprey-dev/tuning-dev/`). Precursors are those of `osprey.blib`; FDP is the
+entrapment estimate at a nominal 1%:
+
+- `local + osprey + carafe-raw` (tuned on the second of the three files): 8,502 precursors, and a
+  document of 1,111 proteins, 8,150 peptides, 8,851 precursors; Osprey's one-command tuning gave
+  8,514. `+ vendor-raw` 8,427 and 1,085, 8,077, 8,775. Without training files 7,847 (a document
+  identical to the one from before training files were added), and 8,335 with the instrument and
+  NCE set by hand
+- the first of these again with `OMP_NUM_THREADS` set and nothing else running (2026-12-16): 8,622
+  precursors, a document of 1,148, 8,262, 8,979, in 19 min; the training library 5.4 min, the tuning
+  4.7, the final library 3.1, at 12 to 14 cores busy in the predictions. The number of threads
+  changes the training a little (rounding), and with it the tuned retention time model
+- with the entrapment FASTA: tuned on one file 8,783 (FDP 0.81%) and 8,819 (0.71%); on all three
+  8,382 (0.63%); pretrained 7,833 (0.90%), with the settings by hand 8,169 (0.82%). The difference between
+  one and three training files is which spectrum model Osprey kept: the tuned one, or the pretrained one
+  because the tuned one was not better on all four measures
+- four Astral files (PXD056793), full human FASTA, tuned on one of them: 141,608 against 139,383
+  untuned, 76 min against 37. With the entrapment FASTA (a quarter of the proteome) 39,666 (FDP
+  0.61%) against 39,165 (0.70%)
+- three Astral files of another laboratory (PXD082640, NCE 25), tuned on a fourth that is not
+  quantified: 151,584 in 82 min, against 147,735 untuned in 37 and 151,624 with the instrument and
+  NCE by hand. Most or all of the gain on Astral data is the correct settings
 
 As seen in real runs (2026-12-13, Nextflow 26.04.6, `quay.io/protio/osprey:26.1.1.346`, the
 three `.raw` files of the `local` scenario, `human_sp_q4.fasta`, 16 CPUs and 48 GB, before
@@ -2044,7 +2137,8 @@ configurations, including:
   expose the GPU can only be seen in a real run)
 - no-search mode
 - `msconvert_only`
-- Osprey: a predicted library, a library of the user's, Carafe's library, a single file,
+- Osprey: a predicted library, a library of the user's, training files (`.raw` converted with and
+  without a quant file of the same name, `.raw` with `use_vendor_raw`, mzML), a single file,
   `use_vendor_raw`, every search parameter away from its default, and multi-batch mode with
   replicate metadata and a Panorama upload (`test-osprey*.config`, each with a stub
   expectations file that checks which steps ran and that every search step got the same

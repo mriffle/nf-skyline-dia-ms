@@ -5,11 +5,19 @@
 // documents that the split gives the same library as one process (README of
 // pwiz_tools/Osprey, "Notes that matter for a workflow engine"). The workflow uses the split:
 //
-//   OSPREY_PREDICT_LIBRARY    once, when no spectral library is given (or made by Carafe)
+//   OSPREY_PREDICT_LIBRARY    once, when no spectral library is given
 //   OSPREY_SCORE              per MS file: calibration, first-pass search, the run's model
 //   OSPREY_FIRST_PASS_FDR     once: experiment-level first-pass FDR over every file's scores
 //   OSPREY_RESCORE            per MS file: re-scores the run with the experiment's decisions
 //   OSPREY_SECOND_PASS_FDR    once: second-pass FDR, proteins, and the .blib for Skyline
+//
+// With training files (the carafe.* file parameters), Osprey's prediction models are tuned on
+// them before the library is predicted. This takes the place of the Java Carafe step, which
+// does not run with Osprey:
+//
+//   OSPREY_PREDICT_TRAINING_LIBRARY   once: a library from the pretrained models
+//   OSPREY_TUNE_MODEL                 once: searches the training files with it and tunes
+//   OSPREY_PREDICT_LIBRARY            once, as above, with the tuned models
 //
 // Why the split and not one job: scoring is the long stage (about five minutes per Astral file
 // on 32 threads, from the Osprey author's measurements) and here it runs for many files at
@@ -24,6 +32,8 @@
 //
 // See docs/source/osprey.rst.
 
+include { OSPREY_PREDICT_TRAINING_LIBRARY } from "../../modules/osprey"
+include { OSPREY_TUNE_MODEL } from "../../modules/osprey"
 include { OSPREY_PREDICT_LIBRARY } from "../../modules/osprey"
 include { OSPREY_SCORE } from "../../modules/osprey"
 include { OSPREY_FIRST_PASS_FDR } from "../../modules/osprey"
@@ -31,7 +41,6 @@ include { OSPREY_RESCORE } from "../../modules/osprey"
 include { OSPREY_SECOND_PASS_FDR } from "../../modules/osprey"
 include { osprey_search_flags } from "../../modules/osprey"
 
-include { carafe_library_requested } from "../../modules/utils.nf"
 include { join_or_fail } from "../../modules/utils.nf"
 
 workflow osprey {
@@ -39,33 +48,52 @@ workflow osprey {
         fasta
         spectral_library
         ms_file_ch          // the MS files to quantify, every batch
+        training_file_ch    // one list of files to tune the prediction models on, or null
 
     main:
         if (!params.fasta) {
             error "The parameter \'fasta\' is required when using osprey."
         }
 
-        if (carafe_library_requested() || params.spectral_library) {
-            // A library from Carafe or the user: searched as it is, Osprey adding a decoy for
-            // each target. The prediction options do not apply. A library that holds decoys
-            // already (osprey.predicted.blib from an earlier run, say) needs
-            // --decoys-in-library in osprey.search_params; Osprey refuses it otherwise.
+        def search_flags = osprey_search_flags()
+
+        if (params.spectral_library) {
+            // The user's library: searched as it is, Osprey adding a decoy for each target.
+            // The prediction options do not apply, and main.nf has refused training files. A
+            // library that holds decoys already (osprey.predicted.blib from an earlier run,
+            // say) needs --decoys-in-library in osprey.search_params; Osprey refuses it
+            // otherwise.
             library = spectral_library
             library_flags = ''
             predicted_library_files = Channel.empty()
         } else {
+            def library_params = params.osprey.library_params ?: ''
+            if (training_file_ch != null) {
+                def training_params = params.osprey.training_params ?: ''
+                training_names = training_file_ch.map { files -> files.collect { it.name } }
+                OSPREY_PREDICT_TRAINING_LIBRARY(fasta, library_params, training_names, training_params)
+                OSPREY_TUNE_MODEL(training_file_ch, OSPREY_PREDICT_TRAINING_LIBRARY.out.library,
+                                  fasta, library_params, training_params, search_flags)
+                OSPREY_PREDICT_LIBRARY(fasta, library_params, training_names, training_params,
+                                       OSPREY_TUNE_MODEL.out.model, OSPREY_TUNE_MODEL.out.model_folder)
+                tuning_files = OSPREY_TUNE_MODEL.out.model.concat(
+                    OSPREY_TUNE_MODEL.out.stdout,
+                    OSPREY_TUNE_MODEL.out.stderr)
+            } else {
+                OSPREY_PREDICT_LIBRARY(fasta, library_params, [], '', [], [])
+                tuning_files = Channel.empty()
+            }
+
             // The predicted library holds Osprey's decoys beside the targets, which the
             // search steps must be told about.
-            OSPREY_PREDICT_LIBRARY(fasta, params.osprey.library_params ?: '')
             library = OSPREY_PREDICT_LIBRARY.out.library
             library_flags = (params.osprey.search_params ?: '').toString().tokenize().contains('--decoys-in-library')
                 ? '' : '--decoys-in-library'
             predicted_library_files = OSPREY_PREDICT_LIBRARY.out.library.concat(
                 OSPREY_PREDICT_LIBRARY.out.stdout,
-                OSPREY_PREDICT_LIBRARY.out.stderr)
+                OSPREY_PREDICT_LIBRARY.out.stderr,
+                tuning_files)
         }
-
-        def search_flags = osprey_search_flags()
 
         // MS file names, sorted. Osprey's result depends on the order of the runs, and both
         // FDR steps must be given the same order; a `val` list is also hashed in order, so an
@@ -103,7 +131,7 @@ workflow osprey {
         )
 
         // Files uploaded to Panorama with the search: the library for Skyline, the predicted
-        // library and the logs of the steps that run once.
+        // library, the tuned model and the logs of the steps that run once.
         search_file_ch = OSPREY_SECOND_PASS_FDR.out.blib.concat(
             OSPREY_SECOND_PASS_FDR.out.stdout,
             OSPREY_SECOND_PASS_FDR.out.stderr,

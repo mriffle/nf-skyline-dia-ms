@@ -527,6 +527,10 @@
           "type": "string",
           "default": "--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0"
         },
+        "training_params": {
+          "type": "string",
+          "default": "--cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid"
+        },
         "resolution": {
           "type": "string",
           "default": "auto",

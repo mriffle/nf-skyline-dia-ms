@@ -38,7 +38,8 @@ and proteins.
 Osprey workflow:
 ===================================
 The workflow will quantify peptides and proteins using user-supplied DIA RAW or mzML files, a FASTA file, and a spectral
-library (optional). If the user does not specify a spectral library, Osprey will predict one from the FASTA file. Osprey
+library (optional). If the user does not specify a spectral library, Osprey will predict one from the FASTA file, with
+prediction models that it can first tune on DIA files the user names. Osprey
 writes its results as a spectral library that Skyline imports directly, and the workflow generates a Skyline document from it.
 See :doc:`osprey`.
 
@@ -124,7 +125,7 @@ The workflow is made up of the following software components, each may be run mu
 
 *  **Osprey** (https://github.com/ProteoWizard/pwiz/tree/master/pwiz_tools/Osprey)
 
-   When ``search_engine = 'osprey'``, *Osprey*, the DIA search engine of ProteoWizard, performs the search. It can use a user-supplied spectral library, a Carafe-generated library, or predict a library from the FASTA. It reads Thermo ``.raw`` and mzML files, not Bruker data, and supports multi-batch runs. :doc:`osprey` explains how the workflow runs Osprey and why.
+   When ``search_engine = 'osprey'``, *Osprey*, the DIA search engine of ProteoWizard, performs the search. It can use a user-supplied spectral library or predict a library from the FASTA, optionally with prediction models it first tunes on MS files of yours. It reads Thermo ``.raw`` and mzML files, not Bruker data, and supports multi-batch runs. :doc:`osprey` explains how the workflow runs Osprey and why.
 
 *  **Cascadia** (https://github.com/Noble-Lab/Cascadia)
 
@@ -132,7 +133,7 @@ The workflow is made up of the following software components, each may be run mu
 
 *  **Carafe** (https://github.com/Noble-Lab/Carafe)
 
-   Optionally generates a spectral library before the main search when ``carafe.spectra_dir`` (or the legacy ``carafe.spectra_file``) is set. The generated library overrides any user-supplied ``spectral_library`` for downstream search, with DIA-NN, Osprey or EncyclopeDIA (for EncyclopeDIA the library is converted to a ``dlib`` first, and no ``spectral_library`` is needed). Carafe accepts ``.mzML``, ``.raw``, and Bruker ``.d.zip`` inputs; ``.raw`` files are converted to mzML and ``.d.zip`` files are extracted to ``.d`` directories before Carafe runs.
+   Optionally generates a spectral library before the main search when ``carafe.spectra_dir`` (or the legacy ``carafe.spectra_file``) is set. The generated library overrides any user-supplied ``spectral_library`` for downstream search, with DIA-NN or EncyclopeDIA (for EncyclopeDIA the library is converted to a ``dlib`` first, and no ``spectral_library`` is needed). Carafe accepts ``.mzML``, ``.raw``, and Bruker ``.d.zip`` inputs; ``.raw`` files are converted to mzML and ``.d.zip`` files are extracted to ``.d`` directories before Carafe runs. With Osprey this step does not run: the same parameters then name the files on which Osprey tunes its own prediction models (see :doc:`osprey`).
 
 *  **PDC Client** (https://proteomic.datacommons.cancer.gov/)
 

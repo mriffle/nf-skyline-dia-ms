@@ -79,19 +79,23 @@ The spectral library
 
 Osprey searches a spectral library. Where it comes from:
 
-* **Predicted by Osprey from the FASTA**, when no ``spectral_library`` is given and Carafe is
-  not used. Osprey digests the FASTA and predicts the spectra with AlphaPeptDeep and the
+* **Predicted by Osprey from the FASTA**, when no ``spectral_library`` is given. Osprey digests the FASTA and predicts the spectra with AlphaPeptDeep and the
   retention times with Chronologer, inside Osprey, on the CPU. The prediction options are in
-  ``osprey.library_params`` (see the next section). The predicted library holds a decoy for
-  each target, which the search steps are told about.
+  ``osprey.library_params`` (see below). The prediction models can be tuned on MS files of yours
+  first (see the next section). The predicted library holds a decoy for each target, which the
+  search steps are told about.
 * **Given by you** with ``spectral_library``: a ``.blib`` (Skyline, BiblioSpec or Osprey), a
   DIA-NN ``.tsv`` library or a DIA-NN 2 ``.parquet`` library. Osprey adds a decoy for each
   target itself. Osprey does not read EncyclopeDIA libraries (``.dlib``, ``.elib``) or DIA-NN
   ``.speclib`` files, and the run stops at startup if it is given one.
-* **Made by Carafe** (``carafe.spectra_dir`` and the other Carafe parameters). Carafe then
-  writes its library in DIA-NN's ``.tsv`` format, which Osprey reads as it is.
 
-With a library of yours or Carafe's, ``osprey.library_params`` plays no part.
+With a library of yours, ``osprey.library_params`` plays no part.
+
+**A library without decoys gives too many false matches.** Osprey then makes the decoys itself,
+by reversing the peptides and copying the retention times of the targets. *Measured* on the three
+test files with an entrapment database, at a nominal FDR of 1%: an estimated 1.2 to 1.6% of the
+precursors were false with such a library, and 0.7 to 0.9% with a library Osprey predicted with its
+decoys. This holds for most libraries from other programs, a Carafe library included.
 
 The library Skyline imports is the one Osprey writes at the end of the search,
 ``osprey.blib``: one entry for each precursor that passed the experiment-level FDR, with the
@@ -103,6 +107,115 @@ separate step that builds a library for Skyline, as there is for DIA-NN.
 document of 1,163 proteins and 7,659 precursors, where the predicted library gave 1,063 and
 8,183.
 
+
+Tuning the prediction on your own files
+=======================================
+
+Osprey can tune its prediction models on DIA files from your instrument before it predicts the
+library. **This is the recommended way to predict a library:** it also gives Osprey the instrument
+and the collision energy of your data, which it otherwise does not know. Name the files with the
+Carafe parameters:
+
+.. code-block:: groovy
+
+    params {
+        search_engine = 'osprey'
+        fasta = '/data/human.fasta'
+        quant_spectra_dir = '/data/raw'
+        quant_spectra_glob = '*.raw'
+
+        carafe.spectra_file = '/data/raw/sample_05.raw'
+    }
+
+or with ``carafe.spectra_dir`` and ``carafe.spectra_glob`` (or ``carafe.spectra_regex``) for
+several files. One file is usual. It may be one of the files to be quantified or another run of the
+same method; one that is not among the files to be quantified is used for the tuning only and is
+not in the results.
+
+**The Carafe step itself does not run.** Osprey has Carafe's approach built in: it predicts a
+library with the pretrained models, searches the training files with it, trains the models on
+what it found there, and predicts the library again. That takes the place of *Carafe* and of the
+DIA-NN search that goes before it. The other ``carafe.*`` parameters would have no effect, so a run with training files
+stops at startup if one of them is set, and says which Osprey parameter to use.
+
+**What the library takes from the training files:**
+
+* the instrument and the collision energy. Without training files Osprey assumes an Orbitrap
+  Eclipse at NCE 27 unless ``osprey.library_params`` says otherwise, and the workflow prints a
+  warning;
+* the gradient length, and the range of precursor m/z that the method isolates. Precursors outside
+  that range are not predicted, so the training files must cover the range of the files to
+  be quantified;
+* the tuned retention time model, and the tuned spectrum model if it predicts spectra it was not
+  trained on better than the pretrained one. Osprey keeps the pretrained one otherwise.
+
+``osprey-tune-model.stderr`` says what was read and which models were kept. Do not set ``--nce`` or
+``--ms-instrument`` in ``osprey.library_params`` with training files: the given collision energy is used only for
+the library the training files are searched with, while the given instrument is used in place of
+theirs. The workflow warns about both.
+
+**Several training files** should come from one method: Osprey takes the collision energy of the last of
+them, in the order of their names.
+
+The options of the tuning are in ``osprey.training_params``. The training files are searched with the
+search parameters of the run, and their identifications at ``osprey.run_fdr`` are trained on.
+
+The tuned models are published as ``osprey.model.zip``. The workflow has no parameter to use them
+in another run; to reuse the result, give the predicted library back (see `What is published, and
+what is uploaded`_).
+
+**What it gains,** *measured* on 2026-12-15 and 16 with Osprey 26.1.1.348: the precursors in
+``osprey.blib`` at 1% FDR. "Correct settings" is the pretrained prediction with the instrument and
+collision energy of the method in ``osprey.library_params``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 37 21 21 21
+
+   * - Files
+     - Pretrained, Osprey's default settings
+     - Pretrained, correct settings
+     - Tuned on one file
+   * - 3 Orbitrap Exploris 480 files (NCE 31), a quarter of the human proteome
+     - 7,847
+     - 8,335
+     - 8,502
+   * - The same with an entrapment database (tuned twice)
+     - 7,833
+     - 8,169
+     - 8,783 and 8,819
+   * - 4 Orbitrap Astral files (NCE 27), human proteome
+     - 139,383
+     - as the default
+     - 141,608
+   * - 3 Orbitrap Astral files of another laboratory (NCE 25), human proteome; the training file
+       not among them
+     - 147,735
+     - 151,624
+     - 151,584
+
+Two runs of one search can differ by about 1%, so small differences in this table mean nothing. What it
+shows:
+
+* **The correct instrument and collision energy matter most,** and a training file is the
+  reliable way to have them: they are read from the data. Without one, set them in
+  ``osprey.library_params``; that gave most of the gain in these tests, but nothing checks that the values
+  are right.
+* **The tuning itself adds from nothing to about 8%.** On the Exploris files it depended on
+  whether Osprey kept the tuned spectrum model.
+* **More training files are not better as such.** All three Exploris files together, with the
+  entrapment database, gave 8,382: Osprey kept the pretrained spectrum model then.
+
+**The false matches do not increase.** With the entrapment database, at a nominal FDR of 1%, an
+estimated 0.7 and 0.8% of the precursors were false with the tuned library, and 0.8 and 0.9% with
+the pretrained ones. The four Astral
+files, searched the same way against a quarter of the human proteome, gave 0.6% tuned (39,666 precursors) and 0.7% pretrained
+(39,165).
+
+**What it costs:** a second prediction, a search of the training file and the training. The Astral
+searches above took 76 and 82 minutes with tuning and 37 and 37 without, on one machine with 64 cores.
+Part of the cost comes back: the final library is smaller (it is limited to the m/z range of the method), so it
+is predicted, and sometimes searched, faster.
 
 Prediction settings match the Skyline template
 ==============================================
@@ -130,13 +243,13 @@ precursors for the FASTA of these tests, the workflow's 1.2 million (targets and
   number; ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them.
 * Osprey predicts fragment intensities for an instrument and a collision energy. Its default is
   ``--ms-instrument Eclipse --nce 27``, which was used for the Orbitrap files of these tests.
-  Add ``--ms-instrument`` and ``--nce`` for your instrument and method. According to Osprey's
+  With training files it takes both from them (see above). Without, add ``--ms-instrument`` and ``--nce`` for your instrument and method. According to Osprey's
   help, an instrument name selects one of five groups the model knows: QE (QE, QE+, QEHF,
   QEHFX, Exploris), Lumos (Lumos, Fusion, Eclipse, Astral, Stellar, Velos, Elite and the other
   Tribrids), timsTOF, SciexTOF and ThermoTOF. For an Astral, ``--ms-instrument Astral`` is the
   same group as the default, so the collision energy is the setting to check.
-* ``osprey.library_params`` may hold only prediction options. A search option, an input or an
-  output there stops the run at startup.
+* ``osprey.library_params`` may hold only prediction options. A search option, a tuning option, an
+  input or an output there stops the run at startup.
 
 
 The search parameters
@@ -181,9 +294,15 @@ workflow runs the stages as separate steps:
 
    * - Process
      - What it does
+   * - ``OSPREY_PREDICT_TRAINING_LIBRARY`` (once)
+     - Predicts the library the training files are searched with, from the pretrained models. Runs
+       only with training files.
+   * - ``OSPREY_TUNE_MODEL`` (once)
+     - Searches the training files, one after another, and tunes the prediction models on what it
+       found. Runs only with training files.
    * - ``OSPREY_PREDICT_LIBRARY`` (once)
-     - Predicts the library from the FASTA. Runs only when no library is given and Carafe is
-       not used.
+     - Predicts the library from the FASTA, with the tuned models if there are any. Runs only when
+       no library is given.
    * - ``OSPREY_SCORE`` (per file)
      - Calibrates one MS file against the library, searches it, and trains that run's
        first-pass model.
@@ -232,6 +351,7 @@ What is published, and what is uploaded
 
 Osprey's results are in ``osprey/`` in the results directory (see :doc:`results`):
 ``osprey.blib``, the predicted library ``osprey.predicted.blib`` when Osprey predicted one, the
+tuned models ``osprey.model.zip`` and the log of the tuning when there were training files, the
 logs of the prediction and of the second-pass FDR step, ``osprey_version.txt`` and
 ``output_file_stats.txt``, and in ``osprey/logs/`` the logs of every per-file step and of the
 first-pass FDR step. Osprey writes its log to standard error, so the ``.stderr`` files are the
@@ -243,7 +363,7 @@ published; they stay in the work directory.
 ``file_checksums.tsv`` has ``osprey.blib`` and the MS files that were searched.
 
 With ``panorama.upload``, ``results/osprey/`` on PanoramaWeb gets ``osprey.blib``, the
-predicted library and the logs of the prediction and second-pass steps. The predicted library
+predicted library, the tuned models and the logs of the tuning, prediction and second-pass steps. The predicted library
 is large: 1.65 GB for the FASTA of these tests.
 
 The predicted library can be given back to the workflow as ``spectral_library`` to skip
@@ -293,6 +413,12 @@ What each step asks for:
    * - Step
      - CPUs
      - Memory
+   * - ``OSPREY_PREDICT_TRAINING_LIBRARY``
+     - 16
+     - 16 GB
+   * - ``OSPREY_TUNE_MODEL``
+     - 16
+     - 16 GB, or 1.25 times the largest training file and the library if that is more
    * - ``OSPREY_PREDICT_LIBRARY``
      - 16
      - 16 GB
@@ -317,7 +443,8 @@ entry instead. For example, scoring requests 16 CPUs. With the default cap of 8 
 
 Why both? When Docker uses CPU shares, .NET can see every CPU on the host. ``--threads``
 sets Osprey's thread count, while ``DOTNET_PROCESSOR_COUNT`` tells .NET how many CPUs to
-plan for. Docker shares determine how competing tasks share CPU time. If you need a hard
+plan for. The steps that predict a library or tune the models also get ``OMP_NUM_THREADS``, because the
+library that runs the prediction models follows neither of the two. Docker shares determine how competing tasks share CPU time. If you need a hard
 limit on CPU time, configure a quota in Docker or your job scheduler.
 
 **Memory.** The default ``max_memory`` on the ``standard`` and ``slurm`` profiles is 12 GB.
@@ -337,6 +464,9 @@ default ``osprey.library_params``:
   Osprey 26.1.1.348 peaked at 9.6 GB with 16 CPUs: the workflow no longer needs a setting of
   the .NET garbage collector that 26.1.1.346 needed against a crash in prediction, and that
   cost memory.
+* with one training file (2026-12-15, 26.1.1.348, 16 CPUs and a 16 GB cap), before the figures
+  below: the training library 18 to 19.5 minutes, the tuning 33 to 34 minutes at about 16 GB, and the
+  final library 9 to 11 minutes.
 * scoring, per file: 10.6 to 12.1 minutes with 8 threads, 8.6 to 9.0 with 16, 7.2 to 7.9 with
   32. Reading a ``.raw`` file is single-threaded, so more threads help less and less. With no
   cap a task held about 24.5 GB; under a 16 GB cap it held 16.5 GB and took no longer, the .NET

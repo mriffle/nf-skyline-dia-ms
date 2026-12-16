@@ -11,6 +11,7 @@ include { get_replicate_metadata } from "./subworkflows/get_replicate_metadata"
 include { get_ms_files as get_narrow_ms_files } from "./subworkflows/get_ms_files"
 include { get_ms_files as get_wide_ms_files } from "./subworkflows/get_ms_files"
 include { carafe } from "./workflows/carafe"
+include { get_osprey_training_files } from "./subworkflows/osprey/get_training_files"
 include { dia_search } from "./workflows/dia_search"
 include { skyline } from "./workflows/skyline"
 include { panorama_upload_results } from "./subworkflows/panorama_upload"
@@ -277,7 +278,8 @@ workflow {
             params.files_per_quant_batch,
             aws_secret_id,
             allowed_ms_extensions_for_engine(params.search_engine),
-            'quant_spectra_dir'
+            'quant_spectra_dir',
+            !params.use_vendor_raw
         )
         wide_ms_file_ch = get_wide_ms_files.out.ms_file_ch
         wide_mzml_ch = get_wide_ms_files.out.converted_mzml_ch
@@ -303,7 +305,8 @@ workflow {
             params.files_per_chrom_lib,
             aws_secret_id,
             allowed_ms_extensions_for_engine(params.search_engine),
-            'chromatogram_library_spectra_dir'
+            'chromatogram_library_spectra_dir',
+            !params.use_vendor_raw
         )
         narrow_ms_file_ch = get_narrow_ms_files.out.ms_file_ch
         chrom_lib_file_json = get_narrow_ms_files.out.file_json
@@ -363,7 +366,16 @@ workflow {
     skyr_file_ch = get_input_files.out.skyr_files
 
     // Get input spectral library
-    if(carafe_enabled()) {
+    osprey_training_file_ch = null
+    if(carafe_enabled() && search_engine == 'osprey') {
+        // Osprey has Carafe's models built in, so the carafe.* file parameters name the files
+        // it tunes them on, and the Carafe step does not run. See docs/source/osprey.rst.
+        get_osprey_training_files(aws_secret_id, wide_ms_file_ch, quant_spectra_file_json)
+        osprey_training_file_ch = get_osprey_training_files.out.training_files
+        spectral_library = Channel.empty()
+        carafe_version = Channel.empty()
+    }
+    else if(carafe_enabled()) {
         if(params.spectral_library) {
             log.warn "Carafe spectral library will override params.spectral_library"
         }
@@ -390,7 +402,8 @@ workflow {
         spectral_library,
         narrow_ms_file_ch,
         wide_ms_file_ch,
-        use_batch_mode
+        use_batch_mode,
+        osprey_training_file_ch
     )
     search_engine_version = dia_search.out.search_engine_version
     final_speclib = dia_search.out.final_speclib
@@ -435,6 +448,10 @@ workflow {
             spectral_library.map{ it -> ['Spectra library', it.baseName] },
             all_ms_file_ch.map{ it -> ['Spectra file', it.baseName] }
         )
+    if(osprey_training_file_ch != null) {
+        input_files = input_files.mix(
+            osprey_training_file_ch.flatMap{ files -> files.collect{ ['Osprey training file', it.baseName] } })
+    }
 
     save_run_details(input_files.collect(), version_files.collect())
     run_details_file = save_run_details.out.run_details
@@ -733,7 +750,11 @@ def check_diann_search_params() {
  *   `--decoys-in-library` is allowed: it is how a library that already holds decoys (such as
  *   `osprey.predicted.blib` from an earlier run) is searched. The workflow adds it itself for
  *   the library it predicts.
- * - `osprey.library_params` must not hold an option of the search or an input or output.
+ * - `osprey.library_params` must not hold an option of the search, of the tuning, or an input
+ *   or output.
+ * - The options that tune the prediction models belong in `osprey.training_params`, which may
+ *   hold nothing else.
+ * - What the carafe.* parameters mean for Osprey is checked by check_osprey_training_params().
  * - A narrow-window (chromatogram library) search is DIA-NN's and EncyclopeDIA's; Osprey has
  *   none.
  * - The spectral library must be one Osprey reads: a `.blib`, a DIA-NN `.tsv` library or a
@@ -769,11 +790,16 @@ def check_osprey_params() {
         '--lf-frag-mz-max', '--lf-top-n-frag', '--lf-min-n-frag', '--lf-frag-n-min',
         '--activation', '--analyzer',
     ]
+    def tuning_only = [
+        '--tf', '--cor', '--n-ion-min', '--c-ion-min', '--nf', '--min-n', '--valid',
+        '--no-masking', '--seed', '--rt-align', '--rt-select', '--rt-reference',
+    ]
     def search_tokens = osprey_option_tokens(params.osprey.search_params)
     def found_own = own_params.keySet().findAll { it in search_tokens }
     def found_io = io_and_steps.findAll { it in search_tokens }
     def found_library = library_only.findAll { it in search_tokens }
-    if(found_own || found_io || found_library) {
+    def found_tuning = tuning_only.findAll { it in search_tokens }
+    if(found_own || found_io || found_library || found_tuning) {
         def message = "Parameter `osprey.search_params` contains options that cannot be set there.\n"
         found_own.each { flag ->
             message += "  - `${flag}`: set the parameter `${own_params[flag]}` instead.\n"
@@ -791,19 +817,37 @@ def check_osprey_params() {
                        "${found_library.size() == 1 ? 'this option is' : 'these options are'} for library " +
                        "prediction; put ${found_library.size() == 1 ? 'it' : 'them'} in `osprey.library_params`.\n"
         }
+        if(found_tuning) {
+            message += "  - ${found_tuning.collect { "`${it}`" }.join(', ')}: " +
+                       "${found_tuning.size() == 1 ? 'this option is' : 'these options are'} for tuning the prediction " +
+                       "models; put ${found_tuning.size() == 1 ? 'it' : 'them'} in `osprey.training_params`.\n"
+        }
         error message.trim()
     }
 
     def library_tokens = osprey_option_tokens(params.osprey.library_params)
     // --device: the prediction step passes --device cpu itself; the image has no GPU runtime.
-    def misplaced = (own_params.keySet() + io_and_steps + ['--device', '--decoys-in-library']).findAll { it in library_tokens }
+    def misplaced = (own_params.keySet() + io_and_steps + tuning_only + ['--device', '--decoys-in-library']).findAll { it in library_tokens }
     if(misplaced) {
         error "Parameter `osprey.library_params` contains ${misplaced.collect { "`${it}`" }.join(', ')}, " +
               "which cannot be set there.\n" +
               "  It holds only the options of library prediction (digest, modifications, charges,\n" +
               "  instrument). Search options have parameters of their own or go in `osprey.search_params`;\n" +
+              "  the options that tune the prediction models go in `osprey.training_params`;\n" +
               "  the inputs and outputs are the workflow's."
     }
+
+    def training_tokens = osprey_option_tokens(params.osprey.training_params)
+    def not_tuning = (own_params.keySet() + io_and_steps + library_only + ['--decoys-in-library']).findAll { it in training_tokens }
+    if(not_tuning) {
+        error "Parameter `osprey.training_params` contains ${not_tuning.collect { "`${it}`" }.join(', ')}, " +
+              "which cannot be set there.\n" +
+              "  It holds only the options that tune the prediction models on the training files.\n" +
+              "  Prediction options go in `osprey.library_params`; search options have parameters of\n" +
+              "  their own or go in `osprey.search_params`; the inputs and outputs are the workflow's."
+    }
+
+    check_osprey_training_params(library_tokens)
 
     if(params.chromatogram_library_spectra_dir) {
         error "Parameter `chromatogram_library_spectra_dir` cannot be used with search_engine = 'osprey'.\n" +
@@ -812,7 +856,7 @@ def check_osprey_params() {
               "  - To build a library from narrow-window data, use search_engine = 'diann'."
     }
 
-    if(params.spectral_library && !carafe_library_requested()) {
+    if(params.spectral_library) {
         def name = params.spectral_library.toString()
         if(!(name.endsWith('.blib') || name.endsWith('.tsv') || name.endsWith('.parquet'))) {
             error "Parameter `spectral_library` must be a .blib, a DIA-NN .tsv or a DIA-NN 2 .parquet library " +
@@ -827,6 +871,89 @@ def check_osprey_params() {
         error "Parameters `osprey.fragment_tolerance` and `osprey.fragment_unit` must be set together.\n" +
               "  With neither set, Osprey uses its default for the resolution (10 ppm for HRAM data,\n" +
               "  0.5 m/z for unit-resolution data)."
+    }
+}
+
+/**
+ * Check the carafe.* parameters of an Osprey search, and warn when the library will be
+ * predicted for an instrument nobody chose.
+ *
+ * With Osprey the carafe.* file parameters name the files its own prediction models are tuned
+ * on, and the Carafe step does not run. The carafe.* parameters that would change the library
+ * or the training have no effect then, so a config that sets one is stopped and told where the
+ * setting goes instead of being run without it. carafe.use_gpu changes only the speed, so it
+ * gets a warning. Nothing is checked without training files: carafe.* parameters are ignored
+ * then, as with every search engine.
+ *
+ * @param library_tokens The option names in osprey.library_params.
+ */
+def check_osprey_training_params(library_tokens) {
+    if(!carafe_library_requested()) {
+        def unset = ['--ms-instrument', '--nce'].findAll { !(it in library_tokens) }
+        if(!params.spectral_library && unset) {
+            def assumed = ['--ms-instrument': 'the instrument (Eclipse)', '--nce': 'the collision energy (NCE 27)']
+            log.warn "Osprey will predict the spectral library for a default value of " +
+                     "${unset.collect { assumed[it] }.join(' and ')}, which may not be yours. " +
+                     "Name a training file with carafe.spectra_file (or carafe.spectra_dir), which may be one " +
+                     "of the files to be quantified: Osprey then reads both from it and tunes its prediction " +
+                     "models. Without one, set ${unset.join(' and ')} in osprey.library_params."
+        }
+        return
+    }
+
+    if(params.spectral_library) {
+        error "Parameters `spectral_library` and `${params.carafe.spectra_file != null ? 'carafe.spectra_file' : 'carafe.spectra_dir'}` " +
+              "cannot both be set with search_engine = 'osprey'.\n" +
+              "  With Osprey the carafe.* file parameters name the files its prediction models are tuned\n" +
+              "  on, and nothing is predicted when a library is given.\n" +
+              "  - To search your library, remove the carafe.* file parameters.\n" +
+              "  - To have Osprey predict a library with tuned models, remove spectral_library."
+    }
+
+    def single_file = params.carafe.spectra_file?.toString()
+    if(single_file != null && !(single_file.endsWith('.raw') || single_file.endsWith('.mzML'))) {
+        error "Parameter `carafe.spectra_file` must be a .raw or .mzML file when search_engine = 'osprey'.\n" +
+              "  Got: ${single_file}\n" +
+              "  Osprey tunes its prediction models on this file, and it cannot use Bruker data."
+    }
+
+    // The defaults of nextflow.config. A copy that no longer matches stops every Osprey run
+    // with training files, which the stub configs would show.
+    def default_cli_options = '-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -enzyme 2 -miss_c 1 -fixMod 1 -clip_n_m -minLength 7 -maxLength 35 -min_pep_mz 300 -max_pep_mz 1800 -min_pep_charge 2 -max_pep_charge 4 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast'
+    def no_effect = [
+        [params.carafe.peptide_results_file != null, 'carafe.peptide_results_file',
+            'Osprey searches the training files itself; remove it.'],
+        [params.carafe.carafe_fasta != null, 'carafe.carafe_fasta',
+            'Osprey predicts the library from `fasta`.'],
+        [params.carafe.diann_fasta != null, 'carafe.diann_fasta',
+            'Osprey searches the training files with `fasta`.'],
+        [params.carafe.include_phosphorylation, 'carafe.include_phosphorylation',
+            'add 7, 8 and 9 (phosphorylated S, T and Y) to --var-mod in `osprey.library_params`.'],
+        [params.carafe.include_oxidized_methionine, 'carafe.include_oxidized_methionine',
+            'add 2 (oxidized M) to --var-mod in `osprey.library_params`.'],
+        [params.carafe.max_mod_option != '-maxVar 1', 'carafe.max_mod_option',
+            'use --max-var in `osprey.library_params`.'],
+        [params.carafe.cli_options != default_cli_options, 'carafe.cli_options',
+            'library options go in `osprey.library_params`, training options in `osprey.training_params`.'],
+    ].findAll { it[0] }
+    if(no_effect) {
+        error "${no_effect.size() == 1 ? 'A carafe.* parameter has' : 'Some carafe.* parameters have'} no effect with search_engine = 'osprey'.\n" +
+              "  Osprey tunes its own prediction models on the files that carafe.spectra_file or\n" +
+              "  carafe.spectra_dir names, and the Carafe step does not run.\n" +
+              no_effect.collect { "  - `${it[1]}`: ${it[2]}" }.join('\n')
+    }
+
+    if(params.carafe.use_gpu) {
+        log.warn "carafe.use_gpu has no effect with search_engine = 'osprey': the Carafe step does not run, " +
+                 "and the Osprey image tunes and predicts on the CPU only."
+    }
+    if('--nce' in library_tokens) {
+        log.warn "--nce in osprey.library_params applies only to the library the training files are searched " +
+                 "with. Osprey predicts the final library for the collision energy it reads from the training files."
+    }
+    if('--ms-instrument' in library_tokens) {
+        log.warn "--ms-instrument in osprey.library_params is used in place of the instrument Osprey reads " +
+                 "from the training files. Remove it to have Osprey use theirs."
     }
 }
 
@@ -918,8 +1045,8 @@ def warn_about_low_resource_caps() {
             log.warn "The resource caps for this run are lower than the default for the " +
                      "'${workflow.profile}' profile: ${low.join(' and ')} per task. Steps that ask " +
                      "for more are cut down to the cap: the DIA-NN search steps ask for at least " +
-                     "16 GB and 8 CPUs, the Osprey steps for at least 16 GB and up to 16 CPUs " +
-                     "(32 GB to predict a library), and BLIB_BUILD_LIBRARY for at least 32 GB. Raise " +
+                     "16 GB and 8 CPUs, the Osprey steps for at least 16 GB and up to 16 CPUs, " +
+                     "and BLIB_BUILD_LIBRARY for at least 32 GB. Raise " +
                      "params.max_cpus and params.max_memory (or process.resourceLimits) if the " +
                      "machine allows it."
         }

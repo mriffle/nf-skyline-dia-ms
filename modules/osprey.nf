@@ -11,6 +11,13 @@ include { get_total_file_sizes } from './utils.nf'
 //   OSPREY_RESCORE           --task PerFileRescoring  one task per MS file
 //   OSPREY_SECOND_PASS_FDR   --task SecondPassFDR     once; writes the library for Skyline
 //
+// With training files (the carafe.* file parameters) two steps come first, and
+// OSPREY_PREDICT_LIBRARY predicts with the models they tuned:
+//
+//   OSPREY_PREDICT_TRAINING_LIBRARY  --task PredictTrainingLibrary  once
+//   OSPREY_TUNE_MODEL                the four search stages with --training-search over the
+//                                    training files, then --task TrainModel: one task
+//
 // Osprey's rules for running it this way, which every script here keeps:
 //
 // - every step is given the same library and the same search options. Osprey stamps a hash of
@@ -26,6 +33,11 @@ include { get_total_file_sizes } from './utils.nf'
 //   never writes to its inputs;
 // - .NET sizes its thread pool and garbage collector by the processors it can see, which under
 //   Docker's CPU shares are all of the machine's: DOTNET_PROCESSOR_COUNT is set to the task's;
+// - the steps that predict or tune run libtorch, whose threads (OpenMP) --threads does not
+//   limit and which also counts the machine's processors: OMP_NUM_THREADS is set in those three.
+//   With 16 CPUs on a 64-thread machine it made no difference to the speed, used 44% less CPU
+//   time, and let two predictions side by side finish in about three quarters of the time
+//   (2026-12-16);
 // - the two FDR steps get the MS file names in the same sorted order: Osprey's result depends
 //   on the order of the runs. They do not need the MS files;
 // - Osprey writes its intermediate files beside the input it was given unless told otherwise:
@@ -87,6 +99,41 @@ fi"""
 }
 
 /**
+ * Shell text that writes `training-runs.txt`, the --training-input-list of the steps that
+ * prepare a tuned library: one training file per line, sorted by name. The order matters:
+ * with several training files Osprey takes the collision energy of the last one.
+ *
+ * The prediction steps need only the names, which Osprey does not look up. The step that
+ * reads the files gives `resolve_paths`, so that a .raw file is written as the file its link
+ * resolves to (osprey_ms_file_path_script()).
+ */
+def osprey_training_list_script(List training_file_names, boolean resolve_paths) {
+    def names = training_file_names.collect { it.toString() }.sort()
+    if (!resolve_paths) {
+        return "cat > training-runs.txt <<'OSPREY_RUNS_EOF'\n" + names.join('\n') + "\nOSPREY_RUNS_EOF"
+    }
+    return ': > training-runs.txt\n' + names.collect { name ->
+        osprey_ms_file_path_script(name) + '\nprintf \'%s\\n\' "$ms_file_path" >> training-runs.txt'
+    }.join('\n')
+}
+
+/**
+ * The options that make the library build a tuned one, for every step of it. Osprey refuses
+ * the tuning options without training files, and both are left out when there are none.
+ */
+def osprey_tuning_flags(List training_file_names, training_params) {
+    if (!training_file_names) {
+        return ''
+    }
+    return "--training-input-list training-runs.txt ${training_params ?: ''}".trim()
+}
+
+/** A `path` input as a list: Nextflow gives a List for several files and a Path for one. */
+def osprey_file_list(files) {
+    return files instanceof Collection ? files.toList() : [files]
+}
+
+/**
  * Shell text that writes `runs.txt`: one MS file name per line, sorted, for --input-list. The
  * channel sorts the names too; sorting again here keeps the order independent of the locale.
  */
@@ -108,10 +155,17 @@ echo "osprey_version=\${osprey_version:-unknown}" > osprey_version.txt"""
 // --decoys-in-library). Run only when no spectral library is given.
 // Resources: the human Swiss-Prot FASTA (20,429 proteins) with the default
 // osprey.library_params gives 4,488,454 precursors (targets and decoys, a 6.4 GB library):
-// 16.6 min with 16 CPUs, about 26 cores busy (libtorch runs threads of its own beside
+// 16.6 min with 16 CPUs, about 26 cores busy (before OMP_NUM_THREADS: libtorch ran threads of its own beside
 // --threads), on 2026-12-13 with 26.1.1.346; peak 9.6 GB with 26.1.1.348 (2026-12-14), which
 // no longer needs the garbage-collector setting that 26.1.1.346 needed against a crash in
 // TorchSharp (pwiz #5145) and which made it peak at 21.4 GB.
+//
+// With training files it predicts with the tuned models instead: `tuned_model` and
+// `tuned_model_folder` are the two outputs of OSPREY_TUNE_MODEL, staged where Osprey left
+// them, and `training_file_names` the files they were tuned on (empty, with the other two,
+// when there are none). Osprey then takes the collision energy, the instrument, the
+// gradient length and the precursor m/z range of the library from the training files. Given
+// the model file alone with --model it would not take the m/z range (checked on 2026-12-15).
 process OSPREY_PREDICT_LIBRARY {
     publishDir params.output_directories.osprey, failOnError: true, mode: 'copy'
     cpus   16
@@ -122,6 +176,10 @@ process OSPREY_PREDICT_LIBRARY {
     input:
         path fasta
         val library_params
+        val training_file_names
+        val training_params
+        path tuned_model
+        path tuned_model_folder, stageAs: 'osprey.predicted/model'
 
     output:
         path("osprey.predicted.blib"), emit: library
@@ -131,8 +189,10 @@ process OSPREY_PREDICT_LIBRARY {
     script:
         """
         export DOTNET_PROCESSOR_COUNT=${task.cpus}
+        export OMP_NUM_THREADS=${task.cpus}
         export TMPDIR="\$PWD/osprey-tmp"
         mkdir -p "\$TMPDIR"
+        ${training_file_names ? osprey_training_list_script(training_file_names, false) : ''}
 
         osprey --task PredictLibrary \
             --fasta ${fasta} \
@@ -142,6 +202,7 @@ process OSPREY_PREDICT_LIBRARY {
             --device cpu \
             --threads ${task.cpus} \
             ${library_params} \
+            ${osprey_tuning_flags(training_file_names, training_params)} \
             > >(tee osprey-predict-library.stdout) 2> >(tee osprey-predict-library.stderr >&2)
 
         rm -rf "\$TMPDIR"
@@ -149,8 +210,152 @@ process OSPREY_PREDICT_LIBRARY {
 
     stub:
         """
+        ${training_file_names ? osprey_training_list_script(training_file_names, false) : ''}
+        if [[ -n "${training_file_names ? 'tuned' : ''}" ]] ; then
+            [[ -e osprey.model.zip && -d osprey.predicted/model ]] || { echo "No tuned model." >&2; exit 1; }
+        fi
         echo "library_params: ${library_params}" > osprey-predict-library.stdout
+        echo "tuning_flags: ${osprey_tuning_flags(training_file_names, training_params)}" >> osprey-predict-library.stdout
         touch osprey.predicted.blib osprey-predict-library.stderr
+        """
+}
+
+// Predicts the library the training files are searched with: the same prediction as
+// OSPREY_PREDICT_LIBRARY without training files, at Osprey's default instrument and
+// collision energy unless osprey.library_params says otherwise. Run only with training
+// files. Only the logs are published: the library is as large as the final one, or larger.
+// Resources: as OSPREY_PREDICT_LIBRARY without training files, which is the same work.
+process OSPREY_PREDICT_TRAINING_LIBRARY {
+    publishDir "${params.output_directories.osprey}/logs", failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr}'
+    cpus   16
+    memory { 16.GB * task.attempt }
+    time   { 8.h * task.attempt }
+    container params.images.osprey
+
+    input:
+        path fasta
+        val library_params
+        val training_file_names
+        val training_params
+
+    output:
+        path("osprey.predicted/initial.blib"), emit: library
+        path("osprey-predict-training-library.stderr"), emit: stderr
+        path("osprey-predict-training-library.stdout"), emit: stdout
+
+    script:
+        """
+        export DOTNET_PROCESSOR_COUNT=${task.cpus}
+        export OMP_NUM_THREADS=${task.cpus}
+        export TMPDIR="\$PWD/osprey-tmp"
+        mkdir -p "\$TMPDIR"
+        ${osprey_training_list_script(training_file_names, false)}
+
+        osprey --task PredictTrainingLibrary \
+            --fasta ${fasta} \
+            -o osprey.blib \
+            --output-dir . \
+            --cache-dir . \
+            --device cpu \
+            --threads ${task.cpus} \
+            ${library_params} \
+            ${osprey_tuning_flags(training_file_names, training_params)} \
+            > >(tee osprey-predict-training-library.stdout) 2> >(tee osprey-predict-training-library.stderr >&2)
+
+        rm -rf "\$TMPDIR"
+        """
+
+    stub:
+        """
+        ${osprey_training_list_script(training_file_names, false)}
+        echo "library_params: ${library_params}" > osprey-predict-training-library.stdout
+        echo "tuning_flags: ${osprey_tuning_flags(training_file_names, training_params)}" >> osprey-predict-training-library.stdout
+        mkdir -p osprey.predicted
+        touch osprey.predicted/initial.blib osprey-predict-training-library.stderr
+        """
+}
+
+// Tunes the prediction models on the training files: searches them with the library of
+// OSPREY_PREDICT_TRAINING_LIBRARY (the same four stages as the main search, with
+// --training-search), then trains on what passed the run-level FDR. Writes the tuned model
+// twice, which is how Osprey hands it to the prediction: `osprey.model.zip` and the folder
+// `osprey.predicted/model`. Osprey keeps the pretrained spectrum model when the tuned one is
+// not better on held-out spectra; its log says which it kept.
+//
+// One task, not one per stage and file: the usual number of training files is one, and several
+// are searched one after another. A training file of which nothing passes the FDR stops the
+// task ("No ... training rows").
+//
+// Resources: one 6.3 GB Astral .raw file and the human Swiss-Prot library took 33 min with 16
+// CPUs at a peak of 16.6 GB under a 16 GB cap (file pages included), 16 of them searching and
+// 17 to 19 training; one small Orbitrap mzML file with a quarter of the proteome 7 min and
+// 5.8 GB (2026-12-16). It re-scores as OSPREY_RESCORE does, so it needs the same memory.
+process OSPREY_TUNE_MODEL {
+    publishDir params.output_directories.osprey, failOnError: true, mode: 'copy', pattern: '*.{zip,stdout,stderr}'
+    cpus   16
+    memory { (Math.max(16.0, ((osprey_file_list(training_files).collect { it.size() }.max() + training_library.size()) / (1024 ** 3)) * 1.25) * task.attempt).GB }
+    time   { 8.h * task.attempt }
+    container params.images.osprey
+
+    input:
+        path training_files
+        path training_library, stageAs: 'osprey.predicted/initial.blib'
+        path fasta
+        val library_params
+        val training_params
+        val search_flags
+
+    output:
+        path("osprey.model.zip"), emit: model
+        path("osprey.predicted/model"), emit: model_folder
+        path("osprey-tune-model.stderr"), emit: stderr
+        path("osprey-tune-model.stdout"), emit: stdout
+
+    script:
+        training_file_names = osprey_file_list(training_files).collect { it.name }
+        """
+        export DOTNET_PROCESSOR_COUNT=${task.cpus}
+        export OMP_NUM_THREADS=${task.cpus}
+        export TMPDIR="\$PWD/osprey-tmp"
+        mkdir -p "\$TMPDIR"
+        ${osprey_training_list_script(training_file_names, true)}
+
+        run_osprey() {
+            osprey "\$@" \
+                --fasta ${fasta} \
+                -o osprey.blib \
+                --output-dir . \
+                --cache-dir . \
+                --threads ${task.cpus} \
+                ${library_params} \
+                ${osprey_tuning_flags(training_file_names, training_params)} \
+                ${search_flags}
+        }
+
+        {
+            run_osprey --task PerFileScoring --training-search
+            run_osprey --task FirstPassFDR --training-search
+            run_osprey --task PerFileRescoring --training-search
+            run_osprey --task SecondPassFDR --training-search
+            run_osprey --task TrainModel --device cpu
+        } > >(tee osprey-tune-model.stdout) 2> >(tee osprey-tune-model.stderr >&2)
+
+        rm -rf "\$TMPDIR"
+        """
+
+    stub:
+        training_file_names = osprey_file_list(training_files).collect { it.name }
+        """
+        ${osprey_training_list_script(training_file_names, true)}
+        echo "library_params: ${library_params}" > osprey-tune-model.stdout
+        echo "tuning_flags: ${osprey_tuning_flags(training_file_names, training_params)}" >> osprey-tune-model.stdout
+        echo "search_flags: ${search_flags}" >> osprey-tune-model.stdout
+        while IFS= read -r run ; do
+            [[ -e "\$run" ]] || { echo "No training file \$run" >&2; exit 1; }
+            echo "training_file: \$(basename "\$run")" >> osprey-tune-model.stdout
+        done < training-runs.txt
+        mkdir -p osprey.predicted/model
+        touch osprey.predicted/model/model.json osprey.model.zip osprey-tune-model.stderr
         """
 }
 

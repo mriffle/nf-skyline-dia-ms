@@ -1,0 +1,28 @@
+tasks	CARAFE	0
+tasks	DIANN_SEARCH	0
+tasks	OSPREY_PREDICT_TRAINING_LIBRARY	1
+tasks	OSPREY_TUNE_MODEL	1
+tasks	OSPREY_PREDICT_LIBRARY	1
+tasks	OSPREY_SCORE	4
+tasks	OSPREY_FIRST_PASS_FDR	1
+tasks	OSPREY_RESCORE	4
+tasks	OSPREY_SECOND_PASS_FDR	1
+# Four files to be quantified and the one training file that is not among them.
+tasks	MSCONVERT	5
+log-contains	osprey/osprey-tune-model.stdout	training_file: test_narrow1.mzML
+log-contains	osprey/osprey-tune-model.stdout	training_file: test_wide3.mzML
+# The training file that is not to be quantified stays out of the search and the document.
+script-lacks	OSPREY_FIRST_PASS_FDR	test_narrow1
+no-file	osprey/logs/test_narrow1*
+tasks	SKYLINE_IMPORT_MS_FILE	4
+log-lacks	file_checksums.tsv	test_narrow1
+log-contains	nextflow_run_details.txt	Osprey training file: test_narrow1
+log-contains	nextflow_run_details.txt	Osprey training file: test_wide3
+log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 2
+log-contains	osprey/logs/osprey-predict-training-library.stdout	library_params: --enzyme 1 --miss-c 2
+log-contains	osprey/osprey-tune-model.stdout	library_params: --enzyme 1 --miss-c 2
+log-contains	osprey/osprey-predict-library.stdout	tuning_flags: --training-input-list training-runs.txt --tf rt --cor 0.9
+log-contains	osprey/logs/osprey-predict-training-library.stdout	tuning_flags: --training-input-list training-runs.txt --tf rt --cor 0.9
+log-contains	osprey/osprey-tune-model.stdout	tuning_flags: --training-input-list training-runs.txt --tf rt --cor 0.9
+log-contains	osprey/osprey-tune-model.stdout	search_flags: --resolution auto --run-fdr 0.05
+file	skyline/final_documents/final_Plate1.sky.zip

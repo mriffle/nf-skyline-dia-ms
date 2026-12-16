@@ -14,6 +14,7 @@ workflow dia_search{
         narrow_ms_file_ch
         wide_ms_file_ch
         use_batch_mode
+        osprey_training_file_ch     // for Osprey only: one list of training files, or null
 
     main:
 
@@ -96,7 +97,7 @@ workflow dia_search{
 
             // Batch mode is supported as it is with DIA-NN: one search of every file, one
             // library, and a Skyline document per batch.
-            osprey(fasta, spectral_library, flat_wide_ms_file_ch)
+            osprey(fasta, spectral_library, flat_wide_ms_file_ch, osprey_training_file_ch)
 
             search_engine_version = osprey.out.osprey_version
             search_file_stats = osprey.out.search_file_stats

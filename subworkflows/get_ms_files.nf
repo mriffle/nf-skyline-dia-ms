@@ -32,6 +32,7 @@ workflow get_ms_files {
         aws_secret_id
         allowed_extensions
         param_label
+        convert_raw     // whether to convert .raw files to mzML; false hands them on as they are
 
     main:
         validate_allowed_extensions(allowed_extensions)
@@ -219,7 +220,7 @@ workflow get_ms_files {
                 [batch, ms_file]
             }
         } else if (expected_ms_file_type == 'raw') {
-            if (params.use_vendor_raw) {
+            if (!convert_raw) {
                 converted_mzml_ch = Channel.empty()
                 ms_file_ch = resolved_ms_file_ch.map { batch, ms_file ->
                     if (get_ms_file_type(ms_file) != 'raw') {
@@ -278,7 +279,7 @@ workflow get_ms_files {
 
             UNZIP_BRUKER_D(branched_ms_file_ch.d_zip)
 
-            if (params.use_vendor_raw) {
+            if (!convert_raw) {
                 converted_mzml_ch = Channel.empty()
                 ms_file_ch = branched_ms_file_ch.raw.concat(branched_ms_file_ch.mzml, branched_ms_file_ch.d_dir, UNZIP_BRUKER_D.out)
             } else {

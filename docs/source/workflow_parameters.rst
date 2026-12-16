@@ -58,7 +58,7 @@ The ``params`` Section
      - Description
    * -
      - ``spectral_library``
-     - That path to the spectral library to use. May be a ``dlib``, ``elib``, ``blib``, ``speclib`` (DIA-NN), ``tsv`` (DIA-NN), or other formats supported by EncyclopeDIA or DIA-NN. If a Carafe library is being generated the Carafe spectral library will override this parameter. EncyclopeDIA needs a library: set this parameter or have Carafe make one (when Carafe makes it, leave this unset). If omitted when using DIA-NN, DIA-NN will be run in library-free mode. With Osprey it must be a ``blib``, a DIA-NN ``tsv`` or a DIA-NN 2 ``parquet`` library; if omitted, Osprey predicts a library from the FASTA (see :doc:`osprey`). This parameter is ignored when running Cascadia.
+     - That path to the spectral library to use. May be a ``dlib``, ``elib``, ``blib``, ``speclib`` (DIA-NN), ``tsv`` (DIA-NN), or other formats supported by EncyclopeDIA or DIA-NN. If a Carafe library is being generated the Carafe spectral library will override this parameter. EncyclopeDIA needs a library: set this parameter or have Carafe make one (when Carafe makes it, leave this unset). If omitted when using DIA-NN, DIA-NN will be run in library-free mode. With Osprey it must be a ``blib``, a DIA-NN ``tsv`` or a DIA-NN 2 ``parquet`` library; if omitted, Osprey predicts a library from the FASTA (see :doc:`osprey`). With Osprey it cannot be combined with ``carafe.spectra_file`` or ``carafe.spectra_dir``. This parameter is ignored when running Cascadia.
    * -
      - ``fasta``
      - The path to the background FASTA file to use. This parameter is required, except when running Cascadia.
@@ -161,6 +161,12 @@ The ``params`` Section
 
 ``params.carafe``
 =================
+
+**With** ``search_engine = 'osprey'`` **the Carafe step does not run.** Osprey has Carafe's approach built in, and
+``carafe.spectra_file``, or ``carafe.spectra_dir`` with ``carafe.spectra_glob`` or ``carafe.spectra_regex``, name the files on which
+it tunes its own prediction models (``.raw`` or ``.mzML``; see :doc:`osprey`). The options of that tuning are in
+``osprey.training_params``. The other parameters of this section would have no effect then, so with training files the run stops at startup if one of them is set, and says what to use
+instead; ``carafe.use_gpu`` only gets a warning.
 
 .. list-table:: Parameters for Carafe. All parameters in this section are optional.
    :widths: 20 80
@@ -333,7 +339,8 @@ Two things to know when resuming a run with ``-resume``:
 
 These parameters apply when ``search_engine = 'osprey'``. :doc:`osprey` explains how the workflow runs Osprey and why.
 
-Osprey needs ``fasta``. Without ``spectral_library`` (and without Carafe) it predicts a library from the FASTA, with the options in ``osprey.library_params``.
+Osprey needs ``fasta``. Without ``spectral_library`` it predicts a library from the FASTA, with the options in ``osprey.library_params``.
+It can tune its prediction models on MS files of yours first: name them with ``carafe.spectra_file``, or ``carafe.spectra_dir`` with ``carafe.spectra_glob`` or ``carafe.spectra_regex``.
 It reads ``.mzML`` and Thermo ``.raw`` files (the latter directly with ``use_vendor_raw``), not Bruker data, and it has no narrow-window search, so ``chromatogram_library_spectra_dir`` cannot be used with it.
 Multi-batch mode is supported. A PDC study (``pdc.study_id``) must still be searched with DIA-NN.
 
@@ -352,8 +359,15 @@ The options that have a parameter below may not be repeated in ``osprey.search_p
        That is trypsin, one missed cleavage, peptides of 8 to 30 residues, precursor charges 2 and 3, carbamidomethylated cysteine and no variable modification.
        The defaults match the default Skyline template, which keeps a library precursor only if its own settings allow it; with a template of your own, set these to match it.
        Osprey's own defaults differ (two missed cleavages, 7 to 35 residues, oxidized methionine).
-       Add ``--ms-instrument`` and ``--nce`` for your instrument and collision energy: Osprey's default is ``--ms-instrument Eclipse --nce 27``.
-       Only prediction options may be given here (digestion, modifications, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections); ``docker run --rm quay.io/protio/osprey:26.1.1.346 osprey --help`` lists them, with the numbers of the enzymes and modifications.
+       Osprey predicts for an instrument and a collision energy, by default an Eclipse at NCE 27. Name a training file to have it read both from your data, which is the recommended way (see ``carafe.spectra_file`` and :doc:`osprey`).
+       Without training files, set them here with ``--ms-instrument`` and ``--nce``; the workflow prints a warning when either is left at the default.
+       With training files neither should be given here: a given ``--ms-instrument`` would be used in place of theirs, and a given ``--nce`` would not be used for the final library.
+       Only prediction options may be given here (digestion, modifications, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections); ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them, with the numbers of the enzymes and modifications.
+   * - ``osprey.training_params``
+     - The options of tuning the prediction models on the training files, which ``carafe.spectra_file`` or ``carafe.spectra_dir`` names. Not used without training files. Default: ``'--cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid'``
+
+       That is: train on identifications whose fragments correlate at 0.8 or better and whose most intense fragment passes the filters, and leave out the b1 and y1 ions. They are the values ``carafe.cli_options`` has for the same settings.
+       Only the options of Osprey's "Library Tuning" help section may be given here (``--tf rt``, for one, tunes the retention time model alone), and those of its training export (``--training-export-max-q``).
    * - ``osprey.resolution``
      - How spectra are scored: ``'hram'`` (Orbitrap, Astral and TOF instruments), ``'unit'`` (ion traps such as the Stellar), or ``'auto'``, which measures it from each MS file. Set it when the files come from more than one instrument. Default: ``'auto'``.
    * - ``osprey.fragment_tolerance``
