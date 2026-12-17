@@ -780,13 +780,13 @@ def check_osprey_params() {
         '--parallel-files', '--parallel-files-caching', '--parallel-files-scoring',
         '--parallel-files-rescoring', '--spectra-cache', '--demux',
         '--export-library', '--log-file', '--precursors', '--training-input',
-        '--training-input-list', '--install-cuda-runtime', '-h', '--help', '-v', '--version',
+        '--training-input-list', '--device', '--torch-runtimes', '--install-cuda-runtime', '-h', '--help', '-v', '--version',
     ]
     def library_only = [
         '--enzyme', '--miss-c', '--min-length', '--max-length', '--clip-n-m', '--fix-mod',
         '--var-mod', '--max-var', '--min-pep-mz', '--max-pep-mz', '--min-pep-charge',
         '--max-pep-charge', '--i2l', '--nce', '--ms-instrument', '--rt-max', '--ccs',
-        '--device', '--model', '--rt-model', '--pretrained', '--lf-frag-mz-min',
+        '--model', '--rt-model', '--pretrained', '--lf-frag-mz-min',
         '--lf-frag-mz-max', '--lf-top-n-frag', '--lf-min-n-frag', '--lf-frag-n-min',
         '--activation', '--analyzer',
     ]
@@ -826,15 +826,14 @@ def check_osprey_params() {
     }
 
     def library_tokens = osprey_option_tokens(params.osprey.library_params)
-    // --device: the prediction step passes --device cpu itself; the image has no GPU runtime.
-    def misplaced = (own_params.keySet() + io_and_steps + tuning_only + ['--device', '--decoys-in-library']).findAll { it in library_tokens }
+    def misplaced = (own_params.keySet() + io_and_steps + tuning_only + ['--decoys-in-library']).findAll { it in library_tokens }
     if(misplaced) {
         error "Parameter `osprey.library_params` contains ${misplaced.collect { "`${it}`" }.join(', ')}, " +
               "which cannot be set there.\n" +
               "  It holds only the options of library prediction (digest, modifications, charges,\n" +
               "  instrument). Search options have parameters of their own or go in `osprey.search_params`;\n" +
               "  the options that tune the prediction models go in `osprey.training_params`;\n" +
-              "  the inputs and outputs are the workflow's."
+              "  the inputs and outputs are the workflow's, and carafe.use_gpu chooses the device."
     }
 
     def training_tokens = osprey_option_tokens(params.osprey.training_params)
@@ -881,9 +880,9 @@ def check_osprey_params() {
  * With Osprey the carafe.* file parameters name the files its own prediction models are tuned
  * on, and the Carafe step does not run. The carafe.* parameters that would change the library
  * or the training have no effect then, so a config that sets one is stopped and told where the
- * setting goes instead of being run without it. carafe.use_gpu changes only the speed, so it
- * gets a warning. Nothing is checked without training files: carafe.* parameters are ignored
- * then, as with every search engine.
+ * setting goes instead of being run without it. Nothing is checked without training files:
+ * carafe.* parameters are ignored then, as with every search engine. The exception is
+ * carafe.use_gpu, which applies to every prediction and tuning step of Osprey.
  *
  * @param library_tokens The option names in osprey.library_params.
  */
@@ -943,10 +942,6 @@ def check_osprey_training_params(library_tokens) {
               no_effect.collect { "  - `${it[1]}`: ${it[2]}" }.join('\n')
     }
 
-    if(params.carafe.use_gpu) {
-        log.warn "carafe.use_gpu has no effect with search_engine = 'osprey': the Carafe step does not run, " +
-                 "and the Osprey image tunes and predicts on the CPU only."
-    }
     if('--nce' in library_tokens) {
         log.warn "--nce in osprey.library_params applies only to the library the training files are searched " +
                  "with. Osprey predicts the final library for the collision energy it reads from the training files."

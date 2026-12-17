@@ -19,6 +19,8 @@
 //   OSPREY_TUNE_MODEL                 once: searches the training files with it and tunes
 //   OSPREY_PREDICT_LIBRARY            once, as above, with the tuned models
 //
+// With carafe.use_gpu these three, with or without training files, use a GPU.
+//
 // Why the split and not one job: scoring is the long stage (about five minutes per Astral file
 // on 32 threads, from the Osprey author's measurements) and here it runs for many files at
 // once, across machines under SLURM; a per-file task needs the memory of one file, not of the
@@ -42,6 +44,21 @@ include { OSPREY_SECOND_PASS_FDR } from "../../modules/osprey"
 include { osprey_search_flags } from "../../modules/osprey"
 
 include { join_or_fail } from "../../modules/utils.nf"
+
+/**
+ * Warn when a step that was to use a GPU (carafe.use_gpu) ran on the CPU. Osprey then says so
+ * only in its log, and the step takes longer. `device` is `gpu`, or `cpu: <the reason>`.
+ */
+def warn_if_not_on_gpu(device_ch, String what) {
+    if (params.carafe.use_gpu) {
+        device_ch.subscribe { device ->
+            if (device != 'gpu') {
+                log.warn "carafe.use_gpu is true, but Osprey ${what} on the CPU: ${device.toString().replaceFirst(/^cpu:\s*/, '')}. " +
+                         "See the description of carafe.use_gpu in the workflow documentation for what the host must provide."
+            }
+        }
+    }
+}
 
 workflow osprey {
     take:
@@ -76,6 +93,8 @@ workflow osprey {
                                   fasta, library_params, training_params, search_flags)
                 OSPREY_PREDICT_LIBRARY(fasta, library_params, training_names, training_params,
                                        OSPREY_TUNE_MODEL.out.model, OSPREY_TUNE_MODEL.out.model_folder)
+                warn_if_not_on_gpu(OSPREY_PREDICT_TRAINING_LIBRARY.out.device, 'predicted the library for the training files')
+                warn_if_not_on_gpu(OSPREY_TUNE_MODEL.out.device, 'tuned its prediction models')
                 tuning_files = OSPREY_TUNE_MODEL.out.model.concat(
                     OSPREY_TUNE_MODEL.out.stdout,
                     OSPREY_TUNE_MODEL.out.stderr)
@@ -83,6 +102,8 @@ workflow osprey {
                 OSPREY_PREDICT_LIBRARY(fasta, library_params, [], '', [], [])
                 tuning_files = Channel.empty()
             }
+
+            warn_if_not_on_gpu(OSPREY_PREDICT_LIBRARY.out.device, 'predicted the library')
 
             // The predicted library holds Osprey's decoys beside the targets, which the
             // search steps must be told about.

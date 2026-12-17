@@ -1147,8 +1147,9 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
   `--spectra-cache`, `--demux` and the rest of the list in the
   function), a library-prediction option (the message says to move it to
   `osprey.library_params`) or a tuning option (to `osprey.training_params`)
-- `osprey.library_params` may not hold any of the first two kinds, a tuning option, `--device`
-  (the step passes `--device cpu`) or `--decoys-in-library`
+- `osprey.library_params` may not hold any of the first two kinds, a tuning option or
+  `--decoys-in-library`. `--device` and `--torch-runtimes` are of the second kind: the steps pass
+  them by `carafe.use_gpu`
 - `osprey.training_params` may not hold any of the first two kinds, a prediction option or
   `--decoys-in-library`
 - `--decoys-in-library` is allowed in `osprey.search_params`: it is how a library that holds
@@ -1163,7 +1164,8 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
   `include_oxidized_methionine`, and `max_mod_option` and `cli_options` when they are not at their
   defaults), each with what to use instead. The function holds a copy of the default of
   `carafe.cli_options`; one that no longer matched `nextflow.config` would stop every run with
-  training files, which the positive stub configs show. `carafe.use_gpu` gets a warning
+  training files, which the positive stub configs show. `carafe.use_gpu` is not one of them: it
+  works with Osprey, with and without training files (below)
 - warnings: without a library or training files, when `osprey.library_params` lacks
   `--ms-instrument` or `--nce` (the prediction then assumes Eclipse or NCE 27); with training
   files, when it has either
@@ -1193,8 +1195,33 @@ the search flag string (`osprey_search_flags()`: the seven parameters, then
 names a run's files and how the FDR steps look for them. Every step is given
 `-o osprey.blib --output-dir . --cache-dir . --threads ${task.cpus}`: Osprey names the
 experiment's files after `-o`, which must be the same in every step, and without
-`--output-dir` it writes beside its input. `OSPREY_PREDICT_LIBRARY` also gets `--device cpu`
-and keeps its `TMPDIR` in the task directory.
+`--output-dir` it writes beside its input. The three steps that predict or tune also get a
+`--device` and keep their `TMPDIR` in the task directory.
+
+The GPU (`carafe.use_gpu`; the functions are in `modules/osprey.nf`):
+
+- Osprey is published as two images of one build (https://github.com/mriffle/osprey-docker):
+  `images.osprey`, and `images.osprey_gpu`, the same files plus the CUDA 12.8 libtorch in
+  `/opt/osprey-cuda`, 6.9 GB where the other is 0.8. The maintainer wanted two, so that nobody
+  downloads the large one without need (2026-12-16)
+- with `carafe.use_gpu`, `OSPREY_PREDICT_TRAINING_LIBRARY`, `OSPREY_TUNE_MODEL` and
+  `OSPREY_PREDICT_LIBRARY` run in the GPU image with `gpu_container_options()` and
+  `--device auto --torch-runtimes /opt/osprey-cuda`; without it in the CPU image with
+  `--device cpu`. It applies without training files too, unlike the other `carafe.*` parameters,
+  which are ignored then (the maintainer's decision, 2026-12-16). The search steps have no use for
+  a GPU and stay in the CPU image. Osprey accepts files only from its own version, so the two
+  images must be the same version
+- `--torch-runtimes` is needed because Osprey looks for the CUDA runtime in the user's home
+- **no usable GPU is a warning, not an error** (the maintainer's decision, as with Carafe).
+  `--device auto` falls back to the CPU without giving a reason, so the script looks for `Predicting on
+  the GPU` in the log and, if it is not there, runs Osprey once more with `--device gpu`, which
+  stops at once and says why. The output `device` is `gpu`, or `cpu: <reason>`, and
+  `warn_if_not_on_gpu()` in the subworkflow prints it when the step has finished. Both messages are
+  Osprey's; the image's smoke test checks that they are still there
+- the three processes set `containerOptions` themselves, as `CARAFE` does and for the same reasons,
+  `CUDA_CACHE_DISABLE=1` included, and do not ask the executor for a GPU either
+- stub configs: `test-osprey-training-gpu.config`, `test-osprey-gpu.config`,
+  `test-osprey-library-params-device.config` (negative)
 
 Training files (`subworkflows/osprey/get_training_files.nf`):
 
@@ -1375,8 +1402,9 @@ Known gaps:
 - `osprey.predicted.blib` given back as `spectral_library` needs `--decoys-in-library` in
   `osprey.search_params` (it holds decoys, and Osprey refuses such a library without the flag;
   Osprey's source). Run for real in the Astral benchmark below
-- no GPU prediction: the image is built without the CUDA libtorch packages, and the
-  prediction step passes `--device cpu`
+- on a GPU, writing the library sets the pace (Osprey does it on the CPU): a GPU took
+  predictions of the human proteome from 20 to 10 min and from 10 to 7, although the models ran about
+  5 times as fast
 - the config GUI does not know Osprey yet (2026-12-13); it will also have to say that the `carafe.*`
   file parameters mean training files with Osprey, and which of the others stop the run
 - the tuned models are published, but no parameter takes them back in: a `--model` in
@@ -1415,6 +1443,15 @@ entrapment estimate at a nominal 1%:
   8,382 (0.63%); pretrained 7,833 (0.90%), with the settings by hand 8,169 (0.82%). The difference between
   one and three training files is which spectrum model Osprey kept: the tuned one, or the pretrained one
   because the tuned one was not better on all four measures
+- with `carafe.use_gpu` (2026-12-16 and 17, RTX 4090, `quay.io/protio/osprey:26.1.1.348-gpu` built
+  locally; `$NFDIA_TEST_HOME/osprey-dev/gpu-check/`), one run each: `local + osprey + carafe-raw +
+  carafe-gpu` 8,820 precursors, a document of 1,144, 8,443, 9,186, 17 min (training library 3.2 min
+  against 5.4 on CPUs, tuning 5.3 against 4.7, final library 2.2 against 3.1); without training files
+  7,895; with the entrapment FASTA 8,724 (FDP 0.70%); four Astral files, tuned, 141,355, 52 min (training
+  library 10.4 min against 19.4, tuning 21 against 33, of which the training 4.4 against 18.7, final
+  library 6.4 against 8.9; the CPU run was made before `OMP_NUM_THREADS` was set). With the GPU option
+  taken away from the three containers the run finished on the CPU, 8,600 precursors, with a warning from
+  each step: `no NVIDIA GPU was found; ...`. Not run: Apptainer, SLURM, a driver that is too old
 - four Astral files (PXD056793), full human FASTA, tuned on one of them: 141,608 against 139,383
   untuned, 76 min against 37. With the entrapment FASTA (a quarter of the proteome) 39,666 (FDP
   0.61%) against 39,165 (0.70%)
@@ -2099,8 +2136,9 @@ Container options are set in `conf/base.config`, by engine:
     "Apptainer"). With `process.scratch` the task directory, and so this `/tmp`, is on the
     node's local disk
 - the `run_as_root` label (two QC report steps): no options
-- `CARAFE` and `CASCADIA_SEARCH` set `containerOptions` in the process, which replaces the
-  generic one; `CARAFE` repeats the `--user` option, `CASCADIA_SEARCH` does not
+- `CARAFE`, `CASCADIA_SEARCH` and the three Osprey steps that can use a GPU set
+  `containerOptions` in the process, which replaces the generic one; all but `CASCADIA_SEARCH`
+  repeat the `--user` option
 - Podman gets none of these options
 
 Why the Wine tasks start under Apptainer at all: an Apptainer without a setuid starter mounts
@@ -2134,7 +2172,8 @@ configurations, including:
   by the download task and that only a local one goes through the separate unzip step
 - Carafe multi-file
 - Carafe with `carafe.use_gpu` (the GPU image and `-device gpu`; the container options that
-  expose the GPU can only be seen in a real run)
+  expose the GPU can only be seen in a real run), and the same for Osprey, with and without
+  training files
 - no-search mode
 - `msconvert_only`
 - Osprey: a predicted library, a library of the user's, training files (`.raw` converted with and

@@ -1,0 +1,8 @@
+# carafe.use_gpu applies to the prediction without training files too.
+tasks	CARAFE	0
+tasks	OSPREY_PREDICT_TRAINING_LIBRARY	0
+tasks	OSPREY_TUNE_MODEL	0
+tasks	OSPREY_PREDICT_LIBRARY	1
+log-contains	osprey/osprey-predict-library.stdout	osprey_image: example.org/osprey:stub-gpu-image
+log-contains	osprey/osprey-predict-library.stdout	device_flags: --device auto --torch-runtimes /opt/osprey-cuda
+file	skyline/final_documents/final.sky.zip

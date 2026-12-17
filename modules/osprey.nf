@@ -1,4 +1,5 @@
 include { get_total_file_sizes } from './utils.nf'
+include { gpu_container_options } from './utils.nf'
 
 // The Osprey search steps. How they fit together, and why the search is split this way, is in
 // subworkflows/osprey/main.nf and docs/source/osprey.rst.
@@ -38,6 +39,9 @@ include { get_total_file_sizes } from './utils.nf'
 //   With 16 CPUs on a 64-thread machine it made no difference to the speed, used 44% less CPU
 //   time, and let two predictions side by side finish in about three quarters of the time
 //   (2026-12-16);
+// - those three steps, and no other, use a GPU when carafe.use_gpu is set: they run in the GPU
+//   image (images.osprey_gpu), the same Osprey with the CUDA libraries added. The search steps
+//   stay in the CPU image, and each image reads the files of the other (verified 2026-12-16);
 // - the two FDR steps get the MS file names in the same sorted order: Osprey's result depends
 //   on the order of the runs. They do not need the MS files;
 // - Osprey writes its intermediate files beside the input it was given unless told otherwise:
@@ -128,6 +132,60 @@ def osprey_tuning_flags(List training_file_names, training_params) {
     return "--training-input-list training-runs.txt ${training_params ?: ''}".trim()
 }
 
+/**
+ * The image of the steps that predict or tune. Osprey is published as two images of the same
+ * build: the GPU image adds NVIDIA's CUDA libraries, which make it about 6 GB larger, so it is
+ * used only when carafe.use_gpu is set. See https://github.com/mriffle/osprey-docker
+ */
+def osprey_prediction_image() {
+    return params.carafe.use_gpu ? params.images.osprey_gpu : params.images.osprey
+}
+
+/**
+ * Where those steps run the models. With `auto` Osprey uses the GPU if it can and the CPU if it
+ * cannot; `gpu` would stop the run instead. /opt/osprey-cuda is where the GPU image has the CUDA
+ * libraries: Osprey looks in the user's home directory unless it is told.
+ */
+def osprey_device_flags() {
+    return params.carafe.use_gpu ? '--device auto --torch-runtimes /opt/osprey-cuda' : '--device cpu'
+}
+
+/**
+ * The container options of those steps. A containerOptions directive in a process replaces the
+ * one conf/base.config sets for every process, so the option given there (run as the invoking
+ * user, under Docker on the standard profile) is repeated here, as in modules/carafe.nf.
+ */
+def osprey_prediction_container_options(profile, container_engine) {
+    def options = []
+    if (profile == 'standard' && container_engine == 'docker') {
+        options << '--user $(id -u):$(id -g)'
+    }
+    if (params.carafe.use_gpu) {
+        options << gpu_container_options(container_engine)
+    }
+    return options.join(' ')
+}
+
+/**
+ * Shell text that sets OSPREY_DEVICE, the `device` output of those steps: `gpu`, or `cpu`,
+ * followed by the reason when a GPU was asked for and not used. With `--device auto` Osprey
+ * does not say why it took the CPU; asked for the GPU and nothing else it says so and stops
+ * before it does anything, so it is asked again. (`timeout` is for a GPU that has come back.)
+ */
+def osprey_device_report_script(String log_file, fasta) {
+    if (!params.carafe.use_gpu) {
+        return 'OSPREY_DEVICE=cpu'
+    }
+    return """OSPREY_DEVICE=gpu
+if ! grep -q 'Predicting on the GPU' "${log_file}" ; then
+    no_gpu_reason=\$(timeout 60 osprey --task PredictLibrary --fasta ${fasta} -o gpu-check.blib \\
+        --output-dir gpu-check --cache-dir gpu-check --device gpu --torch-runtimes /opt/osprey-cuda 2>&1 \\
+        | sed -n 's/.*asks for the GPU, but //p' | head -1 || true)
+    rm -rf gpu-check
+    OSPREY_DEVICE="cpu: \${no_gpu_reason:-Osprey gave no reason}"
+fi"""
+}
+
 /** A `path` input as a list: Nextflow gives a List for several files and a Path for one. */
 def osprey_file_list(files) {
     return files instanceof Collection ? files.toList() : [files]
@@ -150,15 +208,17 @@ echo "osprey_version=\${osprey_version:-unknown}" > osprey_version.txt"""
 }
 
 // Predicts the starting library from the FASTA: AlphaPeptDeep for the spectra and Chronologer
-// for the retention times, on the CPU, inside Osprey. Writes `osprey.predicted.blib`, which
-// holds the decoys Osprey made beside the targets (so the search steps are given
-// --decoys-in-library). Run only when no spectral library is given.
+// for the retention times, inside Osprey, on the CPU or with carafe.use_gpu on a GPU. Writes
+// `osprey.predicted.blib`, which holds the decoys Osprey made beside the targets (so the search
+// steps are given --decoys-in-library). Run only when no spectral library is given.
 // Resources: the human Swiss-Prot FASTA (20,429 proteins) with the default
 // osprey.library_params gives 4,488,454 precursors (targets and decoys, a 6.4 GB library):
 // 16.6 min with 16 CPUs, about 26 cores busy (before OMP_NUM_THREADS: libtorch ran threads of its own beside
 // --threads), on 2026-12-13 with 26.1.1.346; peak 9.6 GB with 26.1.1.348 (2026-12-14), which
 // no longer needs the garbage-collector setting that 26.1.1.346 needed against a crash in
-// TorchSharp (pwiz #5145) and which made it peak at 21.4 GB.
+// TorchSharp (pwiz #5145) and which made it peak at 21.4 GB. On an RTX 4090 (2026-12-16, 16
+// CPUs under a 16 GB cap, nothing else running) the same prediction took 10 min where 16 CPUs took
+// 20: the models ran 5 times as fast, and writing the library then set the pace.
 //
 // With training files it predicts with the tuned models instead: `tuned_model` and
 // `tuned_model_folder` are the two outputs of OSPREY_TUNE_MODEL, staged where Osprey left
@@ -171,7 +231,8 @@ process OSPREY_PREDICT_LIBRARY {
     cpus   16
     memory { 16.GB * task.attempt }
     time   { 8.h * task.attempt }
-    container params.images.osprey
+    container { osprey_prediction_image() }
+    containerOptions { osprey_prediction_container_options(workflow.profile, workflow.containerEngine) }
 
     input:
         path fasta
@@ -185,11 +246,13 @@ process OSPREY_PREDICT_LIBRARY {
         path("osprey.predicted.blib"), emit: library
         path("osprey-predict-library.stderr"), emit: stderr
         path("osprey-predict-library.stdout"), emit: stdout
+        env('OSPREY_DEVICE'), emit: device
 
     script:
         """
         export DOTNET_PROCESSOR_COUNT=${task.cpus}
         export OMP_NUM_THREADS=${task.cpus}
+        export CUDA_CACHE_DISABLE=1
         export TMPDIR="\$PWD/osprey-tmp"
         mkdir -p "\$TMPDIR"
         ${training_file_names ? osprey_training_list_script(training_file_names, false) : ''}
@@ -199,12 +262,13 @@ process OSPREY_PREDICT_LIBRARY {
             -o osprey.blib \
             --output-dir . \
             --cache-dir . \
-            --device cpu \
+            ${osprey_device_flags()} \
             --threads ${task.cpus} \
             ${library_params} \
             ${osprey_tuning_flags(training_file_names, training_params)} \
             > >(tee osprey-predict-library.stdout) 2> >(tee osprey-predict-library.stderr >&2)
 
+        ${osprey_device_report_script('osprey-predict-library.stderr', fasta)}
         rm -rf "\$TMPDIR"
         """
 
@@ -215,6 +279,9 @@ process OSPREY_PREDICT_LIBRARY {
             [[ -e osprey.model.zip && -d osprey.predicted/model ]] || { echo "No tuned model." >&2; exit 1; }
         fi
         echo "library_params: ${library_params}" > osprey-predict-library.stdout
+        echo "osprey_image: ${osprey_prediction_image()}" >> osprey-predict-library.stdout
+        echo "device_flags: ${osprey_device_flags()}" >> osprey-predict-library.stdout
+        OSPREY_DEVICE=${params.carafe.use_gpu ? 'gpu' : 'cpu'}
         echo "tuning_flags: ${osprey_tuning_flags(training_file_names, training_params)}" >> osprey-predict-library.stdout
         touch osprey.predicted.blib osprey-predict-library.stderr
         """
@@ -230,7 +297,8 @@ process OSPREY_PREDICT_TRAINING_LIBRARY {
     cpus   16
     memory { 16.GB * task.attempt }
     time   { 8.h * task.attempt }
-    container params.images.osprey
+    container { osprey_prediction_image() }
+    containerOptions { osprey_prediction_container_options(workflow.profile, workflow.containerEngine) }
 
     input:
         path fasta
@@ -242,11 +310,13 @@ process OSPREY_PREDICT_TRAINING_LIBRARY {
         path("osprey.predicted/initial.blib"), emit: library
         path("osprey-predict-training-library.stderr"), emit: stderr
         path("osprey-predict-training-library.stdout"), emit: stdout
+        env('OSPREY_DEVICE'), emit: device
 
     script:
         """
         export DOTNET_PROCESSOR_COUNT=${task.cpus}
         export OMP_NUM_THREADS=${task.cpus}
+        export CUDA_CACHE_DISABLE=1
         export TMPDIR="\$PWD/osprey-tmp"
         mkdir -p "\$TMPDIR"
         ${osprey_training_list_script(training_file_names, false)}
@@ -256,12 +326,13 @@ process OSPREY_PREDICT_TRAINING_LIBRARY {
             -o osprey.blib \
             --output-dir . \
             --cache-dir . \
-            --device cpu \
+            ${osprey_device_flags()} \
             --threads ${task.cpus} \
             ${library_params} \
             ${osprey_tuning_flags(training_file_names, training_params)} \
             > >(tee osprey-predict-training-library.stdout) 2> >(tee osprey-predict-training-library.stderr >&2)
 
+        ${osprey_device_report_script('osprey-predict-training-library.stderr', fasta)}
         rm -rf "\$TMPDIR"
         """
 
@@ -269,6 +340,9 @@ process OSPREY_PREDICT_TRAINING_LIBRARY {
         """
         ${osprey_training_list_script(training_file_names, false)}
         echo "library_params: ${library_params}" > osprey-predict-training-library.stdout
+        echo "osprey_image: ${osprey_prediction_image()}" >> osprey-predict-training-library.stdout
+        echo "device_flags: ${osprey_device_flags()}" >> osprey-predict-training-library.stdout
+        OSPREY_DEVICE=${params.carafe.use_gpu ? 'gpu' : 'cpu'}
         echo "tuning_flags: ${osprey_tuning_flags(training_file_names, training_params)}" >> osprey-predict-training-library.stdout
         mkdir -p osprey.predicted
         touch osprey.predicted/initial.blib osprey-predict-training-library.stderr
@@ -295,7 +369,8 @@ process OSPREY_TUNE_MODEL {
     cpus   16
     memory { (Math.max(16.0, ((osprey_file_list(training_files).collect { it.size() }.max() + training_library.size()) / (1024 ** 3)) * 1.25) * task.attempt).GB }
     time   { 8.h * task.attempt }
-    container params.images.osprey
+    container { osprey_prediction_image() }
+    containerOptions { osprey_prediction_container_options(workflow.profile, workflow.containerEngine) }
 
     input:
         path training_files
@@ -310,12 +385,14 @@ process OSPREY_TUNE_MODEL {
         path("osprey.predicted/model"), emit: model_folder
         path("osprey-tune-model.stderr"), emit: stderr
         path("osprey-tune-model.stdout"), emit: stdout
+        env('OSPREY_DEVICE'), emit: device
 
     script:
         training_file_names = osprey_file_list(training_files).collect { it.name }
         """
         export DOTNET_PROCESSOR_COUNT=${task.cpus}
         export OMP_NUM_THREADS=${task.cpus}
+        export CUDA_CACHE_DISABLE=1
         export TMPDIR="\$PWD/osprey-tmp"
         mkdir -p "\$TMPDIR"
         ${osprey_training_list_script(training_file_names, true)}
@@ -337,9 +414,10 @@ process OSPREY_TUNE_MODEL {
             run_osprey --task FirstPassFDR --training-search
             run_osprey --task PerFileRescoring --training-search
             run_osprey --task SecondPassFDR --training-search
-            run_osprey --task TrainModel --device cpu
+            run_osprey --task TrainModel ${osprey_device_flags()}
         } > >(tee osprey-tune-model.stdout) 2> >(tee osprey-tune-model.stderr >&2)
 
+        ${osprey_device_report_script('osprey-tune-model.stderr', fasta)}
         rm -rf "\$TMPDIR"
         """
 
@@ -348,6 +426,9 @@ process OSPREY_TUNE_MODEL {
         """
         ${osprey_training_list_script(training_file_names, true)}
         echo "library_params: ${library_params}" > osprey-tune-model.stdout
+        echo "osprey_image: ${osprey_prediction_image()}" >> osprey-tune-model.stdout
+        echo "device_flags: ${osprey_device_flags()}" >> osprey-tune-model.stdout
+        OSPREY_DEVICE=${params.carafe.use_gpu ? 'gpu' : 'cpu'}
         echo "tuning_flags: ${osprey_tuning_flags(training_file_names, training_params)}" >> osprey-tune-model.stdout
         echo "search_flags: ${search_flags}" >> osprey-tune-model.stdout
         while IFS= read -r run ; do

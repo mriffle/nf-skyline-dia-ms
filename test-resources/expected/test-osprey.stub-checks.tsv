@@ -41,3 +41,6 @@ log-contains	file_checksums.tsv	test_wide1.mzML
 log-contains	file_checksums.tsv	test_wide4.mzML
 log-contains	nextflow_run_details.txt	osprey_version: stub
 file	skyline/final_documents/final.sky.zip
+# Without carafe.use_gpu: the CPU image, told to use the CPU.
+log-contains	osprey/osprey-predict-library.stdout	device_flags: --device cpu
+log-lacks	osprey/osprey-predict-library.stdout	-gpu

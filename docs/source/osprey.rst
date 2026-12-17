@@ -27,7 +27,8 @@ Osprey in the workflow
 Osprey is written in C# on .NET 10. The workflow runs it natively on Linux, without Wine, in an
 image of its own (``images.osprey``, ``quay.io/protio/osprey``), which is built from the
 ProteoWizard source code (`osprey-docker <https://github.com/mriffle/osprey-docker>`__). The tag
-of the image is the Osprey version.
+of the image is the Osprey version. A second image (``images.osprey_gpu``) is used only with
+``carafe.use_gpu`` (see `Using a GPU`_).
 
 The image contains Thermo Fisher's RawFileReader, which is what lets Osprey read ``.raw``
 files, under Thermo's own licence. By using the image you agree to that licence; it is in the
@@ -80,7 +81,7 @@ The spectral library
 Osprey searches a spectral library. Where it comes from:
 
 * **Predicted by Osprey from the FASTA**, when no ``spectral_library`` is given. Osprey digests the FASTA and predicts the spectra with AlphaPeptDeep and the
-  retention times with Chronologer, inside Osprey, on the CPU. The prediction options are in
+  retention times with Chronologer, inside Osprey, on the CPU or on a GPU (see `Using a GPU`_). The prediction options are in
   ``osprey.library_params`` (see below). The prediction models can be tuned on MS files of yours
   first (see the next section). The predicted library holds a decoy for each target, which the
   search steps are told about.
@@ -215,7 +216,80 @@ files, searched the same way against a quarter of the human proteome, gave 0.6% 
 **What it costs:** a second prediction, a search of the training file and the training. The Astral
 searches above took 76 and 82 minutes with tuning and 37 and 37 without, on one machine with 64 cores.
 Part of the cost comes back: the final library is smaller (it is limited to the m/z range of the method), so it
-is predicted, and sometimes searched, faster.
+is predicted, and sometimes searched, faster. A GPU shortens it further (next section).
+
+
+Using a GPU
+===========
+
+With ``carafe.use_gpu = true`` Osprey predicts the library, and tunes its models, on an NVIDIA GPU.
+The parameter is the one that runs *Carafe* on a GPU with the other search engines. It applies with
+and without training files, and has no effect when you give a ``spectral_library``, because
+nothing is predicted then. The search itself does not use a GPU.
+
+.. code-block:: groovy
+
+    params {
+        search_engine = 'osprey'
+        carafe.use_gpu = true
+    }
+
+**What the workflow does.** ``OSPREY_PREDICT_TRAINING_LIBRARY``, ``OSPREY_TUNE_MODEL`` and
+``OSPREY_PREDICT_LIBRARY`` run in the image ``images.osprey_gpu``, the same Osprey with NVIDIA's CUDA
+libraries added, and their containers are given the GPU. That image is a download of about 4.3 GB
+(6.9 GB on disk) where the other is 0.3 GB, so it is downloaded only when this parameter is set.
+
+**What the host needs:** an NVIDIA GPU from about 2018 or later (compute capability 7.0), an NVIDIA
+driver for CUDA 12.8 (release 570 or later), and for Docker the NVIDIA Container Toolkit. This is a
+newer driver than *Carafe* needs.
+
+**If Osprey cannot use a GPU,** the run goes on: the step runs on the CPU, and when it has finished the
+workflow prints a warning with Osprey's reason, for example that no GPU was found or that the driver is too
+old.
+
+**On a cluster** the parameter does not ask for a machine with a GPU. Do that in your configuration:
+
+.. code-block:: groovy
+
+    process {
+        withName: 'OSPREY_PREDICT_LIBRARY|OSPREY_PREDICT_TRAINING_LIBRARY|OSPREY_TUNE_MODEL' {
+            clusterOptions = '--gres=gpu:1'     // whatever your cluster uses
+        }
+    }
+
+*Measured* on 2026-12-16 on an RTX 4090, with 16 CPUs and nothing else running, for the full human
+proteome and one small training file:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 25 25
+
+   * - Work
+     - CPU
+     - GPU
+   * - Predicting the library for the training files
+     - 20 min
+     - 10 min
+   * - Searching the training file (no GPU)
+     - 9 min
+     - 10 min
+   * - Training
+     - 2.4 min
+     - 2.0 min
+   * - Predicting the final library
+     - 10 min
+     - 7 min
+
+The models themselves ran about 5 times as fast in the predictions. Writing the library to disk, which the CPU
+does, then took most of the time. A large training file gains more: with one Astral file, training took
+4.4 minutes in place of 18.7, and the whole search of four Astral files 52 minutes in place of 76 (the CPU
+run was made a day earlier with a version of the workflow that used the CPUs less efficiently).
+
+**Results on a GPU agree closely with those on CPUs but are not identical.** *Measured,* as precursors in
+``osprey.blib`` at 1% FDR, with training files: 8,820 on the GPU and 8,502 to 8,622 on CPUs (three Exploris
+files), and 141,355 and 141,608 (four Astral files). With an entrapment database an estimated 0.7% of the
+precursors were false on the GPU and 0.7 to 0.8% on CPUs. Two CPU runs of the same search differ by as much
+as 1 to 2% too.
 
 Prediction settings match the Skyline template
 ==============================================
@@ -391,9 +465,6 @@ is invisible in a run that works; the fix in Osprey (ProteoWizard pull request 5
 merged yet. Osprey 26.1.1.346 also could not use the library or its own intermediate files
 through a link, and could crash while predicting a large library; both are fixed in 26.1.1.348,
 and the workarounds the workflow had for them are gone.
-
-**No GPU.** The image predicts on the CPU only. Osprey can predict on an NVIDIA GPU, but the
-image does not contain the GPU libraries, and the workflow has no parameter for it.
 
 **Fewer identifications than DIA-NN on the test data.** On the three files of these tests the
 document had 8,183 precursors with Osprey and 11,266 with DIA-NN 2.3.0 (1,063 and 1,326

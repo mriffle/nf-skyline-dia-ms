@@ -40,3 +40,10 @@ no-file	osprey/osprey.predicted/**
 no-file	carafe/**
 log-contains	nextflow_run_details.txt	Osprey training file: test_wide2
 file	skyline/final_documents/final.sky.zip
+# Without carafe.use_gpu: the CPU image, told to use the CPU.
+log-contains	osprey/logs/osprey-predict-training-library.stdout	device_flags: --device cpu
+log-lacks	osprey/logs/osprey-predict-training-library.stdout	-gpu
+log-contains	osprey/osprey-tune-model.stdout	device_flags: --device cpu
+log-lacks	osprey/osprey-tune-model.stdout	-gpu
+log-contains	osprey/osprey-predict-library.stdout	device_flags: --device cpu
+log-lacks	osprey/osprey-predict-library.stdout	-gpu

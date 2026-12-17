@@ -93,6 +93,8 @@ jobs:
           'test-osprey-training-files.config',
           'test-osprey-training-vendor-raw.config',
           'test-osprey-training-mzml.config',
+          'test-osprey-training-gpu.config',
+          'test-osprey-gpu.config',
           'test-osprey-params.config',
           'test-osprey-panorama-upload.config'
         ]
@@ -238,6 +240,8 @@ jobs:
             expect: '`--cor`: this option is for tuning the prediction models; put it in `osprey.training_params`.'
           - config: 'test-osprey-training-params-library-option.config'
             expect: 'Parameter `osprey.training_params` contains `--miss-c`, which cannot be set there.'
+          - config: 'test-osprey-library-params-device.config'
+            expect: 'Parameter `osprey.library_params` contains `--device`, which cannot be set there.'
           - config: 'test-osprey-training-carafe-options.config'
             expect: "`carafe.include_oxidized_methionine`: add 2 (oxidized M) to --var-mod in `osprey.library_params`."
           - config: 'test-osprey-training-and-library.config'

@@ -782,6 +782,10 @@
         "osprey": {
           "type": "string",
           "default": "quay.io/protio/osprey:26.1.1.348"
+        },
+        "osprey_gpu": {
+          "type": "string",
+          "default": "quay.io/protio/osprey:26.1.1.348-gpu"
         }
       },
       "additionalProperties": false,
