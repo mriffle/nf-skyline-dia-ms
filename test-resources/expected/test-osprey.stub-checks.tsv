@@ -44,3 +44,7 @@ file	skyline/final_documents/final.sky.zip
 # Without carafe.use_gpu: the CPU image, told to use the CPU.
 log-contains	osprey/osprey-predict-library.stdout	device_flags: --device cpu
 log-lacks	osprey/osprey-predict-library.stdout	-gpu
+# The run details also have the commit Osprey was built from and where the library was predicted.
+log-contains	nextflow_run_details.txt	osprey_source_commit: stub
+log-contains	nextflow_run_details.txt	Osprey predicted the library on: CPU
+log-lacks	nextflow_run_details.txt	Osprey tuned

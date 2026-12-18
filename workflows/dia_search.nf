@@ -24,6 +24,8 @@ workflow dia_search{
         final_speclib = null
         search_file_stats = null
         search_fasta = null
+        // [name, value] pairs a search engine adds to nextflow_run_details.txt; most add none.
+        search_run_details = Channel.empty()
 
         flat_wide_ms_file_ch = wide_ms_file_ch.map{ it -> it[1] }
 
@@ -103,6 +105,7 @@ workflow dia_search{
             search_file_stats = osprey.out.search_file_stats
             final_speclib = osprey.out.final_speclib
             all_search_file_ch = osprey.out.search_files
+            search_run_details = osprey.out.run_details
             search_fasta = fasta
 
         } else {
@@ -132,4 +135,5 @@ workflow dia_search{
         search_file_stats
         final_speclib
         search_fasta
+        search_run_details
 }

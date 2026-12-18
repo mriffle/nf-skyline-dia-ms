@@ -1253,6 +1253,11 @@ Training files (`subworkflows/osprey/get_training_files.nf`):
   stops if a file was lost on the way
 - a training file that is not to be quantified takes no part in the search or the document. The
   training files are in `nextflow_run_details.txt` (`Osprey training file`), not in the checksum table
+- `nextflow_run_details.txt` also has `osprey_version` and `osprey_source_commit` (the ProteoWizard
+  commit, from `osprey --version`; two builds of one day share a version) and, for each step that
+  predicted or tuned, where it ran its models: `Osprey predicted the library on: GPU`, `CPU`, or
+  `CPU (carafe.use_gpu is true, but: <reason>)`. The osprey subworkflow emits these as `run_details`,
+  which `dia_search` passes on as `search_run_details`
 
 What the tuned prediction takes from the training files, and what it does not (checked with the
 image on 2026-12-15, `$NFDIA_TEST_HOME/osprey-dev/handoff-check/README.md`):

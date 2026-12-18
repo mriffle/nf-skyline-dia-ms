@@ -20,3 +20,5 @@ log-contains	nextflow_run_details.txt	Spectra library: test
 log-contains	file_checksums.tsv	test.blib
 file	osprey/osprey.blib
 file	skyline/final_documents/final.sky.zip
+# Nothing is predicted, so the run details name no device.
+log-lacks	nextflow_run_details.txt	Osprey predicted

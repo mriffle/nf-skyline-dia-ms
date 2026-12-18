@@ -60,6 +60,19 @@ def warn_if_not_on_gpu(device_ch, String what) {
     }
 }
 
+/**
+ * A line of nextflow_run_details.txt that says where a step ran the prediction models: `GPU`,
+ * `CPU`, or `CPU` with the reason when a GPU was asked for and not used. (The file is written
+ * through single quotes in a shell script, so a quote in Osprey's reason is taken out.)
+ */
+def osprey_device_detail(String what, device) {
+    def text = device.toString()
+    def value = text == 'gpu' ? 'GPU'
+              : text == 'cpu' ? 'CPU'
+              : "CPU (carafe.use_gpu is true, but: ${text.replaceFirst(/^cpu:\s*/, '').replace("'", '')})"
+    return [what, value]
+}
+
 workflow osprey {
     take:
         fasta
@@ -83,6 +96,7 @@ workflow osprey {
             library = spectral_library
             library_flags = ''
             predicted_library_files = Channel.empty()
+            device_details = Channel.empty()
         } else {
             def library_params = params.osprey.library_params ?: ''
             if (training_file_ch != null) {
@@ -95,15 +109,22 @@ workflow osprey {
                                        OSPREY_TUNE_MODEL.out.model, OSPREY_TUNE_MODEL.out.model_folder)
                 warn_if_not_on_gpu(OSPREY_PREDICT_TRAINING_LIBRARY.out.device, 'predicted the library for the training files')
                 warn_if_not_on_gpu(OSPREY_TUNE_MODEL.out.device, 'tuned its prediction models')
+                tuning_device_details = OSPREY_PREDICT_TRAINING_LIBRARY.out.device
+                    .map { osprey_device_detail('Osprey predicted the library for the training files on', it) }
+                    .mix(OSPREY_TUNE_MODEL.out.device.map { osprey_device_detail('Osprey tuned its prediction models on', it) })
                 tuning_files = OSPREY_TUNE_MODEL.out.model.concat(
                     OSPREY_TUNE_MODEL.out.stdout,
                     OSPREY_TUNE_MODEL.out.stderr)
             } else {
                 OSPREY_PREDICT_LIBRARY(fasta, library_params, [], '', [], [])
                 tuning_files = Channel.empty()
+                tuning_device_details = Channel.empty()
             }
 
             warn_if_not_on_gpu(OSPREY_PREDICT_LIBRARY.out.device, 'predicted the library')
+            // `mix`, not `concat`: see search_file_stats below.
+            device_details = tuning_device_details.mix(
+                OSPREY_PREDICT_LIBRARY.out.device.map { osprey_device_detail('Osprey predicted the library on', it) })
 
             // The predicted library holds Osprey's decoys beside the targets, which the
             // search steps must be told about.
@@ -165,4 +186,7 @@ workflow osprey {
         // `mix`, not `concat`: see search_and_summarise.nf in the DIA-NN subworkflow.
         search_file_stats = OSPREY_SECOND_PASS_FDR.out.output_file_stats.mix(OSPREY_RESCORE.out.ms_file_stats)
         search_files = search_file_ch
+        // [name, value] pairs for nextflow_run_details.txt: where each prediction or tuning
+        // step ran its models. Empty when the library was given.
+        run_details = device_details
 }

@@ -231,11 +231,16 @@ def osprey_run_list_script(List ms_file_names) {
     return "cat > runs.txt <<'OSPREY_RUNS_EOF'\n" + lines.join('\n') + "\nOSPREY_RUNS_EOF"
 }
 
-// The Osprey version, as `osprey_version=<version>`, for the run details. Osprey prints
-// `Osprey v26.1.1.348 (2e9fd50b81)`.
+// The Osprey version and the ProteoWizard commit it was built from, as `osprey_version=<version>`
+// and `osprey_source_commit=<commit>`, for the run details. Osprey prints
+// `Osprey v26.1.1.348 (2e9fd50b81)`. The version is the day of the commit, so two builds of one
+// day share it and only the commit tells them apart.
 def osprey_version_script() {
-    return """osprey_version=\$(osprey --version 2>&1 | grep -Eo 'v[0-9][0-9.]+' | head -1 | sed 's/^v//')
-echo "osprey_version=\${osprey_version:-unknown}" > osprey_version.txt"""
+    return """osprey_version_line=\$(osprey --version 2>&1 | grep -E 'v[0-9][0-9.]+' | head -1 || true)
+osprey_version=\$(grep -Eo 'v[0-9][0-9.]+' <<< "\$osprey_version_line" | head -1 | sed 's/^v//' || true)
+osprey_source_commit=\$(sed -n 's/.*(\\([0-9a-f]\\{7,\\}\\)).*/\\1/p' <<< "\$osprey_version_line")
+echo "osprey_version=\${osprey_version:-unknown}" > osprey_version.txt
+echo "osprey_source_commit=\${osprey_source_commit:-unknown}" >> osprey_version.txt"""
 }
 
 // Predicts the starting library from the FASTA: AlphaPeptDeep for the spectra and Chronologer
@@ -750,6 +755,7 @@ process OSPREY_SECOND_PASS_FDR {
         echo "search_flags: ${search_flags} library_flags: ${library_flags}" > osprey-second-pass-fdr.stdout
         touch osprey.blib osprey-second-pass-fdr.stderr
         echo "osprey_version=stub" > osprey_version.txt
+        echo "osprey_source_commit=stub" >> osprey_version.txt
         ${osprey_output_file_stats_script()}
         """
 }

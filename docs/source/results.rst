@@ -247,7 +247,7 @@ This directory contains the output of Osprey when ``search_engine = 'osprey'`` (
   identifications trained on, and how the tuned models compare with the pretrained ones.
 - ``osprey-second-pass-fdr.stderr`` / ``.stdout`` - The output of the last step of the search, which writes
   ``osprey.blib``.
-- ``osprey_version.txt`` - The version of Osprey used.
+- ``osprey_version.txt`` - The version of Osprey used, and the ProteoWizard commit it was built from.
 - ``output_file_stats.txt`` - The checksum and size of ``osprey.blib``.
 - ``logs/`` - The output of the other steps: ``<file>.score.stderr`` and ``<file>.rescore.stderr`` for each MS
   file, ``osprey-first-pass-fdr.stderr`` and, with training files, ``osprey-predict-training-library.stderr``, each

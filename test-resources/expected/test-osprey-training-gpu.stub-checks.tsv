@@ -11,3 +11,7 @@ log-contains	osprey/logs/osprey-predict-training-library.stdout	device_flags: --
 log-contains	osprey/osprey-tune-model.stdout	device_flags: --device auto --torch-runtimes /opt/osprey-cuda
 log-contains	osprey/osprey-predict-library.stdout	device_flags: --device auto --torch-runtimes /opt/osprey-cuda
 file	skyline/final_documents/final.sky.zip
+# The run details say where each of the three steps ran its models.
+log-contains	nextflow_run_details.txt	Osprey predicted the library for the training files on: GPU
+log-contains	nextflow_run_details.txt	Osprey tuned its prediction models on: GPU
+log-contains	nextflow_run_details.txt	Osprey predicted the library on: GPU

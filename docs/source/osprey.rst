@@ -245,6 +245,9 @@ libraries added, and their containers are given the GPU. That image is a downloa
 driver for CUDA 12.8 (release 570 or later), and for Docker the NVIDIA Container Toolkit. This is a
 newer driver than *Carafe* needs.
 
+``nextflow_run_details.txt`` says where each of these steps ran, for example ``Osprey predicted the library on:
+GPU``.
+
 **If Osprey cannot use a GPU,** the run goes on: the step runs on the CPU, and when it has finished the
 workflow prints a warning with Osprey's reason, for example that no GPU was found or that the driver is too
 old.

@@ -452,6 +452,8 @@ workflow {
         input_files = input_files.mix(
             osprey_training_file_ch.flatMap{ files -> files.collect{ ['Osprey training file', it.baseName] } })
     }
+    // What the search engine adds to the run details (Osprey: where it ran its prediction models).
+    input_files = input_files.mix(dia_search.out.search_run_details)
 
     save_run_details(input_files.collect(), version_files.collect())
     run_details_file = save_run_details.out.run_details
