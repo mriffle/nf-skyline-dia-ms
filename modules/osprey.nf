@@ -47,7 +47,9 @@ include { gpu_container_options } from './utils.nf'
 // - Osprey writes its intermediate files beside the input it was given unless told otherwise:
 //   --output-dir . puts them in the task directory;
 // - an exit status of 2 means Osprey wrote an error and carried on; any status but 0 fails
-//   the task.
+//   the task. Osprey catches .NET's out-of-memory error and exits with 1, which would not be
+//   retried, so every step turns it into 137, the status of a task killed for memory
+//   (osprey_failed_script()).
 
 /**
  * The search options of every Osprey step but library prediction, from the parameters. The
@@ -74,13 +76,42 @@ def osprey_search_flags() {
 /**
  * Shell text that sets `library_path` to the staged library and stops the task if it is missing
  * or empty.
+ *
+ * The library is staged in a directory of its own (`stageAs: 'library/*'`): Osprey refuses a
+ * library that is also its output, which one named osprey.blib would be. Its `name` in a script
+ * is then `library/<file name>`.
+ *
+ * Osprey identifies the library by its name, size and modification time. The links Nextflow
+ * stages lead every step to one file. With stageInMode 'copy', set by the user, each task has a
+ * copy with a time of its own and the first-pass FDR would stop, so a copy (no link, symbolic or
+ * hard) is given a fixed time. The user's own file is never touched.
  */
 def osprey_library_path_script(String library_name) {
     return """library_path="${library_name}"
 if [[ ! -s "\$library_path" ]] ; then
     echo "The spectral library ${library_name} is missing or empty." >&2
     exit 1
+fi
+if [[ ! -L "\$library_path" && "\$(stat -c %h "\$library_path")" == 1 ]] ; then
+    touch -d '2000-01-01 00:00:00 UTC' "\$library_path"
 fi"""
+}
+
+/**
+ * Shell text that follows `||` after an Osprey command: ends the task with the command's exit
+ * status, or with 137 if Osprey ran out of memory, so that the task is retried with more (see
+ * errorStrategy in conf/base.config). The second of sleep lets `tee` finish the log.
+ */
+def osprey_failed_script(String log_file) {
+    return """{
+    osprey_status=\$?
+    sleep 1
+    if grep -q 'System.OutOfMemoryException' "${log_file}" ; then
+        echo "Osprey ran out of memory." >&2
+        exit 137
+    fi
+    exit \$osprey_status
+}"""
 }
 
 /**
@@ -266,7 +297,8 @@ process OSPREY_PREDICT_LIBRARY {
             --threads ${task.cpus} \
             ${library_params} \
             ${osprey_tuning_flags(training_file_names, training_params)} \
-            > >(tee osprey-predict-library.stdout) 2> >(tee osprey-predict-library.stderr >&2)
+            > >(tee osprey-predict-library.stdout) 2> >(tee osprey-predict-library.stderr >&2) \
+            || ${osprey_failed_script("osprey-predict-library.stderr")}
 
         ${osprey_device_report_script('osprey-predict-library.stderr', fasta)}
         rm -rf "\$TMPDIR"
@@ -330,7 +362,8 @@ process OSPREY_PREDICT_TRAINING_LIBRARY {
             --threads ${task.cpus} \
             ${library_params} \
             ${osprey_tuning_flags(training_file_names, training_params)} \
-            > >(tee osprey-predict-training-library.stdout) 2> >(tee osprey-predict-training-library.stderr >&2)
+            > >(tee osprey-predict-training-library.stdout) 2> >(tee osprey-predict-training-library.stderr >&2) \
+            || ${osprey_failed_script("osprey-predict-training-library.stderr")}
 
         ${osprey_device_report_script('osprey-predict-training-library.stderr', fasta)}
         rm -rf "\$TMPDIR"
@@ -409,13 +442,15 @@ process OSPREY_TUNE_MODEL {
                 ${search_flags}
         }
 
+        # Joined with &&: a group before || does not stop at a command that fails.
         {
-            run_osprey --task PerFileScoring --training-search
-            run_osprey --task FirstPassFDR --training-search
-            run_osprey --task PerFileRescoring --training-search
-            run_osprey --task SecondPassFDR --training-search
+            run_osprey --task PerFileScoring --training-search &&
+            run_osprey --task FirstPassFDR --training-search &&
+            run_osprey --task PerFileRescoring --training-search &&
+            run_osprey --task SecondPassFDR --training-search &&
             run_osprey --task TrainModel ${osprey_device_flags()}
-        } > >(tee osprey-tune-model.stdout) 2> >(tee osprey-tune-model.stderr >&2)
+        } > >(tee osprey-tune-model.stdout) 2> >(tee osprey-tune-model.stderr >&2) \
+            || ${osprey_failed_script("osprey-tune-model.stderr")}
 
         ${osprey_device_report_script('osprey-tune-model.stderr', fasta)}
         rm -rf "\$TMPDIR"
@@ -460,7 +495,7 @@ process OSPREY_SCORE {
 
     input:
         path ms_file
-        path spectral_library
+        path spectral_library, stageAs: 'library/*'
         val library_flags
         val search_flags
 
@@ -486,11 +521,20 @@ process OSPREY_SCORE {
             --cache-dir . \
             --threads ${task.cpus} \
             ${search_flags} \
-            > >(tee "${ms_file.baseName}.score.stdout") 2> >(tee "${ms_file.baseName}.score.stderr" >&2)
+            > >(tee "${ms_file.baseName}.score.stdout") 2> >(tee "${ms_file.baseName}.score.stderr" >&2) \
+            || ${osprey_failed_script("${ms_file.baseName}.score.stderr")}
+
+        # Osprey exits with 0 and writes no scores when it finds nothing to score.
+        if [[ ! -s "${ms_file.baseName}.scores.parquet" ]] ; then
+            echo "Osprey found nothing to score in ${ms_file.name}: it may be a blank or a failed acquisition," >&2
+            echo "or not match the library. Remove it from the files to be quantified and run again with -resume." >&2
+            exit 1
+        fi
         """
 
     stub:
         """
+        [[ -e "${spectral_library.name}" && "${spectral_library.name}" == library/* ]] || { echo "No library." >&2; exit 1; }
         echo "search_flags: ${search_flags} library_flags: ${library_flags}" > "${ms_file.baseName}.score.stdout"
         touch "${ms_file.baseName}.score.stderr" \
               "${ms_file.baseName}.scores.parquet" \
@@ -506,19 +550,20 @@ process OSPREY_SCORE {
 // missing or damaged one changed the result without an error; 26.1.1.348 stops, pwiz #5149.)
 //
 // Resources: on the four Astral files of OSPREY_SCORE (about 4 GB of scores) 2.3 min, peak
-// 8 GB, about 4.5 cores busy (2026-12-13). Not measured with many files; the memory request
-// grows with the size of the scores.
+// 8 GB, about 4.5 cores busy (2026-12-13). It loads the whole library, which is what its memory
+// follows: with a 24 GB library (15.9 million precursors) it ran out at 16 GB and completed under
+// 28 GB at a peak of 20 GB; 100 runs with a small library peaked at 2.3 GB (2026-12-17).
 process OSPREY_FIRST_PASS_FDR {
     publishDir "${params.output_directories.osprey}/logs", failOnError: true, mode: 'copy', pattern: '*.{stdout,stderr}'
     cpus   8
-    memory { (Math.max(16.0, (get_total_file_sizes(score_files) / (1024 ** 3)) * 1.5) * task.attempt).GB }
+    memory { (Math.max(16.0, ((spectral_library.size() + get_total_file_sizes(score_files)) / (1024 ** 3)) * 1.25) * task.attempt).GB }
     time   { 8.h * task.attempt }
     container params.images.osprey
 
     input:
         val ms_file_names
         path score_files
-        path spectral_library
+        path spectral_library, stageAs: 'library/*'
         val library_flags
         val search_flags
 
@@ -542,11 +587,13 @@ process OSPREY_FIRST_PASS_FDR {
             --cache-dir . \
             --threads ${task.cpus} \
             ${search_flags} \
-            > >(tee osprey-first-pass-fdr.stdout) 2> >(tee osprey-first-pass-fdr.stderr >&2)
+            > >(tee osprey-first-pass-fdr.stdout) 2> >(tee osprey-first-pass-fdr.stderr >&2) \
+            || ${osprey_failed_script("osprey-first-pass-fdr.stderr")}
         """
 
     stub:
         """
+        [[ -e "${spectral_library.name}" && "${spectral_library.name}" == library/* ]] || { echo "No library." >&2; exit 1; }
         ${osprey_run_list_script(ms_file_names)}
         ${osprey_run_files_check_script(['.scores.parquet', '.calibration.json', '.1st-pass.model.json'])}
         echo "search_flags: ${search_flags} library_flags: ${library_flags}" > osprey-first-pass-fdr.stdout
@@ -595,7 +642,7 @@ process OSPREY_RESCORE {
     input:
         tuple val(ms_file_name), path(ms_file), path(scores), path(calibration), path(model)
         path first_pass_files
-        path spectral_library
+        path spectral_library, stageAs: 'library/*'
         val library_flags
         val search_flags
 
@@ -620,7 +667,8 @@ process OSPREY_RESCORE {
             --cache-dir . \
             --threads ${task.cpus} \
             ${search_flags} \
-            > >(tee "${ms_file.baseName}.rescore.stdout") 2> >(tee "${ms_file.baseName}.rescore.stderr" >&2)
+            > >(tee "${ms_file.baseName}.rescore.stdout") 2> >(tee "${ms_file.baseName}.rescore.stderr" >&2) \
+            || ${osprey_failed_script("${ms_file.baseName}.rescore.stderr")}
 
         ms_file_md5=\$(md5sum < ${ms_file} | cut -d' ' -f1)
         ms_file_size=\$(stat -L --printf='%s' ${ms_file})
@@ -630,6 +678,7 @@ process OSPREY_RESCORE {
 
     stub:
         """
+        [[ -e "${spectral_library.name}" && "${spectral_library.name}" == library/* ]] || { echo "No library." >&2; exit 1; }
         echo "search_flags: ${search_flags} library_flags: ${library_flags}" > "${ms_file.baseName}.rescore.stdout"
         touch "${ms_file.baseName}.rescore.stderr" \
               "${ms_file.baseName}.scores-reconciled.parquet" \
@@ -647,11 +696,12 @@ process OSPREY_RESCORE {
 // OSPREY_RESCORE and two of the first-pass FDR's files, not the MS files.
 //
 // Resources: on the four Astral files 1.5 to 2.2 min, peak 8.4 GB, about 4 to 5 cores busy
-// (2026-12-13). Not measured with many files.
+// (2026-12-13). Its memory follows the library, as the first-pass step's does: the 24 GB library
+// peaked at 20 GB, 100 runs with a small library at 2.1 GB (2026-12-17).
 process OSPREY_SECOND_PASS_FDR {
     publishDir params.output_directories.osprey, failOnError: true, mode: 'copy'
     cpus   8
-    memory { (Math.max(16.0, (get_total_file_sizes(reconciled_files) / (1024 ** 3)) * 4.0) * task.attempt).GB }
+    memory { (Math.max(16.0, ((spectral_library.size() + get_total_file_sizes(reconciled_files)) / (1024 ** 3)) * 1.25) * task.attempt).GB }
     time   { 8.h * task.attempt }
     container params.images.osprey
 
@@ -659,7 +709,7 @@ process OSPREY_SECOND_PASS_FDR {
         val ms_file_names
         path reconciled_files
         path first_pass_files
-        path spectral_library
+        path spectral_library, stageAs: 'library/*'
         val library_flags
         val search_flags
 
@@ -685,7 +735,8 @@ process OSPREY_SECOND_PASS_FDR {
             --cache-dir . \
             --threads ${task.cpus} \
             ${search_flags} \
-            > >(tee osprey-second-pass-fdr.stdout) 2> >(tee osprey-second-pass-fdr.stderr >&2)
+            > >(tee osprey-second-pass-fdr.stdout) 2> >(tee osprey-second-pass-fdr.stderr >&2) \
+            || ${osprey_failed_script("osprey-second-pass-fdr.stderr")}
 
         ${osprey_version_script()}
         ${osprey_output_file_stats_script()}
@@ -693,6 +744,7 @@ process OSPREY_SECOND_PASS_FDR {
 
     stub:
         """
+        [[ -e "${spectral_library.name}" && "${spectral_library.name}" == library/* ]] || { echo "No library." >&2; exit 1; }
         ${osprey_run_list_script(ms_file_names)}
         ${osprey_run_files_check_script(['.scores-reconciled.parquet', '.reconciliation.json'])}
         echo "search_flags: ${search_flags} library_flags: ${library_flags}" > osprey-second-pass-fdr.stdout

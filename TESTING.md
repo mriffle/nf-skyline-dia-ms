@@ -830,7 +830,7 @@ Notes on these:
   such modifier for `gpf`, whose two searches need a set each (take them from the two
   `calibration.tsv` files of a `gpf` run). `diann-calibration-2` sets
   `diann.calibration_n_files = 2`.
-- **Copy staging.** `copy-staging` makes every task copy its inputs, as AWS Batch does. With
+- **Copy staging.** `copy-staging` makes every task copy its inputs, as AWS Batch does. Osprey needs it tested too (`local osprey carafe-raw copy-staging`): it knows its library by name, size and modification time, and a copy's time is set by the search steps so that they agree (2026-12-17). With
   symlinks a task can reach files it was never given; with copies it has only what it
   declares. It is the real-run check that `DIANN_ASSEMBLE_LIBRARY` and `DIANN_SUMMARY` need
   no MS file. It makes a run slower and its work directory larger (every MS file is copied

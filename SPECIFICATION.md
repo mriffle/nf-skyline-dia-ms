@@ -1147,6 +1147,15 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
   `--spectra-cache`, `--demux` and the rest of the list in the
   function), a library-prediction option (the message says to move it to
   `osprey.library_params`) or a tuning option (to `osprey.training_params`)
+- an option that is in none of the lists, a word that belongs to no option and an option without
+  its value stop the run too (`check_osprey_option_syntax()`): Osprey would stop at the first
+  only after the library was predicted, and ignores the second. The lists are those of Osprey
+  26.1.1.348; a newer version's options have to be added. `--keep-scores-parquet` and
+  `--training-export` are refused (re-scoring would need a file scoring does not hand on), as are
+  `--training-search`, `--decoy-pairing-manifest` (a file no step is given) and `--culture` (the
+  workflow reads Osprey's messages). `--model-diagnostics` and `--fdrbench` get a warning: their
+  reports stay in the work directory
+- `fasta` must end in `.fasta` or `.fa` when Osprey predicts: it refuses any other name
 - `osprey.library_params` may not hold any of the first two kinds, a tuning option or
   `--decoys-in-library`. `--device` and `--torch-runtimes` are of the second kind: the steps pass
   them by `carafe.use_gpu`
@@ -1175,7 +1184,9 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
 - negative stub configs: `test-osprey-search-params-*.config`,
   `test-osprey-fragment-tolerance-no-unit.config`, `test-osprey-chromatogram-library.config`,
   `test-osprey-library-dlib.config`, `test-osprey-dzip.config`,
-  `test-osprey-vendor-raw-demultiplex.config`
+  `test-osprey-vendor-raw-demultiplex.config`, `test-osprey-search-params-unknown-option.config`,
+  `test-osprey-search-params-keep-scores.config`, `test-osprey-library-params-stray-word.config`,
+  `test-osprey-fasta-name.config`
 
 The search is split at Osprey's own stage boundaries (`--task`), one process per stage. `S` is
 the search flag string (`osprey_search_flags()`: the seven parameters, then
@@ -1187,9 +1198,9 @@ the search flag string (`osprey_search_flags()`: the seven parameters, then
 | `OSPREY_TUNE_MODEL` (once, only with training files) | `PerFileScoring`, `FirstPassFDR`, `PerFileRescoring`, `SecondPassFDR`, each with `--training-search`, then `TrainModel` | the training files, that library, FASTA, `osprey.library_params`, `osprey.training_params`, `S` | `osprey.model.zip`, `osprey.predicted/model/` | 16 | `max(16 GB, 1.25 x (largest training file + library)) * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_PREDICT_LIBRARY` (once, only without a library) | `PredictLibrary` | FASTA, `osprey.library_params`; with training files also their names, `osprey.training_params` and both outputs of `OSPREY_TUNE_MODEL` | `osprey.predicted.blib` | 16 | `16 GB * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_SCORE` (per MS file) | `PerFileScoring` | one MS file, library, `L`, `S` | `<stem>.scores.parquet`, `<stem>.calibration.json`, `<stem>.1st-pass.model.json` | 16 | `max(16 GB, 1.25 x (MS file + library)) * task.attempt` | `8.h * task.attempt` |
-| `OSPREY_FIRST_PASS_FDR` (once) | `FirstPassFDR` | MS file **names**, every run's three files, library, `L`, `S` | `osprey.1st-pass.consensus.json`, `osprey.1st-pass.fdr_experiment.bin`, `osprey.1st-pass.retained_base_ids.bin` | 8 | `max(16 GB, 1.5 x scoring files) * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_FIRST_PASS_FDR` (once) | `FirstPassFDR` | MS file **names**, every run's three files, library, `L`, `S` | `osprey.1st-pass.consensus.json`, `osprey.1st-pass.fdr_experiment.bin`, `osprey.1st-pass.retained_base_ids.bin` | 8 | `max(16 GB, 1.25 x (library + scoring files)) * task.attempt` | `8.h * task.attempt` |
 | `OSPREY_RESCORE` (per MS file) | `PerFileRescoring` | one MS file with its three files (`join_or_fail` on the file name), the three first-pass files (a value channel), library, `L`, `S` | `<stem>.scores-reconciled.parquet`, `<stem>.reconciliation.json`, `<stem>.ms_file_stats.txt` | 8 | as `OSPREY_SCORE` | `8.h * task.attempt` |
-| `OSPREY_SECOND_PASS_FDR` (once) | `SecondPassFDR` | MS file names, every run's two files, the three first-pass files, library, `L`, `S` | `osprey.blib`, `osprey_version.txt`, `output_file_stats.txt` | 8 | `max(16 GB, 4 x re-scoring files) * task.attempt` | `8.h * task.attempt` |
+| `OSPREY_SECOND_PASS_FDR` (once) | `SecondPassFDR` | MS file names, every run's two files, the three first-pass files, library, `L`, `S` | `osprey.blib`, `osprey_version.txt`, `output_file_stats.txt` | 8 | `max(16 GB, 1.25 x (library + re-scoring files)) * task.attempt` | `8.h * task.attempt` |
 
 `<stem>` is the MS file name without its extension (`ms_file.baseName`), which is how Osprey
 names a run's files and how the FDR steps look for them. Every step is given
@@ -1281,8 +1292,8 @@ Rules every script keeps (the header of `modules/osprey.nf` says the same):
   workflow resolved the library and replaced the intermediate files by hard links or copies.
   26.1.1.348 measures the file behind the link (pwiz #5142 and #5151), so the library and the
   intermediate files are given as staged (verified on 2026-12-14: mzML, `.raw` and Astral runs
-  with every intermediate file a link). `osprey_library_path_script()` only stops on a missing
-  or empty library, and `--cache-dir .` keeps what Osprey derives from the library (a `.tsv`
+  with every intermediate file a link). `osprey_library_path_script()` stops on a missing
+  or empty library (and gives a copy a fixed time, see below), and `--cache-dir .` keeps what Osprey derives from the library (a `.tsv`
   library is converted to `<name>.tsv.blib` in every step) in the task directory, never beside
   the file the link resolves to. Thermo's reader still fails on a symlinked `.raw` file
   ("Thermo RAW file reports IsError"; pwiz #5143, not merged), so `osprey_ms_file_path_script()`
@@ -1300,8 +1311,31 @@ Rules every script keeps (the header of `modules/osprey.nf` says the same):
   64-thread machine: alone 43 s instead of 44 with 44% less CPU time, two at once 52 to 57 s instead
   of 69 to 75. The library had the same precursors; 28 of 143,272 spectra differed in a rounding
 - **exit status.** Any status but 0 fails the task. Osprey's 2 means it wrote an `Error:` line
-  and carried on (an unreadable `osprey.1st-pass.fdr_experiment.bin` does that). Under the
-  default error strategy (`conf/base.config`) only the prediction step is retried for it
+  and carried on (an unreadable `osprey.1st-pass.fdr_experiment.bin` does that). Neither 1 nor 2
+  is retried under the default error strategy (`conf/base.config`)
+- **out of memory is retried.** Osprey catches .NET's out-of-memory error and exits with 1, so
+  the growing memory requests (`* task.attempt`) had no effect. Every Osprey command is followed
+  by `|| ${osprey_failed_script(log)}`, which exits with 137 when the log has
+  `System.OutOfMemoryException` and with Osprey's status otherwise. In `OSPREY_TUNE_MODEL` the
+  five commands of the group are joined with `&&`: a group before `||` does not stop at a
+  command that fails. Seen in a real run with each step's first attempt starved: scoring,
+  re-scoring, tuning and both FDR steps were retried and completed (2026-12-17)
+- **a file with nothing to score stops the run with its name.** Osprey then exits with 0 and
+  writes no scores, and `OSPREY_SCORE` says so in place of Nextflow's `Missing output file(s)`.
+  One Osprey process would leave the file out and go on; the maintainer chose to stop
+  (2026-12-17), and to keep `osprey.resolution = 'auto'` measuring each file by itself, although
+  a file with few peaks can be taken for unit resolution and then stops the first-pass FDR
+- **the library is staged in `library/`** (`stageAs: 'library/*'`, so its `name` in a script is
+  `library/<file>`): Osprey refuses a library that is also its `-o`, which a library named
+  `osprey.blib` was. And **a copied library gets a fixed modification time**: with
+  `stageInMode = 'copy'` each task's copy had its own, Osprey took them for different libraries,
+  and the first-pass FDR stopped. Only a copy is touched (no link, symbolic or hard). Both seen in
+  real runs (2026-12-17)
+- **the FDR steps' memory follows the library.** They load it whole, and their requests counted
+  only the score files, which are small: with a 24 GB library of 15.9 million precursors both
+  ran out of memory at 16 GB. With 1.25 times the library and their files (28 GB) all four search
+  steps completed at a peak of about 20 GB. The number of runs hardly counts: with 100 runs and a
+  small library they peaked at 2.3 and 2.1 GB (2026-12-17)
 - the log goes through `> >(tee x.stdout) 2> >(tee x.stderr >&2)`. Osprey writes its log to
   standard error; the `.stdout` files are empty in a good run
 
@@ -1385,7 +1419,7 @@ Design decisions and their reasons:
   prediction's peak from about 6 to 29 GB) and the `error_retry` label. 26.1.1.348 keeps those
   values alive (pwiz #5145): the human Swiss-Prot prediction of 4,488,408 precursors completed
   without the setting at a peak of 9.6 GB (2026-12-14, one run), and the request went from 32
-  to 16 GB. The default error strategy still retries a task killed for memory
+  to 16 GB. A task that runs out of memory is retried (see "out of memory is retried" above)
 - **Resources**, from the Astral benchmark below: scoring is the long step and stops gaining
   much beyond 16 threads (one `.raw` file is read on one thread); re-scoring and the FDR steps
   keep 3 to 5 cores busy, so they ask for 8. .NET's collector works within a memory cap, so

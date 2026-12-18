@@ -13,8 +13,9 @@ parameters themselves are listed in :doc:`workflow_parameters`. Unless a section
 what was measured was measured on 2026-12-13 with Osprey 26.1.1.346, and the tests were run
 again on 2026-12-14 with Osprey 26.1.1.348, the default image now, on
 three Thermo Orbitrap ``.raw`` files of human pancreas tissue from PDC study PDC000504 and a
-FASTA of 5,108 human proteins (a quarter of the human proteome). No other Osprey version, and
-no Astral, timsTOF or Sciex data, was tested.
+FASTA of 5,108 human proteins (a quarter of the human proteome). Some sections also report tests on
+Orbitrap Astral data and say so. No other Osprey version, and no timsTOF, Sciex or unit-resolution
+(ion trap) data, was tested.
 
 .. contents:: On this page
    :local:
@@ -151,9 +152,9 @@ stops at startup if one of them is set, and says which Osprey parameter to use.
   trained on better than the pretrained one. Osprey keeps the pretrained one otherwise.
 
 ``osprey-tune-model.stderr`` says what was read and which models were kept. Do not set ``--nce`` or
-``--ms-instrument`` in ``osprey.library_params`` with training files: the given collision energy is used only for
-the library the training files are searched with, while the given instrument is used in place of
-theirs. The workflow warns about both.
+``--ms-instrument`` in ``osprey.library_params`` with training files: the given collision energy is used for
+the library the training files are searched with, and for the final library only if the files record no normalized
+collision energy, while the given instrument is used in place of theirs. The workflow warns about both.
 
 **Several training files** should come from one method: Osprey takes the collision energy of the last of
 them, in the order of their names.
@@ -323,7 +324,9 @@ precursors for the FASTA of these tests, the workflow's 1.2 million (targets and
   Tribrids), timsTOF, SciexTOF and ThermoTOF. For an Astral, ``--ms-instrument Astral`` is the
   same group as the default, so the collision energy is the setting to check.
 * ``osprey.library_params`` may hold only prediction options. A search option, a tuning option, an
-  input or an output there stops the run at startup.
+  input or an output there stops the run at startup, and so does an option the workflow does not know (a
+  misspelled one, say) or a word that belongs to no option.
+* The FASTA must be named ``.fasta`` or ``.fa``: Osprey predicts from no other name, and the run stops at startup.
 
 
 The search parameters
@@ -456,7 +459,15 @@ three test files from mzML gave documents of 8,183, 8,229 and 8,183 precursors, 
 ``.raw`` 8,229 and 8,183; searches on a single thread differed too. The difference starts
 where Osprey removes candidate peaks that a stronger candidate in the same isolation window
 already claimed, and it has been reported to Osprey's authors (ProteoWizard issue 5147).
-Compare two runs with a tolerance, not exactly.
+Compare two runs with a tolerance, not exactly: the totals of two runs differ by 1 to 2%, and about 3% of
+the precursors each run reports are not in the other.
+
+**A file with nothing to find stops the run.** When Osprey finds nothing to score in an MS file (a blank or a
+failed acquisition), the run stops and names the file. With ``osprey.resolution = 'auto'`` each file's
+resolution is measured from that file, and one that has only a few peaks can be taken for unit-resolution data.
+The first-pass FDR then stops, because the files were "scored with different search settings". In both
+cases leave the file out of the files to be quantified, or in the second set ``osprey.resolution``, and run
+again with ``-resume``.
 
 **Thermo** ``.raw`` **files are read through a workaround.** Nextflow hands each step its input
 files as symbolic links, and Thermo's reader cannot open a ``.raw`` file through one. The
@@ -498,13 +509,13 @@ What each step asks for:
      - 16 GB, or 1.25 times the MS file and the library if that is more
    * - ``OSPREY_FIRST_PASS_FDR``
      - 8
-     - 16 GB, or 1.5 times the scores of all files if that is more
+     - 16 GB, or 1.25 times the library and the scores of all files if that is more
    * - ``OSPREY_RESCORE``
      - 8
      - as ``OSPREY_SCORE``
    * - ``OSPREY_SECOND_PASS_FDR``
      - 8
-     - 16 GB, or 4 times the re-scored results of all files if that is more
+     - 16 GB, or 1.25 times the library and the re-scored results of all files if that is more
 
 **CPUs.** To change how many CPUs each task can request, set ``params.max_cpus`` in your
 configuration file. If your configuration sets ``process.resourceLimits``, change its ``cpus``
@@ -550,5 +561,13 @@ default ``osprey.library_params``:
   parallel; the Skyline import that followed took 7 to 8 minutes per file. The document had
   10,537 proteins and 148,849 precursors.
 
-Not measured yet: dozens or hundreds of files (the two FDR steps read every file's results, and
-their memory grows with them), MS files of 10 GB or more, and SLURM.
+**A step that runs out of memory is run again with more**, up to ``max_memory``: twice the first request,
+then three and four times.
+
+**The size of the library decides the memory of every search step**, the two FDR steps included: each
+loads the whole library. *Measured* on 2026-12-17 with a library of 15.9 million precursors (24 GB; the
+human proteome with oxidized methionine, two missed cleavages and charges 2 to 4): every search step
+asked for about 29 GB and held about 20 GB. The number of files matters little: with 100 files and a
+small library the two FDR steps held 2.3 and 2.1 GB.
+
+Not measured yet: MS files of 10 GB or more, and SLURM.

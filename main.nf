@@ -760,6 +760,9 @@ def check_diann_search_params() {
  * - The spectral library must be one Osprey reads: a `.blib`, a DIA-NN `.tsv` library or a
  *   DIA-NN 2 `.parquet` library.
  *
+ * - An option that is not known, or a word that belongs to none, stops the run too
+ *   (check_osprey_option_syntax()), as does a FASTA name from which Osprey predicts nothing.
+ *
  * Tokens are compared whole, and `--name=value` is read as `--name`.
  * See docs/source/osprey.rst.
  */
@@ -778,7 +781,8 @@ def check_osprey_params() {
         '-i', '--input', '--input-list', '-l', '--library', '-o', '--output', '--fasta',
         '--task', '--task-files', '--work-dir', '--output-dir', '--cache-dir', '--threads',
         '--parallel-files', '--parallel-files-caching', '--parallel-files-scoring',
-        '--parallel-files-rescoring', '--spectra-cache', '--demux',
+        '--parallel-files-rescoring', '--spectra-cache', '--demux', '--keep-scores-parquet',
+        '--training-export', '--training-export-xics', '--training-search', '--decoy-pairing-manifest', '--culture',
         '--export-library', '--log-file', '--precursors', '--training-input',
         '--training-input-list', '--device', '--torch-runtimes', '--install-cuda-runtime', '-h', '--help', '-v', '--version',
     ]
@@ -788,12 +792,20 @@ def check_osprey_params() {
         '--max-pep-charge', '--i2l', '--nce', '--ms-instrument', '--rt-max', '--ccs',
         '--model', '--rt-model', '--pretrained', '--lf-frag-mz-min',
         '--lf-frag-mz-max', '--lf-top-n-frag', '--lf-min-n-frag', '--lf-frag-n-min',
-        '--activation', '--analyzer',
+        '--activation', '--analyzer', '--entrapment', '--entrapment-fasta', '--entrapment-in-targets',
     ]
     def tuning_only = [
         '--tf', '--cor', '--n-ion-min', '--c-ion-min', '--nf', '--min-n', '--valid',
         '--no-masking', '--seed', '--rt-align', '--rt-select', '--rt-reference',
+        '--training-export-max-q', '--training-export-claimant-q',
     ]
+    // What may be in each parameter: the options above that belong there, and these.
+    def search_only = [
+        '--no-prefilter', '--reconciliation-compaction-fdr', '--protein-boost', '--protein-bonus',
+        '--feature-set', '--decoys-in-library', '--strip-entrapment', '--model-diagnostics',
+        '--fdrbench', '--fdrbench-per-run', '--fdrbench-pass',
+    ]
+    def logging = ['--verbose', '--timestamp', '--memstamp', '--diskstamp', '--perf-stats']
     def search_tokens = osprey_option_tokens(params.osprey.search_params)
     def found_own = own_params.keySet().findAll { it in search_tokens }
     def found_io = io_and_steps.findAll { it in search_tokens }
@@ -824,6 +836,12 @@ def check_osprey_params() {
         }
         error message.trim()
     }
+    check_osprey_option_syntax('osprey.search_params', params.osprey.search_params, search_only + logging)
+    def unpublished = ['--model-diagnostics', '--fdrbench'].findAll { it in search_tokens }
+    if(unpublished) {
+        log.warn "${unpublished.join(' and ')} in osprey.search_params makes Osprey write a report that the workflow " +
+                 "does not publish: look for it in the work directory of the step."
+    }
 
     def library_tokens = osprey_option_tokens(params.osprey.library_params)
     def misplaced = (own_params.keySet() + io_and_steps + tuning_only + ['--decoys-in-library']).findAll { it in library_tokens }
@@ -835,6 +853,7 @@ def check_osprey_params() {
               "  the options that tune the prediction models go in `osprey.training_params`;\n" +
               "  the inputs and outputs are the workflow's, and carafe.use_gpu chooses the device."
     }
+    check_osprey_option_syntax('osprey.library_params', params.osprey.library_params, library_only + logging)
 
     def training_tokens = osprey_option_tokens(params.osprey.training_params)
     def not_tuning = (own_params.keySet() + io_and_steps + library_only + ['--decoys-in-library']).findAll { it in training_tokens }
@@ -845,6 +864,7 @@ def check_osprey_params() {
               "  Prediction options go in `osprey.library_params`; search options have parameters of\n" +
               "  their own or go in `osprey.search_params`; the inputs and outputs are the workflow's."
     }
+    check_osprey_option_syntax('osprey.training_params', params.osprey.training_params, tuning_only + logging)
 
     check_osprey_training_params(library_tokens)
 
@@ -864,6 +884,13 @@ def check_osprey_params() {
                   "  Osprey does not read EncyclopeDIA libraries (.dlib, .elib) or DIA-NN .speclib files.\n" +
                   "  - Leave spectral_library unset to have Osprey predict a library from the FASTA."
         }
+    }
+
+    // Osprey predicts a library only from a file with one of these two names.
+    if(params.fasta && !params.spectral_library && !(params.fasta.toString().toLowerCase() ==~ /(?s).*\.(fa|fasta)/)) {
+        error "Parameter `fasta` must name a .fasta or .fa file when Osprey predicts the spectral library.\n" +
+              "  Got: ${params.fasta}\n" +
+              "  Osprey refuses any other name. Rename the file (and decompress it if it is compressed)."
     }
 
     if((params.osprey.fragment_tolerance == null) != (params.osprey.fragment_unit == null)) {
@@ -943,12 +970,61 @@ def check_osprey_training_params(library_tokens) {
     }
 
     if('--nce' in library_tokens) {
-        log.warn "--nce in osprey.library_params applies only to the library the training files are searched " +
-                 "with. Osprey predicts the final library for the collision energy it reads from the training files."
+        log.warn "--nce in osprey.library_params applies to the library the training files are searched with. " +
+                 "Osprey predicts the final library for the normalized collision energy (NCE) recorded in the " +
+                 "training files, and uses --nce there only if they record none."
     }
     if('--ms-instrument' in library_tokens) {
         log.warn "--ms-instrument in osprey.library_params is used in place of the instrument Osprey reads " +
                  "from the training files. Remove it to have Osprey use theirs."
+    }
+}
+
+/**
+ * Stop the run when a string of Osprey options holds one that is not known, a word that belongs
+ * to no option, or an option without its value. Osprey stops at the first and the last, but for
+ * the search options only after the library has been predicted, and it ignores the second with
+ * no more than a warning in its log.
+ *
+ * @param name    The parameter, for the message.
+ * @param value   Its value, or null.
+ * @param allowed The option names it may hold (Osprey 26.1.1.348; add those of a newer version).
+ */
+def check_osprey_option_syntax(String name, value, allowed) {
+    def flags = ['--clip-n-m', '--i2l', '--ccs', '--valid', '--no-masking', '--no-prefilter', '--decoys-in-library',
+                 '--strip-entrapment', '--model-diagnostics', '--fdrbench-per-run', '--verbose', '--timestamp',
+                 '--memstamp', '--diskstamp', '--perf-stats']
+    def problems = []
+    def needs_value = null      // the option whose value must come next
+    def may_have_value = false  // the last option takes a value or none
+    (value == null ? '' : value.toString()).tokenize().each { token ->
+        def is_option = token.startsWith('-') && !(token ==~ /-[0-9.].*/)
+        if(is_option) {
+            if(needs_value) {
+                problems << "`${needs_value}` has no value."
+            }
+            def option = osprey_option_tokens(token)[0]
+            if(!(option in allowed)) {
+                problems << "`${token}` is not an option of Osprey that can be set there. Check its spelling."
+            }
+            def takes_value = !(option in flags) && !token.contains('=')
+            needs_value = takes_value && option in allowed && option != '--entrapment' ? option : null
+            // After an unknown option, do not complain about its value as well.
+            may_have_value = takes_value && needs_value == null
+        } else if(needs_value || may_have_value) {
+            needs_value = null
+            may_have_value = false
+        } else {
+            problems << "`${token}` belongs to no option; Osprey would ignore it. Options start with `--`."
+        }
+    }
+    if(needs_value) {
+        problems << "`${needs_value}` has no value."
+    }
+    if(problems) {
+        error "Parameter `${name}` is not a list of Osprey options that can be used:\n" +
+              problems.collect { "  - ${it}" }.join('\n') +
+              "\n  `osprey --help` in the Osprey image lists the options."
     }
 }
 

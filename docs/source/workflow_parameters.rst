@@ -361,7 +361,7 @@ The options that have a parameter below may not be repeated in ``osprey.search_p
        Osprey's own defaults differ (two missed cleavages, 7 to 35 residues, oxidized methionine).
        Osprey predicts for an instrument and a collision energy, by default an Eclipse at NCE 27. Name a training file to have it read both from your data, which is the recommended way (see ``carafe.spectra_file`` and :doc:`osprey`).
        Without training files, set them here with ``--ms-instrument`` and ``--nce``; the workflow prints a warning when either is left at the default.
-       With training files neither should be given here: a given ``--ms-instrument`` would be used in place of theirs, and a given ``--nce`` would not be used for the final library.
+       With training files neither should be given here: a given ``--ms-instrument`` would be used in place of theirs, and a given ``--nce`` would be used for the final library only if the files record no normalized collision energy.
        Only prediction options may be given here (digestion, modifications, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections); ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them, with the numbers of the enzymes and modifications.
    * - ``osprey.training_params``
      - The options of tuning the prediction models on the training files, which ``carafe.spectra_file`` or ``carafe.spectra_dir`` names. Not used without training files. Default: ``'--cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid'``
@@ -379,7 +379,7 @@ The options that have a parameter below may not be repeated in ``osprey.search_p
    * - ``osprey.experiment_fdr``
      - The experiment-level FDR threshold: a precursor is reported, and is in the library Skyline imports, when its q-value across all the runs is at most this. Default: ``0.01``.
    * - ``osprey.protein_fdr``
-     - The protein-group FDR threshold. Default: ``0.01``.
+     - The protein-group q-value at which Osprey counts a group as found. It is used when Osprey chooses the peptides that align the retention times of the runs, and for the counts in its log. It is not a filter: a precursor that passes ``osprey.experiment_fdr`` is in the library Skyline imports whether or not its protein group passes this. Default: ``0.01``.
    * - ``osprey.fdr_level``
      - Which experiment-level q-value ``osprey.experiment_fdr`` applies to: ``'precursor'``, ``'peptide'`` (over all charge states of the peptide) or ``'both'`` (the larger of the two). Default: ``'precursor'``.
    * - ``osprey.shared_peptides``
@@ -387,7 +387,7 @@ The options that have a parameter below may not be repeated in ``osprey.search_p
    * - ``osprey.search_params``
      - Further Osprey options, passed to every search step. Default: ``null``.
 
-       Do not set here an option that has a parameter above, a prediction option (those go in ``osprey.library_params``), or an option the workflow passes itself: the inputs and outputs, ``--task``, ``--threads``, ``--spectra-cache``, ``--parallel-files`` and ``--demux``. ``--decoys-in-library`` belongs here when ``spectral_library`` holds decoys already, as ``osprey.predicted.blib`` from an earlier run does.
+       Do not set here an option that has a parameter above, a prediction option (those go in ``osprey.library_params``), or an option the workflow passes itself: the inputs and outputs, ``--task``, ``--threads``, ``--spectra-cache``, ``--parallel-files`` and ``--demux``. Neither may be set an option that breaks the hand-off between the steps (``--keep-scores-parquet``, ``--training-export``). The run stops at startup for these, for an option the workflow does not know and for a word that belongs to no option. The reports of ``--model-diagnostics`` and ``--fdrbench`` stay in the work directory. ``--decoys-in-library`` belongs here when ``spectral_library`` holds decoys already, as ``osprey.predicted.blib`` from an earlier run does.
        To demultiplex overlapping windows, use ``msconvert.do_demultiplex``.
 
 
