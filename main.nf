@@ -884,6 +884,13 @@ def check_osprey_params() {
                   "  Osprey does not read EncyclopeDIA libraries (.dlib, .elib) or DIA-NN .speclib files.\n" +
                   "  - Leave spectral_library unset to have Osprey predict a library from the FASTA."
         }
+        // --decoys-in-library is how the user says that the library holds its decoys.
+        if(!('--decoys-in-library' in search_tokens)) {
+            log.warn "Osprey will make the decoys for your spectral library itself, because --decoys-in-library is not " +
+                     "in osprey.search_params. In tests that let through more false matches than the FDR thresholds " +
+                     "say: an estimated 1.2 to 1.6% of the precursors at a threshold of 1%. A library that Osprey " +
+                     "predicts does not have this problem: leave spectral_library unset to have it predict one from the FASTA."
+        }
     }
 
     // Osprey predicts a library only from a file with one of these two names.

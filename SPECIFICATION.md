@@ -1177,7 +1177,10 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
   works with Osprey, with and without training files (below)
 - warnings: without a library or training files, when `osprey.library_params` lacks
   `--ms-instrument` or `--nce` (the prediction then assumes Eclipse or NCE 27); with training
-  files, when it has either
+  files, when it has either; with a `spectral_library` and no `--decoys-in-library` in
+  `osprey.search_params`, that Osprey makes the decoys and lets through too many false matches (an
+  entrapment FDP of 1.2 to 1.6% at a nominal 1%; nothing in the workflow corrects it, by the
+  maintainer's decision of 2026-12-18: the cause is Osprey's)
 - `osprey.fragment_tolerance` and `osprey.fragment_unit` are set together or not at all
 - tokens are compared whole; `--name=value` is read as `--name`, and underscores in a long
   option as hyphens, as Osprey's own parser reads them

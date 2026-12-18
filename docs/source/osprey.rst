@@ -97,7 +97,8 @@ With a library of yours, ``osprey.library_params`` plays no part.
 by reversing the peptides and copying the retention times of the targets. *Measured* on the three
 test files with an entrapment database, at a nominal FDR of 1%: an estimated 1.2 to 1.6% of the
 precursors were false with such a library, and 0.7 to 0.9% with a library Osprey predicted with its
-decoys. This holds for most libraries from other programs, a Carafe library included.
+decoys. This holds for most libraries from other programs, a Carafe library included. The workflow prints a
+warning at startup when a library is given without ``--decoys-in-library`` in ``osprey.search_params``.
 
 The library Skyline imports is the one Osprey writes at the end of the search,
 ``osprey.blib``: one entry for each precursor that passed the experiment-level FDR, with the
