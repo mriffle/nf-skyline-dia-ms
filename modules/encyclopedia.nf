@@ -221,7 +221,7 @@ process ENCYCLOPEDIA_BLIB_TO_DLIB {
 //   - a modification name it does not know becomes a modification of mass zero, written
 //     `[+0.0]`, and the precursor m/z is worked out without it.
 // Carafe's names for carbamidomethylation and oxidation are known to the converter. Its
-// names for phosphorylation (carafe.include_phosphorylation) are not: it writes
+// names for phosphorylation (modifications.variable with 'Phospho@...') are not: it writes
 // "[Phosphorylation (ST)]" and "[Phosphorylation (Y)]", and the converter knows
 // "[Phospho (STY)]". The script therefore writes a copy of the table with those two names
 // replaced, converts the copy and removes it. Checked on a phospho library of 2,309,510

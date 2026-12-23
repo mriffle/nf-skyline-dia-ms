@@ -1,0 +1,11 @@
+# The library is the user's: no prediction.
+tasks	DIANN_BUILD_LIB	0
+# --mod in diann.search_params is allowed and reaches the search steps as written.
+# The two acetyl sites are one option (*nK). Pyro-Glu has no option: DIA-NN has no site code
+# for a residue at the N-terminus only, and knows the name without being told.
+log-contains	diann/first_pass/test_wide*.stdout	diann_params: --qvalue 0.01 --mod UniMod:259,8.014199 --var-mod 'UniMod:1,42.010565,*nK' --var-mod UniMod:34,14.015650,KR --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+log-contains	diann/stub.stdout	diann_params: --qvalue 0.01 --mod UniMod:259,8.014199 --var-mod 'UniMod:1,42.010565,*nK' --var-mod UniMod:34,14.015650,KR --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --no-prot-inf
+script-lacks	DIANN_FIRST_PASS	UniMod:28
+script-lacks	DIANN_FIRST_PASS	--var-mods
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Acetyl (N-term)" --pep-add-mod-variable=True --pep-add-mod="Acetyl (K)" --pep-add-mod-variable=True --pep-add-mod="Gln->pyro-Glu (N-term Q)" --pep-add-mod-variable=True --pep-add-mod="Methyl (K)" --pep-add-mod-variable=True --pep-add-mod="Methyl (R)" --pep-add-mod-variable=True
+log-lacks	nextflow_run_details.txt	Modification options of DIA-NN library prediction

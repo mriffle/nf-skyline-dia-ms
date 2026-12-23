@@ -9,6 +9,7 @@
 
 include { DIANN_FILE_SEARCH as DIANN_FIRST_PASS } from "../../modules/diann"
 include { DIANN_ASSEMBLE_LIBRARY } from "../../modules/diann"
+include { diann_search_params_with_modifications } from "../../modules/modifications.nf"
 
 workflow diann_build_library {
     take:
@@ -21,8 +22,11 @@ workflow diann_build_library {
         publish_subdir      // directory under the DIA-NN results for everything it publishes
 
     main:
-        // A null diann.search_params is an empty string, not the word "null".
-        def search_params = params.diann.search_params ?: ''
+        // diann.search_params (a null one is an empty string, not the word "null"), then the
+        // modification options of the search steps: with DIA-NN 2 and diann.site_scoring the
+        // variable modifications, which is what makes DIA-NN score their sites. Every DIA-NN
+        // step of a search gets the same string (modules/modifications.nf).
+        def search_params = diann_search_params_with_modifications()
 
         // The MS file is not hashed here: file_checksums.tsv lists the files that are
         // quantified, and those are hashed once, in the second pass.

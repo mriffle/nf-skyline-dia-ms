@@ -1,0 +1,16 @@
+# No --unimod4; phospho in the training library and, for site scoring, in the training search. Not GG@K.
+log-contains	carafe/diann_search/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --var-mod UniMod:21,79.966331,STY --var-mods 1
+log-lacks	carafe/diann_search/predict_lib_stub.stdout	--unimod4
+log-lacks	carafe/diann_search/predict_lib_stub.stdout	UniMod:121
+log-contains	carafe/diann_search/stub.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:21,79.966331,STY
+log-lacks	carafe/diann_search/stub.stdout	UniMod:121
+# "No fixed modification" is written out for Carafe, whose own default is carbamidomethyl C.
+log-contains	carafe/stub.stdout	carafe_modification_options: -fixMod 0 -varMod 7,8,9,10 -maxVar 1 -mode phosphorylation
+# The main search is given both modifications (Carafe's library holds both).
+log-contains	diann/first_pass/test_mzml*.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:21,79.966331,STY --var-mod UniMod:121,114.042927,K --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+log-contains	diann/stub.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:21,79.966331,STY --var-mod UniMod:121,114.042927,K --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --no-prot-inf
+# Skyline: the default template is cleared first, and carbamidomethyl C is not added.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: true
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True --pep-add-mod="GG (K)" --pep-add-mod-variable=True
+log-lacks	skyline/add-lib/skyline_add_library.stdout	Carbamidomethyl
+log-contains	nextflow_run_details.txt	Fixed modifications: none

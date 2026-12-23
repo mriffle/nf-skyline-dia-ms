@@ -44,6 +44,7 @@ include { BLIB_BUILD_LIBRARY } from "../../modules/diann"
 
 // functions
 include { carafe_library_requested } from "../../modules/utils.nf"
+include { diann_digest_params_with_modifications } from "../../modules/modifications.nf"
 
 // The library profiling mode of the narrow-window search (the `subset_library`).
 //
@@ -125,9 +126,11 @@ workflow diann {
             predicted_speclib = Channel.empty()
         } else {
             // create predicted spectral library from fasta
+            // The digest options, then the modification options the workflow writes from
+            // modifications.fixed and modifications.variable (modules/modifications.nf).
             DIANN_BUILD_LIB(
                 fasta,
-                params.diann.fasta_digest_params
+                diann_digest_params_with_modifications()
             )
             spectral_library_to_use = DIANN_BUILD_LIB.out.speclib
             predicted_speclib = DIANN_BUILD_LIB.out.speclib

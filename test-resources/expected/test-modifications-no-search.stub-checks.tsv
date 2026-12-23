@@ -1,0 +1,6 @@
+tasks	SKYLINE_ADD_LIB	1
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True --pep-add-mod="Dimethyl (K)" --pep-add-mod-variable=True --pep-add-mod="Dimethyl (R)" --pep-add-mod-variable=True --pep-add-mod="Trimethyl (K)" --pep-add-mod-variable=True
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_max_variable_mods: 4
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: true
+log-contains	nextflow_run_details.txt	Fixed modifications: none
+log-lacks	nextflow_run_details.txt	Modification options of DIA-NN

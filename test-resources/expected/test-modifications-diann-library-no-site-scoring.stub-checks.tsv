@@ -1,0 +1,7 @@
+tasks	DIANN_BUILD_LIB	0
+# --mod for the names DIA-NN does not know (UniMod:34, UniMod:36), once each; nothing for acetyl.
+log-contains	diann/first_pass/test_wide*.stdout	diann_params: --qvalue 0.01 --mod UniMod:34,14.015650 --mod UniMod:36,28.031300 --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+log-contains	diann/stub.stdout	diann_params: --qvalue 0.01 --mod UniMod:34,14.015650 --mod UniMod:36,28.031300 --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --no-prot-inf
+script-lacks	DIANN_FIRST_PASS	--var-mod
+script-lacks	DIANN_SUMMARY	UniMod:1,
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Acetyl (K)" --pep-add-mod-variable=True --pep-add-mod="Methyl (K)" --pep-add-mod-variable=True --pep-add-mod="Methyl (R)" --pep-add-mod-variable=True --pep-add-mod="Dimethyl (K)" --pep-add-mod-variable=True

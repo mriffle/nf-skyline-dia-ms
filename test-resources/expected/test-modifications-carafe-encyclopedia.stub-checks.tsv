@@ -1,0 +1,8 @@
+log-contains	carafe/diann_search/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:7,0.984016,N --var-mods 1
+# No phospho: general mode.
+log-contains	carafe/stub.stdout	carafe_modification_options: -fixMod 1 -varMod 2,3 -maxVar 1 -mode general
+tasks	ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB	1
+no-file	diann/*
+# Skyline has one name for deamidated N and Q.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True --pep-add-mod="Deamidated (NQ)" --pep-add-mod-variable=True
+log-lacks	nextflow_run_details.txt	Modification options of the DIA-NN search steps

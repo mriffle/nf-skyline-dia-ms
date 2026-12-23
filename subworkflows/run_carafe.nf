@@ -7,10 +7,8 @@ workflow run_carafe {
         mzml_file_ch
         fasta_file
         peptide_results_file
+        modification_options
         carafe_params
-        include_phosphorylation
-        include_oxidized_methionine
-        max_mod_option
         output_format
 
     main:
@@ -18,10 +16,8 @@ workflow run_carafe {
             mzml_file_ch,
             fasta_file,
             peptide_results_file,
+            modification_options,
             carafe_params,
-            include_phosphorylation,
-            include_oxidized_methionine,
-            max_mod_option,
             output_format
         )
 

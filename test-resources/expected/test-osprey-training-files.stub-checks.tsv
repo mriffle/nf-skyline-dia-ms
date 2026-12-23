@@ -18,9 +18,9 @@ tasks	SKYLINE_IMPORT_MS_FILE	4
 log-lacks	file_checksums.tsv	test_narrow1
 log-contains	nextflow_run_details.txt	Osprey training file: test_narrow1
 log-contains	nextflow_run_details.txt	Osprey training file: test_wide3
-log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 2
-log-contains	osprey/logs/osprey-predict-training-library.stdout	library_params: --enzyme 1 --miss-c 2
-log-contains	osprey/osprey-tune-model.stdout	library_params: --enzyme 1 --miss-c 2
+log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 2 --fix-mod 1 --var-mod 0 --max-var 1
+log-contains	osprey/logs/osprey-predict-training-library.stdout	library_params: --enzyme 1 --miss-c 2 --fix-mod 1 --var-mod 0 --max-var 1
+log-contains	osprey/osprey-tune-model.stdout	library_params: --enzyme 1 --miss-c 2 --fix-mod 1 --var-mod 0 --max-var 1
 log-contains	osprey/osprey-predict-library.stdout	tuning_flags: --training-input-list training-runs.txt --tf rt --cor 0.9
 log-contains	osprey/logs/osprey-predict-training-library.stdout	tuning_flags: --training-input-list training-runs.txt --tf rt --cor 0.9
 log-contains	osprey/osprey-tune-model.stdout	tuning_flags: --training-input-list training-runs.txt --tf rt --cor 0.9

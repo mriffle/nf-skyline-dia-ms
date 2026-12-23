@@ -6,7 +6,7 @@ The job list is read from the workflow file, so this cannot drift from CI: every
 config (with its upload-manifest check and its stub-expectations check), every negative case,
 every Slack case and the script jobs (the resource-caps check, the join_or_fail() check),
 on every Nextflow version in the matrix, plus
-the script-quoting check and the calibration-parser test.
+the script-quoting check, the calibration-parser test and the template-modifications test.
 
 Each job runs in its own throw-away copy of the working tree (uncommitted and untracked
 files included, since those are what you are testing), with its own secrets file, so nothing
@@ -63,7 +63,8 @@ def read_ci_jobs():
         jobs.append({'kind': 'positive', 'name': config, 'config': config})
     for case in ci['negative-stub-run']['strategy']['matrix']['case']:
         jobs.append({'kind': 'negative', 'name': case['config'], 'config': case['config'],
-                     'expect': case['expect'], 'reject': case.get('reject')})
+                     'expect': case['expect'], 'also': case.get('also'),
+                     'reject': case.get('reject')})
     for case in ci['slack-stub-run']['strategy']['matrix']['case']:
         jobs.append({'kind': 'slack', 'name': case['name'], 'expect': case['expect'],
                      'config': 'test-slack-notifications.config', 'secret': case['secret']})
@@ -137,6 +138,11 @@ def run_job(job, version, base_dir, keep_failed):
         found = job['expect'] in output
         passed = run.returncode != 0 and found
         note = 'exit=%d expected-message-found=%s' % (run.returncode, found)
+        if job.get('also'):
+            # As in CI: a second fragment of the message, on a line of its own.
+            also_found = any(job['also'] in line for line in output.splitlines())
+            passed = passed and also_found
+            note += ' second-fragment-found=%s' % also_found
         if job.get('reject'):
             # As in CI: neither on the console nor in the log (Nextflow 25 and later print
             # only the first error they log).
@@ -229,6 +235,15 @@ def main():
     rows.append(('-', 'calibration-parser', 'check-calibration-parser.sh',
                  'PASS' if parser.returncode == 0 else 'FAIL', last_line, 0.0))
     print('%-8s %-9s %-4s %s  %s' % ('-', 'parser', rows[-1][3], rows[-1][2], last_line),
+          flush=True)
+
+    # The CI job `template-modifications`.
+    template = subprocess.run(['test-resources/check-template-modifications.sh'],
+                              cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    last_line = template.stdout.strip().splitlines()[-1] if template.stdout.strip() else ''
+    rows.append(('-', 'template-modifications', 'check-template-modifications.sh',
+                 'PASS' if template.returncode == 0 else 'FAIL', last_line, 0.0))
+    print('%-8s %-9s %-4s %s  %s' % ('-', 'template', rows[-1][3], rows[-1][2], last_line),
           flush=True)
 
     base_dir = tempfile.mkdtemp(prefix='nf-stub-suite-')

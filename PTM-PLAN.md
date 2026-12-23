@@ -1,0 +1,345 @@
+# Global PTM parameters: implementation plan
+
+Written as a plan on 2026-12-22 (branch `ptm-params`); steps 1 to 5 of section 6 have been
+carried out since, and section 8 says how. An independent review followed the same day;
+section 9 has its findings, the maintainer's decision on each, and what was done. It follows the research in
+`PTM-RESEARCH.md` and the maintainer's decisions of 2026-12-22:
+
+1. Support the six modifications every predicting program has, and more where the program in use
+   supports them.
+2. Syntax `['Oxidation@M', 'Phospho@STY']`.
+3. A request the chosen program cannot honour stops the run at startup.
+4. The Carafe modification parameters are removed in favour of the new ones.
+5. DIA-NN site scoring is a parameter, on by default when variable modifications are searched.
+6. The default is no variable modification (decided the same day, after weighing oxidized M as a
+   default: about 3% more precursors on the test files, a third more library, changed protein
+   values in every default run, and site scoring switched on in every DIA-NN 2.x run).
+7. The parameters are `modifications.fixed`, `modifications.variable`, `modifications.max_variable`
+   (default 1) and `diann.site_scoring` (default true), as in section 1.
+8. The workflow alone writes the modification options. One written into
+   `diann.fasta_digest_params`, `carafe.cli_options` or `osprey.library_params` stops the run, and
+   the defaults of those three strings lose theirs (section 1).
+9. A fixed modification is carbamidomethyl C or none in this version (section 2).
+10. Cascadia gets a startup check and nothing else (section 3).
+11. The work stays on top of the `osprey` branch and reaches `main` after it or with it (section 6).
+
+Items 7 to 11 were proposed with this plan and confirmed by the maintainer the same day.
+
+## 1. The parameters
+
+```groovy
+modifications.fixed        = ['Carbamidomethyl@C']   // default
+modifications.variable     = []                      // default: none
+modifications.max_variable = 1                       // per peptide, all variable modifications together
+diann.site_scoring         = true                    // used only with variable modifications and DIA-NN 2.x
+```
+
+Grammar of one entry: `<name>@<sites>`.
+
+- `<name>` is the UniMod title (`Oxidation`, `Phospho`, `Acetyl`, `Deamidated`, `GG`,
+  `Gln->pyro-Glu`). `GlyGly` is accepted for `GG`. Case must match.
+- `<sites>` is one of: residue letters (`M`, `STY`); `Protein_N-term`; `N-term` (any peptide
+  N-terminus); `N-term:<letter>` (that residue at a peptide N-terminus, `Gln->pyro-Glu@N-term:Q`).
+- `Phospho@STY` and `['Phospho@S', 'Phospho@T', 'Phospho@Y']` mean the same; `Phospho@ST` is
+  allowed.
+
+Removed: `carafe.include_phosphorylation`, `carafe.include_oxidized_methionine`,
+`carafe.max_mod_option`. A config that still sets one stops the run with the line to write
+instead (nf-schema alone would only warn about an unknown name).
+
+Taken out of the option strings, because the workflow now writes them: `--unimod4` from the
+default of `diann.fasta_digest_params`, `-fixMod 1` from the default of `carafe.cli_options`,
+`--fix-mod 1 --var-mod 0` from the default of `osprey.library_params`. A config that gives a
+modification option in one of those strings (`--var-mod`, `--fixed-mod`, `--var-mods`,
+`--unimod4`, `--monitor-mod`, `--mod` for DIA-NN; `-fixMod`, `-varMod`, `-maxVar`, `-mode` for
+Carafe; `--fix-mod`, `--var-mod`, `--max-var` for Osprey) stops the run with the same kind of
+message as the managed-option checks that exist today. N-terminal methionine excision
+(`--met-excision`, `-clip_n_m`, `--clip-n-m`) stays where it is; it is not a modification and
+Skyline cannot follow it.
+
+## 2. One table, and which column applies
+
+A new file of functions, `modules/modifications.nf`, holds one table: a row per modification and
+site with its UniMod id, mass, and each program's spelling or "cannot". Everything else is
+derived from it: the parser, the startup check, the four translators, the table in the user
+docs and the list printed in an error message.
+
+| Entry | UniMod | DIA-NN predictor | Carafe | Osprey | Cascadia model | Skyline name |
+|---|---|---|---|---|---|---|
+| `Carbamidomethyl@C` | 4 | yes | 1 | 1 | always | `Carbamidomethyl (C)` |
+| `Oxidation@M` | 35 | yes | 2 | 2 | always | `Oxidation (M)` |
+| `Phospho@S`, `@T`, `@Y` | 21 | yes | 7, 8, 9 | 7, 8, 9 | no | `Phospho (ST)`, `Phospho (Y)` |
+| `GG@K` | 121 | yes | 10 | 10 | no | `GG (K)` |
+| `Deamidated@N`, `@Q` | 7 | yes | 3, 4 | 3, 4 | always | `Deamidated (NQ)` |
+| `Acetyl@Protein_N-term` | 1 | yes | 5 (not with an EncyclopeDIA search) | 5 | no (see below) | `Acetyl (N-term)` |
+| `Acetyl@K` | 1 | no | 6 | 6 | no | `Acetyl (K)` |
+| `Gln->pyro-Glu@N-term:Q` | 28 | no | no | 28 | no | `Gln->pyro-Glu (N-term Q)` |
+| `Glu->pyro-Glu@N-term:E` | 27 | no | no | 27 | no | `Glu->pyro-Glu (N-term E)` |
+| `Methyl`, `Dimethyl`, `Trimethyl` `@K`, `@R` | 34, 36, 37 | no | no | no | no | `Methyl (K)`, `Methyl (R)`, ... |
+
+The first six rows are "the six". The rest answer decision 1: they are accepted where the
+column of the program in use says yes. Adding a row later needs its UniMod id and mass and one
+run that shows Skyline takes the name.
+
+Which column applies is decided by what makes the library:
+
+| Run | Library made by | A request must be in |
+|---|---|---|
+| `search_engine = 'diann'`, no library given, no Carafe | DIA-NN's predictor | DIA-NN and Skyline |
+| Carafe inputs set (DIA-NN or EncyclopeDIA search) | Carafe | Carafe and Skyline |
+| `search_engine = 'osprey'`, no library given | Osprey's predictor | Osprey and Skyline |
+| `spectral_library` given, any engine; and a run without a search | the user | Skyline only |
+| `search_engine = 'cascadia'` | Cascadia's model | Cascadia and Skyline |
+
+So with a library of the user's, any row is accepted, methylation included, because nothing is
+predicted. With `skyline.skip` the Skyline column is not asked.
+
+Fixed modifications: `['Carbamidomethyl@C']` or `[]` in this version. Another fixed
+modification stops the run as not supported yet (label reagents are the real use, and none of
+the predictors has them).
+
+Also refused at startup, whatever the program: a name or site not in the table; a syntax
+error; the same entry as fixed and variable; two requested modifications of the same nominal
+mass on one residue (`Acetyl@K` with `Trimethyl@K`: a `.blib` and Skyline's reports cannot tell
+them apart); `max_variable` outside 1 to 5.
+
+## 3. What each part of the workflow does with them
+
+**Startup (`main.nf`).** Parse, check against the table and the run's column, stop with one
+message that names the program and lists what it can do. Log one line per program with the
+options it will be given, and put the same lines in `nextflow_run_details.txt`.
+
+**DIA-NN.**
+- `DIANN_BUILD_LIB` gets `diann.fasta_digest_params` plus the generated options: `--unimod4`,
+  one `--var-mod UniMod:<id>,<mass>,<sites>` per modification (sites of one modification merged
+  into one option, because a second option of the same name is ignored), `--var-mods N`, and
+  `--no-cut-after-mod UniMod:121` with `GG@K`.
+- With `diann.site_scoring` true, variable modifications and DIA-NN 2.x: the same `--var-mod`
+  options are added to the search options of every search step (calibration, both passes,
+  assembly, summary). With DIA-NN 1.8.1 nothing is added (`--var-mod` there does nothing and
+  `--monitor-mod` emptied the library in the research); the startup log says that site scoring
+  needs DIA-NN 2.
+- With site scoring off, DIA-NN 2.x and a library of the user's that holds a modification
+  DIA-NN has no built-in name for: `--mod <name>,<mass>` in the search steps, so that DIA-NN
+  does not switch part of its scoring off. Not yet run; a test item.
+- 1.8.1 takes at most five variable modifications: more stops the run at startup.
+
+**Carafe.**
+- `CARAFE` gets `-fixMod`, `-varMod` (numbers from the table, `0` for none), `-maxVar N`, and
+  `-mode phosphorylation` when phospho is requested, else `-mode general`. Writing `-varMod 0`
+  for "none" closes R82 and changes the library of every default Carafe run (oxidized M goes).
+- The DIA-NN search that makes the training data gets the requested modifications too
+  (closes R83), except those that DIA-NN cannot predict (`Acetyl@K`) and `GG@K`, on which
+  Carafe's reader stops. With DIA-NN 2.x and site scoring on, the training search gets the
+  search-step options as well, so that Carafe's site-probability filter has a column to read.
+- A training search that finds nothing stops there with a message that says so, in place of
+  Carafe's `Unrecognized Column: 'File.Name'`.
+- With an EncyclopeDIA search the library conversion keeps its name fix for phospho and its
+  `[+0.0]` check; `Acetyl@Protein_N-term` is refused there (Carafe crashes writing that format).
+
+**Osprey.** The three prediction steps get `--fix-mod`, `--var-mod` (numbers, `0` for none) and
+`--max-var N` after `osprey.library_params`. The search steps get nothing; Osprey refuses the
+options there.
+
+**EncyclopeDIA.** No option exists. With a Carafe library the modifications are Carafe's. With a
+library of the user's the parameters tell Skyline only; the docs say so.
+
+**Cascadia.** Check only. `modifications.fixed` must be `['Carbamidomethyl@C']`; a variable
+request must be among `Oxidation@M`, `Deamidated@N`, `Deamidated@Q`. `Acetyl@Protein_N-term`
+is refused for now: the model has an N-terminal acetyl, but the workflow deletes those rows
+before the library is built (R84). Whatever is not requested is dropped by Skyline, as today.
+R84 to R87 are separate work and decide how much any of this is worth with Cascadia.
+
+**Skyline (`SKYLINE_ADD_LIB`).** One `--pep-add-mod="<Skyline name>"` per name from the table,
+with `--pep-add-mod-variable=True` or `False`. Closes R81 for runs that state their
+modifications.
+- Always full names; never `--pep-add-unimod-aa`, which uses only its first letter.
+- The document's maximum of variable modifications is raised to `max_variable` when the
+  template's is lower; never lowered.
+- Modifications are added to a template, never taken from one, with one exception:
+  `modifications.fixed = []` with the default template first clears it of carbamidomethyl
+  (a separate SkylineCmd call; clearing and adding cannot share one).
+- A template of the user's that already has the same modification under another name would
+  double every site. The step checks the template for that and stops with a message.
+- The later Skyline steps need nothing.
+
+## 4. Everything that lands with it
+
+Workflow repository:
+- `nextflow.config`, `nextflow_schema.json` (two arrays of strings with a pattern, an integer,
+  a boolean; three parameters gone; three defaults shortened), `resources/pipeline.config`.
+- `modules/modifications.nf` (new), `main.nf`, `modules/diann.nf` and `subworkflows/diann/*`,
+  `modules/carafe.nf`, `workflows/carafe.nf`, `subworkflows/run_carafe.nf`,
+  `subworkflows/osprey/main.nf`, `modules/skyline.nf`, `subworkflows/skyline_import.nf`,
+  `subworkflows/save_run_details.nf`.
+- Docs: a new page `docs/source/modifications.rst` (the syntax, the table per program, what a
+  modification search costs, positional isomers and site scoring, the limits of protein
+  N-terminal acetyl); `workflow_parameters.rst`, `osprey.rst`, `diann_design.rst`.
+- `SPECIFICATION.md`, `TESTING.md` (the phospho data and the new scenarios),
+  `AUDIT-2026-04-14.md` (R81, R82, R83 closed; R84 to R89 stay open).
+- Stub configs with expectations, added to the CI matrix: one positive per engine and library
+  source; negatives for a syntax error, an unknown name, a modification the engine cannot do
+  (one per engine), each removed parameter, a modification option in each of the three strings,
+  the same-mass pair, and five-plus variable modifications on 1.8.1. The existing
+  `test-osprey-training-carafe-options.config` and the Osprey check in `main.nf` that names the
+  removed parameters are rewritten.
+
+Config GUI (a second repository, released after the workflow is on `main`): vendored schema; a
+"Modifications" section with a picker fed by a copy of the table and a rule that mirrors the
+startup check per engine; `diann.site_scoring`; the three Carafe fields removed; reading an old
+config that has them; help text; its own tests. The GUI does not know Osprey yet, which is
+owed anyway and decides whether the Osprey column can be mirrored in the same release.
+
+## 5. Tests
+
+Stub runs execute no tool, so most of this is real runs (`TESTING.md`). The research left hand-made
+runs to compare against: `out/ptm-d181-oxphos2`, `ptm-d230-oxphos2`, `ptm-d230-oxphos2-searchmods`,
+`ptm-osp-oxphos1`, `ptm-carafe-phos-trainmods`.
+
+1. **Stub suite**, all Nextflow versions of CI, with the new configs.
+2. **Nothing changes without modifications.** Default DIA-NN 1.8.1, DIA-NN 2.3.0 and Osprey
+   runs on the local CPTAC data against the commit before: same libraries, documents and
+   quantity tables. The options are the same, only written by the workflow.
+3. **The default Carafe run changes, and only as R82 says**: the library loses its oxidized
+   entries; compare the rest.
+4. **The parameters give what the hand-written options gave.** The five phospho runs above,
+   repeated with `modifications.*` and the default template: the same precursors in the
+   library and in the document.
+5. **Each of the six, each program**: a small run per predicting program with `GG@K`,
+   `Deamidated@NQ` and `Acetyl@Protein_N-term` on the CPTAC data, to see the options are taken
+   and the peptides reach the document. For Osprey with `Acetyl@Protein_N-term`, check the
+   decoys: the research found those targets get no paired decoy and did not measure the effect.
+6. **Beyond the six**: `Acetyl@K` with Carafe and with Osprey; `Gln->pyro-Glu@N-term:Q` with
+   Osprey; a methylated library of the user's with DIA-NN 2.3.0, site scoring on and off.
+7. **Site scoring**: on, off, and on with 1.8.1 (no effect, logged).
+8. **Carafe library, EncyclopeDIA search, phospho**, which TESTING.md lists as never run.
+9. **Skyline edge cases**: a template of the user's that already has the modifications (same
+   names: unchanged; another name: stopped), `modifications.fixed = []`, `max_variable` above
+   the template's 3.
+10. **Refusals** that only a real run can show are none: all are at startup and are stub tests.
+
+## 6. Order of work
+
+Each step ends with the stub suite green and its real runs done; commits stay on the branch
+until the whole is ready.
+
+1. Table, parser, startup checks, run details, schema, stub negatives.
+2. Skyline, then DIA-NN with site scoring. Tests 2, 4 (DIA-NN rows), 7, 9.
+3. Carafe, with the removal of its three parameters. Tests 3, 4 (Carafe row), 8.
+4. Osprey, Cascadia's check. Tests 4 (Osprey row), 5, 6.
+5. Docs, SPECIFICATION, TESTING, audit.
+6. Config GUI, after the workflow side is final.
+
+The branch stands on `osprey`, which is not on `main` (decision 11). This work reaches `main`
+after the Osprey branch does, or together with it.
+
+## 7. What this version will not do
+
+- An arbitrary mass, or any modification outside the table.
+- A fixed modification other than carbamidomethyl C.
+- A maximum per modification.
+- Site localization with DIA-NN 1.8.1, Osprey or EncyclopeDIA: positional isomers stay as
+  separate peptides in the document.
+- Protein N-terminal acetylation on the residue after a removed methionine: Skyline cannot make
+  those peptides from a FASTA, so only N-termini that keep their methionine are covered.
+- A check of a user's library against the request.
+- Anything about R84 to R89.
+
+## 8. Status (2026-12-22)
+
+Steps 1 to 5 of section 6 are done in the working tree of branch `ptm-params`; nothing is
+committed. Step 6, the config GUI, is not started. What was built is described in
+SPECIFICATION.md, "Modifications"; what was run, with the numbers, in TESTING.md,
+"Modifications", and in the audit entries R81 to R83; the configs, scripts and logs of the runs
+are in `$NFDIA_TEST_HOME/ptm-dev/impl/`.
+
+Where the result differs from this plan:
+
+- The check for more than five variable modifications with DIA-NN 1.8.1 (section 4) first had
+  no stub test, on the reasoning that the table gives DIA-NN's predictor only five. That was
+  wrong: `Carbamidomethyl@C` as a variable modification is a sixth. The test exists since
+  the review (`test-modifications-diann-six-variable.config`).
+- A badly written entry is stopped by the schema's pattern, with nf-schema's message, before
+  the workflow's own parser is reached.
+- `--unimod35` is refused in `diann.fasta_digest_params` as well (section 1 does not list it).
+- `diann.search_params` is a fourth string in which modification options are refused
+  (decision 8 names three): `--var-mod`, `--var-mods`, `--fixed-mod`, `--unimod4`,
+  `--unimod35`, `--monitor-mod`. `--mod` is allowed there. Decided after the review (section 9).
+- The grammar of section 1 has `N-term` (any peptide N-terminus) as a site. The parser reads
+  it, but no row of the table has that site, so it is always refused; the user docs do not
+  offer it.
+- The table in the user docs is a copy kept by hand, not derived from the table in the code
+  (section 2 says "derived").
+- The checks are not run in `msconvert_only` mode, where nothing is searched (the plan does
+  not say).
+- Two same-mass pairs are refused beyond the one of section 2: `Acetyl@Protein_N-term` with
+  `Trimethyl@K` or with `Trimethyl@R`. Skyline's N-terminal acetyl is on the first residue of
+  any peptide, and a peptide that starts with a trimethylated K or R entered the document
+  twice in a run (section 9, point A).
+- Section 4 names R84 to R89 as staying open. R90 (an error inside Nextflow 25.10.4 that failed
+  one stub job) and R91 (a Carafe library holds peptides cut before proline) were found while
+  this was built and are open too, and R92 (with a template of the user's the parameters and
+  the document can still disagree) was added by the review.
+- The Carafe row of test 4 could not be met as written. The hand-configured run of the research
+  gave the training search at most 2 modifications and Carafe at most 1, which one
+  `modifications.max_variable` cannot say. A run of the commit before with both at 1, written
+  by hand, was added as the control, and the parameters reproduce it exactly.
+- The step that stops a template with a modification under another name (section 3) also stops
+  one that has it under the same name in the other state (fixed against variable), which
+  Skyline would keep twice as well.
+- With a library of the user's and site scoring, DIA-NN is given no option for pyro-Glu: it has
+  no site code for "this residue at the N-terminus".
+- Added beyond section 4: a test of the template check with its own fixtures
+  (`test-resources/check-template-modifications.sh`), real-run scenario files, and
+  `test-resources/real-runs/modified-precursors.py`.
+
+Consequences of the decisions that showed in the work, for the maintainer to know:
+
+- Decision 4 stops every configuration that began as a copy of the example file
+  `resources/pipeline.config` as it was on `main` until this work: that file set
+  `carafe.include_phosphorylation = false` and `carafe.include_oxidized_methionine = false`,
+  uncommented, and the check stops on the name whatever the value and whatever the search
+  engine. The message says to delete the lines and that nothing has to be written instead.
+  (Found by the review; the maintainer's decision of 2026-12-23 is to keep the stop.)
+- A default run gives Skyline `Carbamidomethyl (C)` as a fixed modification, also with a
+  template of the user's. A template without it gains it (right for a search of alkylated
+  samples, wrong for a library of the user's from samples that are not alkylated, which needs
+  `modifications.fixed = []`); a template that has it under another name or as a variable
+  modification is stopped in `SKYLINE_ADD_LIB`, which is after the search. Documented, by the
+  maintainer's decision of 2026-12-23; no code change.
+
+- Decision 8 stops every DIA-NN configuration that the config GUI has written so far: the GUI
+  writes `diann.fasta_digest_params` into each of them, with `--unimod4` in it. The message
+  says to delete the option. Until the GUI is released with this change it keeps writing such
+  files.
+- With a Carafe library most N-terminally acetylated peptides do not reach the document (26 of
+  32 in one run): Carafe's default digest removes the first methionine, and Skyline cannot make
+  those peptides (section 7 says so in general).
+
+## 9. The review of 2026-12-22, and what followed (2026-12-23)
+
+An independent review of the uncommitted work checked the table and the translators against
+the research, the process scripts, the stub tests (by breaking the code on purpose in 35
+ways and seeing which test noticed), the numbers in TESTING.md against the run outputs, and
+the documents against the code. The translators, the table and the run evidence held. What it
+found, what the maintainer decided for each (2026-12-23), and what was done:
+
+| # | Finding | Decision | Done |
+|---|---|---|---|
+| 1 | The example `pipeline.config` on `main` sets two of the removed Carafe parameters to `false`, so every configuration copied from it is stopped | Keep the stop; document it | `modifications.rst`, "What changed"; section 8 above |
+| 2a | A default run adds fixed carbamidomethyl C to a template of the user's; the docs said "nothing changes" | Docs only | `modifications.rst` |
+| 2b | The check of the template runs in `SKYLINE_ADD_LIB`, after the search | Leave it there; say that `-resume` keeps the search | `modifications.rst` |
+| 3 | `diann.search_params` was not checked: `--monitor-mod` or `--var-mod` written there reached the search steps | Refuse the six options there; allow `--mod` | `check_modification_options_in_strings()`, a negative stub config, docs |
+| 4 | `Carbamidomethyl@C` as a variable modification was accepted but never run, and makes the more-than-five check reachable | Keep it and prove it | two stub configs; the count corrected for a Carafe run; real runs with DIA-NN 1.8.1 and 2.3.0, Carafe and Osprey, all of which took it (TESTING.md) |
+| 5a | The Skyline step as it is now had not been run for `fixed = []`, a template of the user's, the stop and the raised limit (the last-snapshot case had taken the step from the cache) | Run the Skyline-only cases again from the final tree, in fresh lanes | done, TESTING.md; SPECIFICATION.md notes that text pasted into a script by a function is not in the task hash |
+| 5b | Five real-run scenario files had never been used by a run | Run all five combinations from the final tree | done, TESTING.md |
+| 6 | 13 of the 35 deliberate breaks passed every stub job | Close what stub configs can close | the option-string negatives hold every refused option; the Skyline stub logs the template-check lines and two expectation files pin them; a negative case can pin a second line (`also`); new configs for Osprey's other spellings, the digest string with EncyclopeDIA and Carafe, `fixed = []` with a template of the user's, `skyline.skip`, `msconvert_only`; the rest is listed in TESTING.md, "Known gaps" |
+| 7 | `-varMod=2` and `--varMod 2` in `carafe.cli_options` passed the check | Recognise those spellings, for the four modification options | done |
+| 8 | Wrong or loose numbers and wording in the docs, TESTING.md, SPECIFICATION.md and the audit | Correct them; count positional isomers by where the phosphate sits | done |
+| 9 | Refusals the user docs did not mention; the lists cannot be given on the command line | Document | `modifications.rst`, `workflow_parameters.rst` |
+| A | `Acetyl@Protein_N-term` with `Trimethyl@K` or `@R`: would a peptide that starts with a trimethylated K or R be doubled? | Run it; refuse the pair if so | Run with a hand-made library (`ptm5-probe-nterm-trimethyl`): both peptides were in the document twice and `WRITE_QUANT_TABLES` stopped. The pair is refused at startup; a negative stub config |
+| B | DIA-NN 2 scores the sites of at most seven modifications | One line under "Limits" | `modifications.rst` |
+
+Not changed, by decision: the stop for the removed Carafe parameters, where the check of the
+template runs, the schema (the lists stay arrays).
+

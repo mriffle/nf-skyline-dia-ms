@@ -11,7 +11,7 @@ tasks	SKYLINE_ADD_LIB	1
 tasks	SKYLINE_IMPORT_MS_FILE	4
 no-file	diann/*
 # The default prediction options reach the prediction step.
-log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0
+log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0 --max-var 1
 # The predicted library holds Osprey's decoys, and every search step is told so.
 # The same option string reaches every search step: the per-file logs of scoring and
 # re-scoring and the first-pass FDR log are under logs/, the second-pass log beside the library.

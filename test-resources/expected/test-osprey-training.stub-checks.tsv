@@ -15,9 +15,9 @@ log-lacks	osprey/osprey-tune-model.stdout	test_wide1
 log-lacks	osprey/osprey-tune-model.stdout	.raw
 # The same prediction and tuning options reach all three steps; the search options reach the
 # tuning, which searches the training file as the main search will, and not the predictions.
-log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0
-log-contains	osprey/logs/osprey-predict-training-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0
-log-contains	osprey/osprey-tune-model.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0
+log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0 --max-var 1
+log-contains	osprey/logs/osprey-predict-training-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0 --max-var 1
+log-contains	osprey/osprey-tune-model.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0 --max-var 1
 log-contains	osprey/osprey-predict-library.stdout	tuning_flags: --training-input-list training-runs.txt --cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid
 log-contains	osprey/logs/osprey-predict-training-library.stdout	tuning_flags: --training-input-list training-runs.txt --cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid
 log-contains	osprey/osprey-tune-model.stdout	tuning_flags: --training-input-list training-runs.txt --cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid

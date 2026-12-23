@@ -40,3 +40,17 @@ file	skyline/add-lib/skyline_add_library.stdout
 file	skyline/add-lib/pwiz_versions.txt
 no-file	skyline/add-lib/*.sky.zip
 file	skyline/final_documents/final.sky.zip
+# Modifications at their defaults: DIA-NN is told to carbamidomethylate cysteine by the workflow
+# (the option is no longer in diann.fasta_digest_params), with no variable modification; no
+# search step gets a modification option; Skyline is told the same and nothing is cleared.
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4
+log-lacks	diann/predict_lib_stub.stdout	--var-mod
+script-lacks	DIANN_CALIBRATE	--var-mod
+script-lacks	DIANN_FIRST_PASS	--var-mod
+script-lacks	DIANN_SUMMARY	--var-mod
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False
+log-lacks	skyline/add-lib/skyline_add_library.stdout	--pep-add-mod-variable=True
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_max_variable_mods: 0
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: false
+log-contains	nextflow_run_details.txt	Fixed modifications: Carbamidomethyl@C
+log-contains	nextflow_run_details.txt	Variable modifications: none

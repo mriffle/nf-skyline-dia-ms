@@ -1,0 +1,12 @@
+# No --unimod4: carbamidomethyl C is a --var-mod like any other, in the order of the workflow's table.
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --var-mod UniMod:4,57.021464,C --var-mod UniMod:35,15.994915,M --var-mods 1
+log-lacks	diann/predict_lib_stub.stdout	--unimod4
+# DIA-NN 1.8.1: the search steps are given nothing.
+script-lacks	DIANN_FIRST_PASS	--var-mod
+script-lacks	DIANN_SUMMARY	--var-mod
+# Skyline: the default template is cleared of its fixed carbamidomethyl C, and the modification is added as a variable one.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: true
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=True --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Carbamidomethyl (C) | C |  | true | 57.021464
+log-contains	nextflow_run_details.txt	Fixed modifications: none
+log-contains	nextflow_run_details.txt	Variable modifications: Carbamidomethyl@C, Oxidation@M (at most 1 on one peptide)

@@ -32,6 +32,7 @@ include { diann_tolerance_flags } from "../../modules/diann"
 include { format_diann_tolerance } from "../../modules/diann"
 include { run_is_aborted } from "../../modules/utils.nf"
 include { get_ms_input_size } from "../../modules/utils.nf"
+include { diann_search_params_with_modifications } from "../../modules/modifications.nf"
 
 /**
  * One record of a per-file calibration table written by DIANN_CALIBRATE:
@@ -182,7 +183,8 @@ workflow diann_calibrate {
                                       user_values.scan_window))
         } else {
             def n_files = params.diann.calibration_n_files as Integer
-            def search_params = params.diann.search_params ?: ''
+            // As the search steps: diann.search_params and the modification options.
+            def search_params = diann_search_params_with_modifications()
 
             // The files of this search, largest first. Sizes are known only once every file
             // has been downloaded and converted, so calibration starts after that. When the

@@ -46,8 +46,7 @@ join -t\$'\\t' hashes.txt sizes.txt > output_file_stats.txt
  * [2, 3]. Use this only where nothing better is available at run time: a real script should
  * look at what DIA-NN wrote or at the type of the file it was given, which cannot be wrong
  * about the version that ran. (CARAFE_DIANN_SEARCH has its own parser inside its script
- * block; it is left alone because changing that block would repeat Carafe's search and
- * training on every resumed run.)
+ * block, from before this function existed.)
  */
 def diann_image_version() {
     def image_tag = params.images.diann.toString().tokenize(':').last()
@@ -280,6 +279,38 @@ process DIANN_BUILD_LIB {
         """
 }
 
+/**
+ * Shell commands that stop CARAFE_DIANN_SEARCH when DIA-NN identified nothing in Carafe's
+ * training files.
+ *
+ * DIA-NN exits 0 and writes a report without a row, and Carafe then stops with
+ * `Unrecognized Column: 'File.Name'`, which says nothing about the cause. The usual cause is
+ * a sample enriched for a modification that the search was not told about: a phospho-enriched
+ * file searched without phosphorylation gave 0 precursors at 1% FDR (audit item R83).
+ *
+ * The count is read from `report.stats.tsv`, the per-file statistics DIA-NN writes beside its
+ * report (column `Precursors.Identified`; DIA-NN 1.8.1 and 2.3.0), because a parquet report
+ * cannot be counted with what the DIA-NN image has. Without that file, or that column, nothing
+ * is checked.
+ */
+def carafe_training_search_check_script() {
+    return """\
+if [[ -f report.stats.tsv ]] ; then
+    identified=\$(awk -F'\\t' 'NR == 1 { for (i = 1; i <= NF; i++) if (\$i == "Precursors.Identified") column = i; next }
+                                column { total += \$column }
+                                END { if (column) print total + 0 }' report.stats.tsv)
+    if [[ "\$identified" == "0" ]] ; then
+        echo "DIA-NN identified no precursor in the Carafe training files at 1% FDR (report.stats.tsv)," \\
+             "so Carafe has nothing to train on; it would stop with: Unrecognized Column: 'File.Name'." \\
+             "The usual cause is a sample enriched for a modification that this search was not given:" \\
+             "name it in modifications.variable (for phosphopeptide-enriched files, ['Phospho@STY'])." \\
+             "Otherwise check that the FASTA and the training files belong together." >&2
+        exit 1
+    fi
+fi
+"""
+}
+
 // Published under Carafe's results, beside the library it predicts from (DIANN_BUILD_LIB,
 // above), so that the DIA-NN results directory holds the main search only. It used to
 // publish to the top level of the DIA-NN results, where its diann.stdout and diann.stderr
@@ -344,6 +375,8 @@ process CARAFE_DIANN_SEARCH {
             echo "Missing DiaNN precursor report and/or speclib!" >&2
             exit 1
         fi
+
+        ${carafe_training_search_check_script()}
 
         ${generate_diann_output_file_stats_script(ms_files.toList(), output_report_name)}
         """

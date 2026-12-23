@@ -1,0 +1,5 @@
+tasks	CASCADIA_SEARCH	4
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True --pep-add-mod="Deamidated (NQ)" --pep-add-mod-variable=True
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_max_variable_mods: 1
+log-contains	nextflow_run_details.txt	Variable modifications: Oxidation@M, Deamidated@N, Deamidated@Q (at most 1 on one peptide)
+log-lacks	nextflow_run_details.txt	Modification options of DIA-NN

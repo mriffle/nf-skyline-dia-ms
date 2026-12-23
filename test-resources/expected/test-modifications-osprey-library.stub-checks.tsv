@@ -1,0 +1,6 @@
+tasks	OSPREY_PREDICT_LIBRARY	0
+tasks	OSPREY_SCORE	4
+log-lacks	osprey/logs/*score.stdout	--var-mod
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Methyl (K)" --pep-add-mod-variable=True --pep-add-mod="Trimethyl (R)" --pep-add-mod-variable=True
+log-lacks	nextflow_run_details.txt	Modification options of Osprey library prediction
+log-contains	nextflow_run_details.txt	Variable modifications: Methyl@K, Trimethyl@R (at most 1 on one peptide)

@@ -52,6 +52,28 @@ def skyline_associate_proteins_args(protein_parsimony, group_by_gene, group_prot
     return args.join(' ')
 }
 
+/**
+ * The shell functions that read a template's modification settings, for the script of
+ * SKYLINE_ADD_LIB. They are kept in a file of their own so that
+ * test-resources/check-template-modifications.sh can run them on saved templates: a stub run
+ * never opens a template. The text is pasted into the task script; the task is not handed
+ * the file.
+ */
+def skyline_template_modifications_script() {
+    // Without the file's own header: Nextflow prints the whole script of a task that fails.
+    return file("${moduleDir}/skyline_template_modifications.sh").readLines()
+        .findAll { !it.startsWith('#') }.join('\n')
+}
+
+// Makes the document: the template, with the modifications of modifications.fixed and
+// modifications.variable added, the FASTA and the spectral library. This is the only Skyline
+// step that is told about modifications; the later ones open the document it writes.
+//
+// Until 2026-12 it was given no modification, and with the default template (carbamidomethyl
+// C and nothing else) every library peptide with another modification was left out of the
+// document without a message: 4,105 of 4,448 precursors of a phospho search (audit item R81).
+// The options are Skyline's full modification names from the workflow's table
+// (modules/modifications.nf); see docs/source/modifications.rst.
 process SKYLINE_ADD_LIB {
     // The document this step writes (results.sky.zip) is not published (since 2026-12-09,
     // audit item R68): it is the template with the library added, the import step takes it
@@ -72,6 +94,15 @@ process SKYLINE_ADD_LIB {
         path skyline_template_zipfile, stageAs: 'template-document/*'
         path fasta
         path elib
+        // The modifications, from modifications.fixed and modifications.variable
+        // (skyline_modification_settings() in modules/modifications.nf): the --pep-add-mod
+        // options, the same list as lines for the check of the template, the most variable
+        // modifications on one peptide (0: leave the template's limit alone), and whether the
+        // template's own modifications are removed first.
+        val modification_args
+        val template_check_lines
+        val max_variable_mods
+        val clear_template_modifications
 
     output:
         path("results.sky.zip"), emit: skyline_zipfile
@@ -98,15 +129,43 @@ process SKYLINE_ADD_LIB {
     fi
     skyfile="\${sky_files[0]}"
 
+    ${skyline_template_modifications_script()}
+
+    : > skyline_add_library.stdout
+    : > skyline_add_library.stderr
+    if [ "${clear_template_modifications}" = true ]; then
+        # modifications.fixed is empty and this is the default template, which has
+        # carbamidomethyl C as a fixed modification: remove it. A call of its own, because
+        # --pep-clear-mods before --pep-add-mod in one call clears nothing, and after it
+        # clears what was just added (SkylineCmd 26.1.1.120).
+        wine SkylineCmd --in="\$skyfile" --pep-clear-mods --save \
+            > >(tee -a 'skyline_add_library.stdout') 2> >(tee -a 'skyline_add_library.stderr' >&2)
+    fi
+
+    # Stop when adding the modifications would put one into the document twice: the template
+    # has it under another name, or as fixed where it is asked for as variable.
+    cat > wanted_modifications.tsv <<'WANTED_MODIFICATIONS'
+${template_check_lines}
+WANTED_MODIFICATIONS
+    check_skyline_template_modifications "\$skyfile" wanted_modifications.tsv
+
+    # The document must allow as many variable modifications on a peptide as were searched,
+    # or Skyline drops the peptides that have more, without a message. Raised, never lowered.
+    max_variable_arg=''
+    if [ "${max_variable_mods}" -gt "\$(skyline_template_max_variable_mods "\$skyfile")" ]; then
+        max_variable_arg='--pep-max-variable-mods=${max_variable_mods}'
+    fi
+
     wine SkylineCmd \
         --in="\$skyfile" \
+        ${modification_args} \$max_variable_arg \
         --import-fasta="${fasta.name}" \
         --add-library-path="${elib.name}" \
         --out="results.sky" \
         --save \
         --share-zip="results.sky.zip" \
         --share-type="complete" \
-        > >(tee 'skyline_add_library.stdout') 2> >(tee 'skyline_add_library.stderr' >&2)
+        > >(tee -a 'skyline_add_library.stdout') 2> >(tee -a 'skyline_add_library.stderr' >&2)
 
     # parse Skyline version info
     wine SkylineCmd --version > version.txt
@@ -131,6 +190,8 @@ process SKYLINE_ADD_LIB {
     """
 
     stub:
+    def template_check_log = template_check_lines.toString().readLines().findAll { it }
+        .collect { "skyline_template_check: ${it.replace('\t', ' | ')}" }.join('\n')
     """
     # Skyline writes a new file here. If a staged input already had this name, a real run
     # would replace it and delete the file it links to, while touch would quietly pass,
@@ -140,7 +201,15 @@ process SKYLINE_ADD_LIB {
         exit 1
     fi
     touch "results.sky.zip"
-    touch "skyline_add_library.stderr" "skyline_add_library.stdout"
+    touch "skyline_add_library.stderr"
+    # What a real run would give Skyline for the modifications, for the stub expectations,
+    # and the lines a real run writes for the check of the template (a tab shown as " | ").
+    cat > skyline_add_library.stdout <<'STUB_LOG'
+skyline_modification_args: ${modification_args}
+skyline_max_variable_mods: ${max_variable_mods}
+skyline_clear_template_modifications: ${clear_template_modifications}
+${template_check_log}
+STUB_LOG
 
     echo "skyline_build=stub"     >  pwiz_versions.txt
     echo "skyline_version=stub"   >> pwiz_versions.txt

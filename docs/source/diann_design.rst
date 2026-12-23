@@ -726,8 +726,84 @@ enhancements.
   builder writes ``diann.fasta_digest_params`` into every DIA-NN configuration, so an existing
   file pins the value it was made with, and loading it into the new builder keeps it. To get
   the new default, add ``--max-pr-charge 3`` to that line yourself, or delete the line.
+* **The modification options are not part of this string any more** (December 2026). The
+  default used to hold ``--unimod4`` (carbamidomethylated cysteine); the workflow now writes
+  that option, and the options for variable modifications, itself, from the ``modifications.*``
+  parameters (:doc:`modifications`). A ``diann.fasta_digest_params`` that holds a modification
+  option stops the run at startup, with a message that names the option. That is the case for
+  every DIA-NN configuration made with the configuration builder before this change: delete
+  ``--unimod4`` from that line, or delete the line.
 * Resuming a run that was started before this change repeats library prediction and everything
   after it. With Carafe, that includes Carafe's own library, search and training.
+
+
+Modifications: which DIA-NN step is told, and site scoring
+==========================================================
+
+**What the workflow does.** The modifications are parameters of the workflow
+(``modifications.fixed``, ``modifications.variable``, ``modifications.max_variable``;
+:doc:`modifications`), and it writes DIA-NN's options from them:
+
+* **Library prediction** is given ``--unimod4`` for carbamidomethylated cysteine, one
+  ``--var-mod UniMod:<id>,<mass>,<sites>`` for each variable modification, and
+  ``--var-mods <most per peptide>``. With ``GG@K`` it also gets ``--no-cut-after-mod UniMod:121``.
+  These are what make modified precursors exist; nothing else does.
+* **Every search step** (calibration, both passes, library assembly, summary) is given the same
+  ``--var-mod`` options again when the DIA-NN image is version 2 or later and
+  ``diann.site_scoring`` is ``true`` (the default). With DIA-NN 1.8.1 the search steps are
+  given no modification option.
+* With DIA-NN 2 and ``diann.site_scoring = false`` the search steps are given no ``--var-mod``.
+  They are given one thing: ``--mod UniMod:<id>,<mass>`` for a modification whose name DIA-NN
+  does not know (methylation, which only a library of your own can hold), so that DIA-NN does
+  not report an unknown modification.
+* ``--monitor-mod`` is never given.
+* You may not write these options yourself, in ``diann.fasta_digest_params`` or in
+  ``diann.search_params``: the run stops at startup (:doc:`modifications`). The one exception
+  is ``--mod`` in ``diann.search_params``, for a library of your own with a modification that
+  is not in the workflow's table.
+
+**Why one option per modification.** *Ours:* DIA-NN ignores a second ``--var-mod`` with the same
+name, without a message (DIA-NN 1.8.1 and 2.3.0: acetyl on the protein N-terminus and, in a
+second option, on lysine gave the N-terminal one only). So the sites of one modification are
+joined in one option, ``STY``.
+
+**Why the search steps are told, with DIA-NN 2.** The *author's* documentation (README of the
+DIA-NN 2.3 time, "PTMs and peptidoforms"): "Essential: the variable modifications you are looking
+for must be specified as variable ... both when generating an in silico predicted library and
+also when analysing the raw data using any predicted or empirical library." Declaring them in a
+search step is what switches peptidoform scoring and site localization on in DIA-NN 2. *Ours:*
+without the options DIA-NN 2.3.0 still finds the modified precursors, because they are in the
+library, but it does not test where the modification sits, and it fills the confidence columns
+of its report with constants that read as certainty (``PTM.Site.Confidence`` 1 and
+``Peptidoform.Q.Value`` 0 in every row). With them it reported a fifth fewer phosphorylated
+precursors and nearly the same phosphopeptides (:doc:`modifications` has the numbers). The
+workflow makes this a parameter, on by default, because the cost is real and the choice is
+the user's.
+
+**Why not with DIA-NN 1.8.1.** *Ours*, on two files: ``--var-mod`` in the search steps of 1.8.1
+changed nothing (the final reports were the same but for the file path column). The option
+that does switch its modification scoring on, ``--monitor-mod``, changes how ``Global.Q.Value``
+is computed, which is the one column BlibBuild filters on when it makes the library for
+Skyline: of 8,921 spectra 1,108 were left, and no modified peptide. So with 1.8.1 nothing is
+added, and the workflow says at startup that site scoring needs a DIA-NN 2 image.
+
+**Why** ``--mod``. *Ours* (DIA-NN 2.3.0): a search step that is given a library with a
+modification name DIA-NN does not know, and is not told about it, prints "ERROR: below are the
+unknown modifications found in the library" and "disabling all algorithms that rely on library
+peptide fragmentation", and carries on with exit status 0. DIA-NN 1.8.1 says nothing.
+
+**What it means for you.**
+
+* Do not write modification options into ``diann.fasta_digest_params``: the run stops at
+  startup when it finds one there.
+* The predictor of DIA-NN knows carbamidomethylated cysteine, oxidized methionine,
+  phosphorylation of S, T and Y, GlyGly on lysine, deamidated N and Q and acetylation of the
+  protein N-terminus. *Ours:* for any other modification DIA-NN 1.8.1 leaves the peptides out
+  of the library with one warning line, and 2.3.0 predicts them as if they were unmodified
+  without a word, both with exit status 0. The workflow therefore refuses them at startup when
+  DIA-NN predicts the library.
+* DIA-NN 2 writes site tables (``report.phosphosites_90.tsv`` and others) beside its report
+  when it scores sites. The workflow does not collect them.
 
 
 Flags that may not be in ``diann.search_params``
@@ -746,7 +822,11 @@ it contains a flag that the workflow passes itself, or one that would break a st
   ``--temp``, ``--out``, ``--out-lib``, ``--cfg``;
 * flags for other kinds of DIA-NN job: ``--predictor``, ``--fasta-search``, ``--convert``;
 * flags that switch off an output a later step reads: ``--no-quant-files``,
-  ``--no-main-report``, ``--no-skyline``, ``--individual-reports``.
+  ``--no-main-report``, ``--no-skyline``, ``--individual-reports``;
+* the modification options, which the workflow writes from the ``modifications.*`` parameters
+  and ``diann.site_scoring``: ``--var-mod``, ``--var-mods``, ``--fixed-mod``, ``--unimod4``,
+  ``--unimod35``, ``--monitor-mod``. ``--mod``, which only declares the name and mass of a
+  modification, is allowed (:doc:`modifications`).
 
 The check compares whole words, and it is made only when ``search_engine`` is ``'diann'``.
 

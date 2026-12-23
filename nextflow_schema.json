@@ -109,6 +109,33 @@
       ],
       "hidden": true
     },
+    "modifications": {
+      "type": "object",
+      "properties": {
+        "fixed": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9>-]*@([A-Z]+|Protein_N-term|N-term(:[A-Z])?)$"
+          },
+          "default": ["Carbamidomethyl@C"]
+        },
+        "variable": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9>-]*@([A-Z]+|Protein_N-term|N-term(:[A-Z])?)$"
+          },
+          "default": []
+        },
+        "max_variable": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 1
+        }
+      }
+    },
     "search_engine": {
       "type": "string",
       "default": "encyclopedia",
@@ -210,18 +237,6 @@
         "use_gpu": {
           "type": "boolean",
           "default": false
-        },
-        "include_phosphorylation": {
-          "type": "boolean",
-          "default": false
-        },
-        "include_oxidized_methionine": {
-          "type": "boolean",
-          "default": false
-        },
-        "max_mod_option": {
-          "type": "string",
-          "default": "-maxVar 1"
         },
         "pdc_files": {
           "anyOf": [
@@ -445,7 +460,7 @@
         },
         "fasta_digest_params": {
           "type": "string",
-          "default": "--cut 'K*,R*,!*P' --unimod4 --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30"
+          "default": "--cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30"
         },
         "mass_acc": {
           "type": "number",
@@ -470,6 +485,10 @@
         "chrom_lib_scan_window": {
           "type": "integer",
           "minimum": 1
+        },
+        "site_scoring": {
+          "type": "boolean",
+          "default": true
         },
         "calibration_n_files": {
           "type": "integer",
@@ -525,7 +544,7 @@
       "properties": {
         "library_params": {
           "type": "string",
-          "default": "--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0"
+          "default": "--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3"
         },
         "training_params": {
           "type": "string",

@@ -21,6 +21,7 @@ Contents: [kinds of test](#1-kinds-of-test) ·
 | **Stub run** (`-stub-run`) | Nextflow and each process's `stub:` block, which only `touch`es files. No tool runs. | The parameters validate, the right branch is chosen, the channels join, the file names one step declares are the ones the next step expects, the startup checks fire, and the Panorama upload plan is what is expected. | Anything about a tool: whether it accepts its arguments, whether it writes the file the process declares, whether a name with a space survives. A wrong `script:` block passes every stub config. |
 | **Quoting check** (`test-resources/check-script-quoting.py`) | A static read of `modules/*.nf`. | That process scripts follow the two rules that keep input file names with spaces working (SPECIFICATION.md, "Input File Names"). | Any other mistake in a script. |
 | **Calibration-parser test** (`test-resources/check-calibration-parser.sh`) | The shell function that reads DIA-NN's log in `DIANN_CALIBRATE`, on saved logs of DIA-NN 1.8.1 and 2.3.0. | That the mass accuracies and scan window are read correctly, and that a file DIA-NN could not calibrate is recognized. | Logs of other DIA-NN versions or instruments (see [known gaps](#9-known-gaps)). |
+| **Template-modifications test** (`test-resources/check-template-modifications.sh`) | The shell functions of `SKYLINE_ADD_LIB` that read a Skyline template, on saved templates. | That the template's limit of variable modifications is read, and that a template which already has a requested modification under another name, or in the other state, is refused. | What SkylineCmd does with the options (see the `modification-probe` scenario). |
 | **Real run** | msconvert, DIA-NN, EncyclopeDIA, Cascadia, Carafe, Skyline and the rest, in their containers, on real data. | That each tool accepts what the script gives it and that the published documents and reports are right. | Scale, AWS Batch, SLURM, Panorama upload (see [known gaps](#9-known-gaps)). |
 
 The stub suite is the wiring test and the real runs are the only test of the scripts. Neither
@@ -91,6 +92,7 @@ passed. They are described in [section 6](#6-real-runs).
 | `OSPREY_*` (`OSPREY_PREDICT_LIBRARY`, `OSPREY_SCORE`, `OSPREY_FIRST_PASS_FDR`, `OSPREY_RESCORE`, `OSPREY_SECOND_PASS_FDR`) | `local + osprey`; add `vendor-raw` for Osprey reading the `.raw` files (the symlink workaround for Thermo's reader), `one-file` for a run list of one, `library-blib` for a library of the user's (no prediction, no `--decoys-in-library`), `carafe-raw` for the tuning of the prediction models on a training file (`OSPREY_PREDICT_TRAINING_LIBRARY`, `OSPREY_TUNE_MODEL`, and `OSPREY_PREDICT_LIBRARY` with a tuned model), and `carafe-raw + vendor-raw` for the tuning reading a `.raw` file; add `carafe-gpu` for the GPU image and its container options in those three steps. Run with `NFDIA_TEST_CPUS=16 NFDIA_TEST_MEMORY=16.GB`, or the machine caps cut the steps down |
 | `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` for the CPU image; `+ carafe-gpu` for the GPU image and the container's GPU options (minutes instead of 20 to 30, so use it when the machine has a GPU and the change is not about the CPU image); `+ carafe-gpu + skip-skyline + apptainer` for the Apptainer options. See [Carafe and GPUs](#carafe-and-gpus) |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
+| The modification options of any step (`modifications.fixed`, `modifications.variable`, `modifications.max_variable`, `diann.site_scoring`; `modules/modifications.nf`) | Run the default scenario of the branch as well, which must match the commit before: the options of a default run are the same as before, written by the workflow. Then, by what the change reaches: **Skyline** (`SKYLINE_ADD_LIB`): `modification-probe + modification-probe-all`, a minute, and the quantity table lists the modified peptides that reached the document. **DIA-NN prediction and search**: `phospho + modifications-oxphos`, once as it is and once `+ diann-2.3.0` (site scoring; `+ no-site-scoring` for the other half). **Carafe**: `phospho + carafe-phospho + carafe-gpu + modifications-oxphos-1`. **Osprey**: `phospho + osprey + carafe-gpu + modifications-oxphos-1`. A modification other than these two: a config of your own on `local`, with a small FASTA. The stub configs `test-modifications-*.config` check which options reach which command, not what the programs do with them. See [Modifications](#modifications) |
 | `SKYLINE_EXPORT_QUANT_REPORT`, `WRITE_QUANT_TABLES` (the quantity tables) | Every scenario that makes a document; `local no-search` is the quickest. `local-batches no-search` gives the second step two reports |
 | The options `SKYLINE_MERGE_RESULTS` gives Skyline for associating peptides with proteins or genes (`skyline.group_by_gene`, `skyline.protein_parsimony`, `skyline.group_proteins`) | `local + no-search + group-by-gene` for the gene option on its own; add `qc-report` to see that the QC step reads the document it is given. For any other combination, set the three parameters in a config of your own on top of `local + no-search` and keep `skyline.fasta` from `group-by-gene.config`: only that FASTA has proteins that share a gene name. The stub configs `test-skyline-group-by-gene.config` and `test-skyline-protein-association.config` check which options reach the command, not what Skyline does with them |
 | `SKYLINE_ANNOTATE_DOCUMENT`, `ANNOTATION_TSV_TO_CSV` | `local + metadata`, or `pdc` |
@@ -161,13 +163,15 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 81 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 41 negative
-cases that must fail with a given message (two of them must also *not* print or log a given
+`.github/workflows/push-stub-run.yml` is the suite: 100 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 71 negative
+cases that must fail with a given message (seven of them must print a second given line of
+it as well, two must also *not* print or log a given
 text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
 warning, and two checks that are scripts (the [resource-caps check](#the-resource-caps-check)
 and the [join check](#the-join-check)), all on Nextflow 24.10.5,
-25.10.4 and 26.04.6, plus the quoting check and the calibration-parser test. That is 383 jobs.
+25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test and the
+template-modifications test. That is 531 jobs (counted 2026-12-23).
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -191,7 +195,7 @@ Measured: 184 jobs, 0 failed, 8.9 minutes at 6 jobs at a time on an otherwise id
 machine (the suite as it was on 2026-11-27; the 193 jobs of 2026-11-28 took 9.6 minutes
 with a few other stub runs beside them); 16.4 minutes (the suite then had 181 jobs) while
 two real workflows were running beside it; 21.7 minutes for the 275 jobs of 2026-12-04, with
-one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow; 22.2 minutes for the 305 jobs of 2026-12-07 with nothing else running. One version alone takes about a third of that. A job that produces no result in
+one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow; 22.2 minutes for the 305 jobs of 2026-12-07 with nothing else running. 42.6 minutes for the 504 jobs of 2026-12-22 at 10 jobs at a time, beside three or four real workflows, and 26.5 minutes at 14 at a time beside one (another machine than the earlier figures: 64 threads); 49.6 minutes for the 531 jobs of 2026-12-23 at 8 at a time beside three or four real workflows (one job failed with `Index 16 out of bounds for length 15`, audit item R80, and passed when run again). One version alone takes about a third of that. A job that produces no result in
 15 minutes is counted as failed.
 
 **Before committing a tier 1 change or higher, run the whole suite, all three versions.**
@@ -207,6 +211,12 @@ Re-run the job before debugging it if you see one of these:
   the default Skyline template is fetched from GitHub at run time, in stub runs too. GitHub
   returned 504 for it for about 15 minutes on 2026-11-27 (audit item R19).
 
+- `class org.codehaus.groovy.reflection.CachedMethod cannot access a member of class
+  nextflow.processor.TaskRun with modifiers "private"`, as the error of a task that has not
+  started (`work-dir=null` in `.nextflow.log`): an error inside Nextflow. Seen once, on
+  25.10.4, in two processes of one job in the same millisecond, in a suite of 504 jobs beside
+  real workflows (2026-12-22, audit item R90). The job passed when it was run again.
+
 A negative job that prints a different error from the one it expects is not on this list, and
 re-running it proves nothing. That was a defect in the workflow once (audit item R20, fixed
 on 2026-11-28): a check inside a channel fired when a run was aborted at startup, and its
@@ -221,7 +231,10 @@ prevents it.
 
 - A new branch, option or regression case gets a config in `test-resources/` **and** an entry
   in the matrix in `push-stub-run.yml`; the suite script picks it up from there. Negative
-  cases go under `negative-stub-run` with the message they must print.
+  cases go under `negative-stub-run` with the message they must print (`expect`: one line or
+  part of one, because the check is a `grep` within lines). A case may name a second fragment
+  that must be printed as well (`also`), for a message whose first line does not show what
+  the case is about, and a text that must not appear (`reject`).
 - A config that uploads to Panorama needs an expected manifest. Generate it, then read it:
 
   ```bash
@@ -259,6 +272,18 @@ One check per line, tab-separated (the script's header describes each kind):
 | `script-contains` / `script-lacks  <process>  <text>` | the rendered stub script (`work/<hash>/.command.sh`) of every task, or of none, contains the text |
 | `log-contains` / `log-lacks  <glob>  <text>` | every published file matching the glob, or none, contains the text |
 | `file` / `no-file  <glob>` | a published file matches the glob, or none does |
+
+The modification options have the same kind of stub log: `lib_build_params: …` in the stub
+of `DIANN_BUILD_LIB`, `carafe_modification_options: …` in that of `CARAFE`, `library_params: …`
+in those of Osprey's three prediction steps, and in that of `SKYLINE_ADD_LIB` three lines,
+`skyline_modification_args: …`, `skyline_max_variable_mods: …` and
+`skyline_clear_template_modifications: …`, and one `skyline_template_check: …` line per
+modification: what a real run writes for the check of the template, with ` | ` in place of
+each tab (`skyline_template_check: Acetyl (N-term) |  | N | true | 42.010565`). That line is the
+only automated test of the format `skyline_template_check_lines()` writes; the
+template-modifications test below uses lines written by hand. The lines the workflow logs at startup are also in
+`nextflow_run_details.txt` (`Modification options of Carafe: …`). The `test-modifications-*`
+configs check them, one config per search engine and library source.
 
 What makes the text checks possible: **every DIA-NN stub writes the parameter string it was
 given into its stub log** (`diann_params: --qvalue 0.01 --mass-acc 15 …`). A new DIA-NN
@@ -317,6 +342,29 @@ It runs the log parser of `DIANN_CALIBRATE` (`modules/diann_calibration_parser.s
 saved logs in `test-resources/diann-logs/` and takes a second. Run it after touching the
 parser. When DIA-NN's log wording is checked for another version or instrument, add that log
 there and a line to the script.
+
+### The template-modifications test
+
+```bash
+test-resources/check-template-modifications.sh
+```
+
+It runs the two shell functions that `SKYLINE_ADD_LIB` pastes into its script
+(`modules/skyline_template_modifications.sh`) on the templates in
+`test-resources/skyline-templates/` and takes a second: the most variable modifications a
+template allows, and whether adding the requested modifications would put one into the document
+twice (the template has it under another name, or as fixed where it is asked for as variable).
+Run it after touching that file, and run it once in the ProteoWizard image when you change
+the `awk` program, whose `awk` is the one a task uses (mawk 1.3.4 there):
+
+```bash
+docker run --rm -v "$PWD":"$PWD" -w "$PWD" --entrypoint bash \
+    quay.io/protio/pwiz-skyline-i-agree-to-the-vendor-licenses:3.0.26120-bb3c999-fixed \
+    test-resources/check-template-modifications.sh
+```
+
+What SkylineCmd does with a template and the options is not tested here; that was established
+with real runs ([Modifications](#modifications)).
 
 ### The resource-caps check
 
@@ -416,6 +464,7 @@ Everything for real runs is in `test-resources/real-runs/`:
 | `run-case.sh` | runs one case in a "lane" and files its results |
 | `summarize-run.sh` | reduces a run to small text files (called by `run-case.sh`) |
 | `compare-runs.sh` | compares two summaries |
+| `modified-precursors.py` | counts the modified precursors of a run in the library handed to Skyline and in the document, or compares two runs by their precursors ([Modifications](#modifications)) |
 
 ### The test cache
 
@@ -428,6 +477,8 @@ $NFDIA_TEST_HOME/
   IMAGES.*.tsv         the container images pulled, with digests
   data/                inputs: fasta/ skyr/ metadata/ raw/ raw-batches/ lib/ mzml/ mzml-short/ mzml-dotted/ bruker-synthetic/
                        and, only after `test-data.sh bruker`, bruker-real/
+                       and, not built by test-data.sh (each has a README.md and its own SHA256SUMS):
+                       phospho/ (phosphopeptide-enriched runs), modification-probe/ (a hand-made library)
   bruker-pdc-metadata.tsv   written by `test-data.sh bruker-serve` for the bruker-pdc scenario
   nf-cache/panorama/   the workflow's download cache (panorama_cache_directory)
   nf-cache/mzml/       the workflow's mzML cache (mzml_cache_directory)
@@ -499,6 +550,9 @@ alone is 9.3 GB and the Carafe GPU image 6.8 GB, so use `images core` unless you
 | The same run under a second name (`C1DIA_copy_Slot1-1_1_3175.d.zip`) | made by `test-data.sh bruker` from the archive above, because a DIA-NN search needs two files. The two "replicates" are therefore identical | 1.52 GB | not fixed |
 | Narrow-window (GPF) and wide-window raw files, human CSF, Exploris 480 | Panorama Public, project "MacCoss - Stellar highly multiplex fluid assays" (ProteomeXchange PXD065471). Folders `…/%40files/RawFiles/Exploris_CSF_GPF_DIA/` (6 files) and `…/Exploris_CSF_DIA_MMCC/` (the 3 `_N01_` files). Full URLs are in `scenarios/gpf.config`; the workflow downloads them. | 2.30 GB + 1.52 GB | sizes below |
 | Chromatogram library of that project (`Exp_CSF_GPF_A.elib`) | same project, `…/RawFiles/DBsearchFiles/`; downloaded by the workflow in `gpf-encyclopedia` | 33.8 MB | |
+| Four phosphopeptide-enriched HeLa runs, Ti-IMAC, Q Exactive HF-X, 15 minute gradient (`data/phospho/*.raw`, and `data/phospho/mzml/*.mzML`), for the `phospho` scenario | PRIDE project [PXD014525](https://www.ebi.ac.uk/pride/archive/projects/PXD014525), `https://ftp.pride.ebi.ac.uk/pride/data/archive/2020/05/PXD014525/` (no login). **Not fetched by `test-data.sh`**: `data/phospho/README.md` has the commands (the server cut long transfers short on 2026-12-21; a ranged download took 36 minutes), what each run is, and the acquisition. The mzML files were made with the workflow's msconvert call and `msconvert.do_demultiplex = false`: with the default the conversion stops on these files (audit item R89). The scenario uses three of the four; `Honly_ind_01` is a weak injection | 3.0 GB raw, 1.1 GB mzML | `data/phospho/SHA256SUMS` (PRIDE publishes no checksums for the project; the sizes matched the server's). Not in `MANIFEST.sha256`, so `test-data.sh verify` lists these files as unknown |
+| The authors' identifications of those runs (`data/phospho/reference/*.tsv`): a second opinion on which phosphopeptides are there, not ground truth | rows of two Spectronaut 13 reports of the same PRIDE project, cut down to these runs (`data/phospho/README.md`) | 12 MB | the same `SHA256SUMS` |
+| A hand-made library with one peptide per modification of the workflow's table, and its FASTA (`data/modification-probe/probe.blib`, `probe.fasta`), for the `modification-probe` scenario | written by a script that is beside it (`gen_probe_lib.py`) and BlibBuild; theoretical spectra, one made-up protein. `data/modification-probe/README.md` lists the 36 entries and which of them can reach a document | 0.1 MB | `data/modification-probe/SHA256SUMS`; not in `MANIFEST.sha256` |
 | Default Skyline template | `resources/template.sky.zip` in this repository, fetched by the workflow from GitHub `main` at run time | 9 kB | |
 
 PDC files (`pdc.n_raw_files = 3` takes the first three of the study's 84; a study's file list
@@ -698,6 +752,11 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 | `local osprey carafe-raw` (`+ vendor-raw`) | Osprey tuning its prediction models on one `.raw` file, which is also quantified: `OSPREY_PREDICT_TRAINING_LIBRARY`, `OSPREY_TUNE_MODEL`, then the prediction with the tuned model and the search as above. The Carafe step does not run. Same CPU and memory settings. | 19 min cold with the mzML cached, 28 tasks; the steps before the search 5.4, 4.7 and 3.1 min (2026-12-16) | `osprey/osprey.model.zip`; `osprey-tune-model.stderr` has `NCE 31` and `Orbitrap Exploris 480`; 1,148 proteins, 8,262 peptides, 8,979 precursors (before `OMP_NUM_THREADS` was set, 1,111 / 8,150 / 8,851 and `+ vendor-raw` 1,085 / 8,077 / 8,775), to be compared with a tolerance of about 2% |
 | `local osprey carafe-raw carafe-gpu` (or without `carafe-raw`) | The same on a GPU: the two predictions and the tuning in `images.osprey_gpu` with Docker's `--gpus all`, the search steps in `images.osprey`. | 17 min cold with the mzML cached (12 without `carafe-raw`), 28 tasks (2026-12-16, RTX 4090) | `Predicting on the GPU` in the `.stderr` of the three steps, and no `carafe.use_gpu is true, but Osprey ...` warning; 1,144 proteins, 8,443 peptides, 9,186 precursors (without `carafe-raw` 1,071 / 7,580 / 8,231), to be compared with a tolerance of 2 to 3%. To see the warning, give the three processes a `containerOptions` without `--gpus all` (`osprey-dev/gpu-check/no-gpu.config` in the test cache) |
 | `local carafe-raw carafe-gpu` | Carafe with a `.raw` file in a directory, converted by msconvert (from the mzML cache here). | 11 min (2026-12-16) | The same Carafe library, byte for byte, and the same document counts as `local carafe carafe-gpu`: 1,426 proteins, 11,544 precursors |
+| `modification-probe` (`+ modification-probe-all`) | Skyline alone with a hand-made library that has a peptide for each modification of the workflow's table but two (no trimethyl R, no pyro-Glu from E): `SKYLINE_ADD_LIB` adding the modifications of `modifications.*` to the default template. | 42 to 59 s (2026-12-22 and 23) | With the file alone: `final.sky.zip` with 9 peptides, the ones that need no modification. With `modification-probe-all`: 29 peptides and 30 precursors, among them `K[+114]`, `K[+14]`, `K[+28]`, `K[+42]`, `N[+1]`, `Q[+1]`, `M[+42]`, `Q[+42]`, `Q[-17]`, `R[+14]`, `R[+28]`, `S[+80]`, `T[+80]`, `Y[+80]` and `M[+16]` (`modified-precursors.py`, or the fourth column of `quant_tables/skyline_precursors_unnormalized.tsv`). See [Modifications](#modifications) for what never reaches the document and for the other settings that were run |
+| `phospho modifications-oxphos` (`+ diann-2.3.0`, `+ no-site-scoring`) | A search for modifications in data that has them: DIA-NN predicts a library with oxidized M and phospho S/T/Y (5.1 million precursors for the quarter FASTA), calibrates, searches, and Skyline is given the same modifications. With `diann-2.3.0` every search step is given them too (site scoring). | 109 min with DIA-NN 1.8.1 (prediction 40 min, each calibration 31 to 40 min, each first-pass search 22 to 25 min); 71 min with 2.3.0 and `no-site-scoring` (prediction 37 min, calibration 13 to 20 min, first pass 8 to 11 min). All on 4 CPUs per task beside three other workflows (2026-12-22); the DIA-NN 1.8.1 calibration and first-pass tasks peaked at 10 GB, the cap of `machine.config` | `final.sky.zip` with the three replicates. DIA-NN 2.3.0 and `no-site-scoring`: 4,448 precursors in `final_diann_lib.blib`, 4,074 of them phosphorylated, and the same 4,448 in the document (927 proteins, 4,104 peptides by `documents.txt`, which counts a peptide once per protein). DIA-NN 2.3.0 with site scoring (the default): 3,626 precursors, 3,266 phosphorylated, the same in the document (934 proteins, 3,356 peptides); `diann.stdout` has `The following variable modifications will be localised: UniMod:35 UniMod:21`; 46 min in the lane that had predicted the library. DIA-NN 1.8.1: 4,018 precursors, 3,647 phosphorylated, the same in the document (919 proteins, 3,684 peptides), and the startup note that site scoring needs DIA-NN 2. Each of the three equals, byte for byte in the predicted library and in DIA-NN's report, a run of the commit before with the options written by hand and a hand-made template. Before 2026-12 the same search with the default template left 343 precursors in the document, none modified (audit item R81) |
+| `phospho carafe-phospho carafe-gpu modifications-oxphos-1` | Carafe trained on a phosphopeptide-enriched file, in phosphorylation mode; the library of its training search is predicted with the modifications, and with DIA-NN 2 the training search itself is given them as well. | 74 min with DIA-NN 1.8.1 on 4 CPUs per task (training library 19 min, training search 18 min, Carafe 7 min on the GPU, each calibration 15 min, each first-pass search 9 min); 54 min with `+ diann-2.3.0` (2026-12-22) | DIA-NN 1.8.1: 1,622 training rows in `carafe.stdout`; `carafe_spectral_library.tsv` with 36.8 million lines; 4,422 precursors in `final_diann_lib.blib` (4,068 phosphorylated) and 4,064 in the document (1,035 proteins, 3,701 peptides); the 358 others are Carafe's charge 4, cuts before proline and protein starts, not modifications. A run of the commit before with the same options written by hand (training library and Carafe both at most 1) `MATCH`es, with a byte-identical Carafe library and DIA-NN report. With `+ diann-2.3.0`: the training search is given the modifications too, `carafe.stdout` has 1,921 valid rows and `Total matches with PTM site low confidence:651`, and the result has 3,779 precursors (3,469 phosphorylated), 3,481 of them in the document. Without the modification modifier the run **stops** in `carafe:DIANN_SEARCH` after about 25 minutes, with `DIA-NN identified no precursor in the Carafe training files` (audit item R83) |
+| `phospho carafe-phospho carafe-gpu modifications-oxphos-1` and a config with `search_engine = 'encyclopedia'` | EncyclopeDIA searching a Carafe library with phosphorylation: `ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB` with its rename of Carafe's phospho names, three searches, the combined `.elib`. Needs `NFDIA_TEST_CPUS=16 NFDIA_TEST_MEMORY=32.GB`. | 107 min in a lane that had run the scenario above, of which the searches 85 min (2026-12-22) | `final.sky.zip` holding `wide-combined-results.elib`: 6,273 precursors in the library, 6,011 phosphorylated; 5,705 in the document (932 proteins, 5,856 peptides). `encyclopedia/convert-carafe/carafe_spectral_library.dlib` from 2,461,459 entries, none with `[+0.0]` |
+| `phospho osprey carafe-gpu modifications-oxphos-1` | Osprey predicting a library with oxidized M and phospho S/T/Y. Needs `NFDIA_TEST_CPUS=16 NFDIA_TEST_MEMORY=16.GB`. | 25 min on a GPU with nothing else on it (2026-12-22): prediction 10 min and 8.9 GB, scoring 6 to 7 min and up to 10.6 GB per file | `final.sky.zip` holding `osprey.blib`: 2,987 precursors, 2,785 phosphorylated, all of them in the document (753 proteins, 2,778 peptides). `osprey.predicted.blib` has 4,541,219 entries. A run of the commit before with `--fix-mod 1 --var-mod 2,7,8,9 --max-var 1` written into `osprey.library_params` and a hand-made template had the same predicted entries and 2,990 precursors, 2,965 of them the same: Osprey is not exactly reproducible, so compare with a tolerance of about 1% |
 | `cascadia cascadia-gpu` | Cascadia de novo search of two four-minute files, scan-number fix, `.blib`, FASTA. | 8 min with a GPU (3.7 min per file) | `final.sky.zip` holding `lib.blib`; a few dozen peptides (26 here) |
 | `panorama-public` | The two Panorama Public steps on one MS file (316 MB), then stop. | 24 s with its mzML already cached | one mzML published; the `.raw` in `nf-cache/scratch-panorama-public` (delete it afterwards) |
 | `gpf` | Real narrow-window data from Panorama Public: both public Panorama steps, msconvert with demultiplexing, the DIA-NN narrow-window (subset library) search, then the wide files. | 20 min cold before the DIA-NN restructuring of 2026-12, of which 1 min download (3.8 GB) and about 10 min conversion; 8 to 12 min with the downloads and mzML cached (36 tasks then, 8 of them calibration) | `final.sky.zip` with three `…MMCC_N01_…` replicates; `diann/subset_library/subset_library.tsv.speclib` |
@@ -706,6 +765,135 @@ here. "Warm" is the time in a lane that has already run `local` or `pdc`.
 
 Notes on these:
 
+- <a id="modifications"></a>**Modifications.** What the runs of 2026-12-22 showed, and how to
+  repeat them (the configs and logs of those runs are in the test cache,
+  `ptm-dev/impl/`; the research before them in the folders beside it):
+  - **Count with `modified-precursors.py`.** `compare-runs.sh` compares documents and
+    reports; it does not say which precursors are modified or where they were lost.
+    `test-resources/real-runs/modified-precursors.py <case>...` counts the precursors of each
+    modification in the library handed to Skyline and in the document, and
+    `--compare <case A> <case B>` says how many precursors two runs share in each. A
+    modification that is in the library and not in the document was dropped by Skyline.
+  - **A default run must match the commit before.** The options of a run without variable
+    modifications are the ones it had, now written by the workflow, so `local`,
+    `local diann-2.3.0`, `local osprey` and `local no-search` are compared with the commit
+    before and must `MATCH`. They did, and the predicted libraries were byte-identical (DIA-NN)
+    or held the same 1,163,900 entries (Osprey). (The options are the same in substance, not
+    in text: DIA-NN's `--unimod4` moved to the end of the string, and Osprey is given
+    `--max-var 1` beside `--var-mod 0`.) Carafe is the exception by design: its default
+    library lost its oxidized methionine (audit item R82), 2,554,744 of 10,124,654 lines, the
+    rest being the same precursors; the document went from 11,006 distinct precursors to
+    10,972, 10,785 of them in both.
+  - **Which runs the numbers of the scenario table are from.** The phospho rows were first
+    run on 2026-12-22 with configs of the test cache that say the same as the scenario files
+    (`ptm-dev/e2e/configs/phospho-data.config`, `ptm-dev/impl/configs/`; cases `ptm2-*`,
+    `ptm3-*`, `ptm4-osp-oxphos1`), while the scenario files were being written. On 2026-12-23
+    each was run again from the final tree with the scenario files themselves, which select
+    the three files with `quant_spectra_regex` (`ptm5-phospho-d181`, `-d230-noscore`,
+    `-d230-sitescore`, `-carafe`, `-osprey`): every one `MATCH`ed its run of the day before,
+    with the predicted library, DIA-NN's report, Carafe's library and both quantity tables
+    byte-identical, and with Osprey the same 2,987 precursors. Times on 4 CPUs per task, three
+    or four workflows at once and the stub suite beside them: 99 min (DIA-NN 1.8.1), 72 min
+    (2.3.0, `no-site-scoring`), 35 min (2.3.0 with site scoring, in the lane that had the
+    library), 73 min (Carafe), 32 min (Osprey, 16 CPUs).
+  - **A run with modifications is compared with a run of the commit before that has the same
+    options written by hand** (in `diann.fasta_digest_params`, `diann.search_params` or
+    `osprey.library_params`, with a Skyline template to which the modifications were added by
+    hand, `ptm-dev/e2e/`). The commit before the parameters is `0502902`; its option strings
+    still take modification options, the working tree's refuse them.
+  - **The four-minute mzML files cannot be used for this.** DIA-NN 2.3.0 crashes on them (exit
+    139) and DIA-NN 1.8.1 finds next to nothing in them. Use whole files.
+  - **`modification-probe` is the quick test of the Skyline step.** Run with the settings of
+    the table below (2026-12-22, each under a minute):
+
+    | `modifications.*` | In the document |
+    |---|---|
+    | defaults | 9 peptides: the unmodified ones and `LC[+57]DESPEPTIDER` |
+    | `variable = ['Oxidation@M', 'Phospho@STY']`, `max_variable = 3` | 16 peptides; not the one with four variable modifications |
+    | the same with `max_variable = 4` (above the template's 3) | 17 peptides: that one as well |
+    | `modification-probe-all` | 29 peptides, 30 precursors: every modification the library has a peptide for |
+    | `fixed = []`, `variable = ['Trimethyl@KR']` | 11 peptides: `LCDESPEPTIDER` with a free cysteine and not `LC[+57]…`; the log has `"Carbamidomethyl (C)" was removed` |
+
+    Three things to know when reading such a document: the library's trimethyl K entry enters
+    as acetyl K when only `Acetyl@K` is asked for, and the other way round (both are `K[+42.0]`
+    in a `.blib`); `Acetyl (N-term)` also takes a library peptide that is acetylated on a
+    first residue inside a protein; and the library has no peptide with trimethyl R or with
+    pyro-Glu from E, so for `Trimethyl@R` and `Glu->pyro-Glu@N-term:E` these runs show only that
+    SkylineCmd takes the name (`"Trimethyl (R)" was added` in its log).
+
+    All five rows were run again on 2026-12-23 from the final tree, in a launch directory of
+    their own (`ptm5-probe-*`), and each `MATCH`ed the run of the day before. That matters for
+    the Skyline step: a lane that has run it keeps its result when only the pasted template
+    functions change (SPECIFICATION.md, "What a resumed run repeats"), which is how the last
+    run of 2026-12-22 came to take `SKYLINE_ADD_LIB` from the cache.
+  - **`Acetyl@Protein_N-term` beside `Trimethyl@K` or `Trimethyl@R` doubles a peptide** (run on
+    2026-12-23, `ptm5-probe-nterm-trimethyl`; library and configs in
+    `ptm-dev/impl/probe-nterm-trimethyl/` and `ptm-dev/impl/configs/`). A library made like
+    the probe library, with peptides that start with a trimethylated K and R: with the three
+    modifications asked for, `K[+42]SVELDAHWTFR` and `R[+42]TFDGVLEAHIPK` were in the document
+    twice each, once as `Acetyl (N-term)` and once as `Trimethyl (K)` or `(R)`, and
+    `WRITE_QUANT_TABLES` stopped on the second (`The report lists this precursor twice under
+    one protein with different areas`). With the two trimethylations alone each was in it
+    once. The pair is refused at startup since then, so this run cannot be repeated with the
+    workflow as it is; `Acetyl@Protein_N-term` with `Acetyl@K` is allowed and gives one peptide
+    (`K[+42]…` in the two small runs below).
+  - **A template of the user's.** `local no-search` with `modifications-oxphos` and a
+    template that already has the three modifications under Skyline's names gave the document
+    of the default template (run again from the final tree on 2026-12-23, with the other
+    Skyline-only cases: the default template given as the user's, no fixed modification, and
+    the template with other names; each as the day before). A template with "My phospho (STY)" stopped the run in
+    `SKYLINE_ADD_LIB` (three attempts, the step has `error_retry`) with `The Skyline template
+    already has the modification "My phospho (STY)" (STY, +79.9663), and the workflow was asked
+    to add "Phospho (ST)"`. Both templates are in the test cache (`ptm-dev/e2e/template/`,
+    `ptm-dev/skyline/template-custom/`); `test-resources/skyline-templates/` has their `.sky`
+    files for the template-modifications test.
+  - **Adding a modification that the library does not use** leaves the reports and the
+    document's contents as they were and adds one entry to the document's audit log, so
+    `compare-runs.sh` answers `MISMATCH` on the count of audit entries alone.
+  - **The other modifications**, on the three CPTAC files with every fourth protein of the
+    quarter FASTA (1,277 proteins; a config of your own on `local`, see
+    `ptm-dev/impl/configs/`): with `['GG@K', 'Deamidated@NQ', 'Acetyl@Protein_N-term']`,
+    DIA-NN 1.8.1 gave 2,312 precursors (GG 4, deamidated 48, N-terminal acetyl 4) and DIA-NN
+    2.3.0 2,112 (2, 42, 5), every one of them in the document, and 2.3.0 logged `The following
+    variable modifications will be localised: UniMod:121 UniMod:7 UniMod:1`. Osprey, with
+    `Acetyl@K` and `Gln->pyro-Glu@N-term:Q` as well: 1,641 precursors (GG 11, deamidated 147,
+    N-terminal acetyl 4, acetyl K 1, pyro-Glu 18), all in the document. Of the 645,463 decoys of
+    that Osprey library 98.7% were paired with a target; 9,812 targets (the N-terminal acetyl
+    and pyro-Glu forms) had no decoy. What that does to the false discovery rate of those
+    peptides was not measured: it needs an entrapment search.
+    Carafe on a GPU with DIA-NN 1.8.1, with `Acetyl@K` as well: Carafe was given `-varMod
+    3,4,5,6,10 -mode general`, the library of its training search was predicted with
+    `--var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n'` (no GG, no acetyl K; the
+    training search itself is given no modification option with DIA-NN 1.8.1), and the library
+    handed to Skyline had 2,814
+    precursors (GG 3, deamidated 57, N-terminal acetyl 32, acetyl K 2), of which 2,581 were in
+    the document. The 233 that were not: 80 of charge 4, 117 cut before proline (audit item
+    R91), 35 from a protein start without its first methionine, and one other. Among them are
+    26 of the 32 N-terminal acetyls, all on such a protein start, which Skyline cannot make
+    from a FASTA; the six that keep their methionine are in the document. 14 min.
+  - **`Carbamidomethyl@C` as a variable modification** (`modifications.fixed = []`,
+    `modifications.variable = ['Carbamidomethyl@C', 'Oxidation@M']`; 2026-12-23, the same
+    files and FASTA, `ptm5-small-cam-*`). Every program took it, and every precursor of a
+    DIA-NN or Osprey result was in the document, those with a free cysteine included:
+
+    | Program | Options | Precursors in the library handed to Skyline | with carbamidomethyl C | with a free C | In the document |
+    |---|---|---|---|---|---|
+    | DIA-NN 1.8.1 | prediction `--var-mod UniMod:4,57.021464,C --var-mod UniMod:35,15.994915,M --var-mods 1`, no `--unimod4` | 2,203 | 372 | 3 | 2,203 |
+    | DIA-NN 2.3.0 | the same, and the two `--var-mod` options in the search steps | 2,148 | 381 | 2 | 2,148 |
+    | Osprey | `--fix-mod 0 --var-mod 1,2 --max-var 1` | 1,517 | 273 | 2 | 1,517 |
+    | Carafe, DIA-NN 1.8.1 | `-fixMod 0 -varMod 1,2 -maxVar 1 -mode general`; training library as DIA-NN 1.8.1 above | 2,553 | 438 | not counted | 2,379 (the others are Carafe's charge 4, proline cuts and protein starts) |
+
+    Skyline's log has `"Carbamidomethyl (C)" was removed` (the default template cleared) and
+    then the modification added as a variable one. 5 to 8 minutes each.
+  - **A library of the user's with methylation, DIA-NN 2.3.0.** A parquet library with
+    methylated and dimethylated entries (`ptm-dev/impl/methyl-library/`; the entries are not
+    real identifications) and `modifications.variable = ['Methyl@KR', 'Dimethyl@KR']`: with
+    site scoring the search steps got `--var-mod UniMod:34,14.015650,KR --var-mod
+    UniMod:36,28.031300,KR` and logged both as localised; with `no-site-scoring` they got
+    `--mod UniMod:34,14.015650 --mod UniMod:36,28.031300` and logged `added to the list of
+    recognised modifications`; neither run logged an unknown modification. No methylated
+    peptide was identified, as expected of made-up entries, so a methylated peptide going
+    through DIA-NN into a document has not been seen.
 - <a id="carafe-and-gpus"></a>**Carafe and GPUs.** What the three Carafe scenarios showed on
   2026-12-04 (RTX 4090, WSL2, Docker Desktop, Apptainer 1.4.5), all with
   `diann-tolerances-pdc-181`:
@@ -1022,7 +1210,15 @@ What cannot be tested with this guide, and what each would take:
 | Real runs on Nextflow 24.10 and 26.04 beyond the `local` scenario | `local` matched on all three versions; nothing else was run on the other two. | `NXF_VER=… run-case.sh …` for the scenario in question. |
 | Scale | Three files per run. Run time, scratch use and the memory directives (several are capped by `resourceLimits` here) are untested at hundreds of files. | A real project run by the maintainer. |
 | Full-length Cascadia files | 44 minutes each with a GPU. | Time. |
-| An EncyclopeDIA search of a Carafe phospho library (`carafe.include_phosphorylation` with `search_engine = 'encyclopedia'`) | Only the conversion was checked, by hand on a library Carafe made in phospho mode from the cached Carafe input (80 minutes): 2,309,510 precursors, the phospho masses right. A search of a library that size would take hours per file here, and the test data has no phosphopeptides to find. | A phospho-enriched dataset and a run of `local carafe carafe-encyclopedia` with the option set. |
+| An EncyclopeDIA search of a Carafe phospho library at scale | Run once, on 2026-12-22 (`phospho carafe-phospho carafe-gpu modifications-oxphos-1` with `search_engine = 'encyclopedia'`, caps of 16 CPUs and 32 GB per task, of which a search took 8 threads and 16 GB): the conversion took 5 min and 15 GB for 2,461,459 entries, each of the three searches 76 to 85 min and 17 GB, the combined library 8 min and 23 GB. The result had 6,273 precursors, 6,011 of them phosphorylated, and 5,705 were in the document; the 568 others are Carafe's charge 4, cuts before proline and protein starts. Not run: a whole proteome, where the library would be four times the size, and the default caps of 12 GB. | A run with the full FASTA on a machine with the memory. |
+| Modifications with Cascadia, and with real Bruker data | The modification parameters were run with DIA-NN, Carafe, Osprey, EncyclopeDIA (a Carafe library) and Skyline alone. With Cascadia only the startup check exists and no run was made with a variable modification asked for (its library step has defects of its own, audit items R84 to R86). No Bruker run was made with a modification. | `cascadia cascadia-gpu` with `modifications.variable = ['Oxidation@M']`; `bruker-pdc diann-2.3.0` with a modification. |
+| The false discovery rate of peptides that Osprey searches without a paired decoy (`Acetyl@Protein_N-term`, pyro-Glu) | Osprey's log says how many targets have no decoy (9,812 of 646,835 in one library); what that does to their error rate was not measured. | An entrapment search with those modifications (the Osprey work has the method, `osprey-dev/` in the test cache). |
+| A methylated peptide going through DIA-NN into a document; `Glu->pyro-Glu@N-term:E` and `Trimethyl@R` in a search | DIA-NN 2.3.0 took the options for a library of the user's with methylated entries, but those entries were made up and none was identified. SkylineCmd took the names `Glu->pyro-Glu (N-term E)` and `Trimethyl (R)`, but the hand-made library (`modification-probe`) has no peptide with either, so neither has been seen in a document; methyl and dimethyl K and R have. No search was run with the two others. | A real library with methylated peptides and data that has them. |
+| Parts of the modification checks that no stub job reaches | Found by breaking the code on purpose (2026-12-22): the startup note that site scoring needs DIA-NN 2 goes to the console only, and no expectation reads the console of a run that succeeds; the parser's own messages for a badly written entry and the workflow's own check of `modifications.max_variable` cannot be reached, because the schema stops both first; the shell text that stops `CARAFE_DIANN_SEARCH` when DIA-NN found nothing is tested by one real run only (`ptm3-carafe-phos-nomods`). | A kind of positive job that must print a given line; a script test of the training-search check on saved `report.stats.tsv` files, like the calibration-parser test. |
+| A Skyline template of the user's without carbamidomethyl C in a default run; a template of the user's with `modifications.fixed = []` | Read from the code and from what SkylineCmd did in other runs, not run: the first is given carbamidomethyl C as a fixed modification (peptides of a library with a free cysteine would then leave the document), the second is left as it is. The stub config `test-modifications-osprey-template-fixed-none.config` shows only that the template is not cleared. | `local no-search` with such a template, a minute each. |
+| More than seven variable modifications with DIA-NN 2 and site scoring | DIA-NN 2.3.0 says `Only 7 modifications can be localised` (seen in the research, with options written by hand). With the workflow's table that needs a library of the user's with the methylations; not run, not checked at startup. | A run with the methylated test library and eight modifications. |
+| What Carafe does with a modification option given twice | The workflow's options come before `carafe.cli_options`, and the startup check refuses `-varMod` and the others there in every spelling Carafe's parser takes, so this can no longer be reached from a config. Which of two it would use was read (Apache Commons CLI returns the first), not run. | Not needed while the check stands. |
+| `diann.site_scoring` on anything but phosphopeptide-enriched Orbitrap data; a site-scoring search on DIA-NN newer than 2.3.0 | The numbers are from one data set (the phospho files), DIA-NN 2.3.0; on the CPTAC files only that the options are taken was looked at. The 2.8 README no longer describes the options the same way; not checked. | A run with the newer image. |
 | Ways of launching a run other than CI's: no `-c` file, a `nextflow.config` in the launch directory, a user-wide `$NXF_HOME/config` | Every stub job runs from the workflow directory with two `-c` files. Which config file is uploaded depends on this (SPECIFICATION.md, "The uploaded config file"); it was checked by hand on 2026-11-28. | A job kind, in the CI file and in `run-stub-suite.py`, that launches from another directory. |
 | Slack delivery, completion email | The stub jobs prove only that a Slack failure never fails a run. | A webhook in a test channel; an SMTP account. |
 | PDC options: `pdc.gene_level_data`, `carafe.pdc_files`, `carafe.pdc_n_files`, `pdc.s3_download`, `pdc.metadata_tsv` (and with it `METADATA_TO_SKY_ANNOTATIONS`), a `.d.zip` study | Not run for this guide (the first is QC report code). Stub configs exist for most. | One `pdc` run each with the option set. |
@@ -1086,5 +1282,8 @@ row to [the table of processes](#which-scenario-runs-which-process), and add a s
 if no existing one executes it. A new DIA-NN process writes its parameter string into its
 stub log, and so does the stub of `VALIDATE_REPLICATE_METADATA`
 (`metadata_validate_options: ...`); the stub of `WRITE_QUANT_TABLES` writes the names of the
-reports it was given (`quant_report: ...`). When you measure something that contradicts a number here,
+reports it was given (`quant_report: ...`). A step that is given modification options writes
+them into its stub log as well ([stub expectations](#stub-expectations)), and a new row of the
+table of modifications (`modules/modifications.nf`) needs a real run per program that is said
+to support it and one of `modification-probe` that shows Skyline takes the name. When you measure something that contradicts a number here,
 change the number and the date at the top.

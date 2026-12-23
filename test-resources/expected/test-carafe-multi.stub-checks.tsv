@@ -9,3 +9,9 @@ log-lacks	carafe/diann_search/stub.stdout	--mass-acc
 # Without carafe.use_gpu Carafe runs in the CPU image and is told to use the CPU.
 log-contains	carafe/stub.stdout	carafe_options: -device cpu
 log-lacks	carafe/stub.stdout	-gpu
+# Modifications at their defaults: Carafe is told so in full. Left unsaid, its own default
+# for -varMod is oxidized methionine (audit item R82). The training library has no variable
+# modification either.
+log-contains	carafe/stub.stdout	carafe_modification_options: -fixMod 1 -varMod 0 -maxVar 1 -mode general
+log-contains	carafe/diann_search/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4
+log-lacks	carafe/diann_search/predict_lib_stub.stdout	--var-mod

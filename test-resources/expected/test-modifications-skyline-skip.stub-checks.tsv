@@ -1,0 +1,4 @@
+tasks	SKYLINE_ADD_LIB	0
+log-contains	nextflow_run_details.txt	Modification options of DIA-NN library prediction: --unimod4 --var-mod UniMod:35,15.994915,M --var-mods 1
+# No Skyline step, so no line for its options.
+log-lacks	nextflow_run_details.txt	Modification options of Skyline

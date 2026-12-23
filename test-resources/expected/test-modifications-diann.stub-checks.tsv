@@ -1,0 +1,25 @@
+# DIA-NN predicts the library with the modifications: carbamidomethyl C from modifications.fixed,
+# one --var-mod per modification with its sites joined, and the maximum per peptide.
+tasks	DIANN_BUILD_LIB	1
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mods 2
+# DIA-NN 1.8.1: no modification option in any search step, although diann.site_scoring is true.
+log-lacks	diann/calibration/*.stdout	--var-mod
+log-lacks	diann/first_pass/*.stdout	--var-mod
+log-lacks	diann/test_wide*.stdout	--var-mod
+log-lacks	diann/stub.stdout	--var-mod
+script-lacks	DIANN_ASSEMBLE_LIBRARY	--var-mod
+# --monitor-mod is never given: with DIA-NN 1.8.1 it emptied the library for Skyline.
+script-lacks	DIANN_FIRST_PASS	--monitor-mod
+script-lacks	DIANN_SUMMARY	--monitor-mod
+# Skyline is given the same modifications by their full names, phospho as two names, and the
+# document's limit of variable modifications is raised to 2 if the template's is lower.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_max_variable_mods: 2
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: false
+script-lacks	SKYLINE_ADD_LIB	--pep-add-unimod
+# The run details say what was asked for and what each program was given.
+log-contains	nextflow_run_details.txt	Fixed modifications: Carbamidomethyl@C
+log-contains	nextflow_run_details.txt	Variable modifications: Oxidation@M, Phospho@S, Phospho@T, Phospho@Y (at most 2 on one peptide)
+log-contains	nextflow_run_details.txt	Modification options of DIA-NN library prediction: --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mods 2
+log-contains	nextflow_run_details.txt	Modification options of the DIA-NN search steps: none
+log-contains	nextflow_run_details.txt	Modification options of Skyline: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True

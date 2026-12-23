@@ -44,6 +44,8 @@ include { OSPREY_SECOND_PASS_FDR } from "../../modules/osprey"
 include { osprey_search_flags } from "../../modules/osprey"
 
 include { join_or_fail } from "../../modules/utils.nf"
+include { osprey_modification_options } from "../../modules/modifications.nf"
+include { requested_modifications } from "../../modules/modifications.nf"
 
 /**
  * Warn when a step that was to use a GPU (carafe.use_gpu) ran on the CPU. Osprey then says so
@@ -98,7 +100,13 @@ workflow osprey {
             predicted_library_files = Channel.empty()
             device_details = Channel.empty()
         } else {
-            def library_params = params.osprey.library_params ?: ''
+            // osprey.library_params, then the modification options the workflow writes from
+            // modifications.fixed and modifications.variable (modules/modifications.nf):
+            // --fix-mod, --var-mod and --max-var, always all three, because Osprey's own
+            // defaults are carbamidomethyl C and oxidized M. The three prediction steps get
+            // the same string; the search steps get none of it, and Osprey refuses the
+            // options there.
+            def library_params = "${params.osprey.library_params ?: ''} ${osprey_modification_options(requested_modifications())}".trim()
             if (training_file_ch != null) {
                 def training_params = params.osprey.training_params ?: ''
                 training_names = training_file_ch.map { files -> files.collect { it.name } }

@@ -127,6 +127,37 @@ The ``params`` Section
      - The email address to which a notification should be sent upon workflow completion. If no email is specified, no email will be sent. To send email, you must configure mail server settings (see below). For notifications that need no mail server, see ``slack.enabled`` under ``params.slack``.
 
 
+``params.modifications``
+========================
+
+The modifications to search for, stated once for the search engine, Carafe and Skyline. :doc:`modifications` has the table
+of modifications, which program can do which, what a modification search costs, and what changed for configurations written
+before these parameters existed.
+
+.. list-table:: Parameters for modifications. All parameters in this section are optional.
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Parameter Name
+     - Description
+   * - ``modifications.fixed``
+     - Modifications on every copy of a residue: ``['Carbamidomethyl@C']`` (carbamidomethylated cysteine) or ``[]`` for none.
+       No other fixed modification is supported in this version. Default: ``['Carbamidomethyl@C']``.
+   * - ``modifications.variable``
+     - Modifications on some copies of a residue: a list of entries written ``'<UniMod name>@<sites>'``, such as
+       ``['Oxidation@M', 'Phospho@STY']``. Also ``'GG@K'``, ``'Deamidated@NQ'``, ``'Acetyl@Protein_N-term'``, and others
+       where the program that makes the spectral library supports them; the run stops at startup, with the list of what
+       that program can do, when it does not. Default: ``[]`` (none).
+   * - ``modifications.max_variable``
+     - The most variable modifications on one peptide, all kinds together, from 1 to 5. The spectral library grows fast
+       with it. Default: ``1``.
+
+The workflow writes each program's modification options from these parameters. A modification option written into
+``diann.fasta_digest_params``, ``diann.search_params``, ``carafe.cli_options`` or one of Osprey's option strings stops the
+run at startup (:doc:`modifications` lists the options). The two lists are written in a configuration file or a
+``-params-file``; they cannot be given as command-line options. The same entry may not be in both lists.
+
+
 ``params.pdc``
 ==============
 
@@ -168,6 +199,11 @@ it tunes its own prediction models (``.raw`` or ``.mzML``; see :doc:`osprey`). T
 ``osprey.training_params``. The other parameters of this section would have no effect then, so with training files the run stops at startup if one of them is set, and says what to use
 instead. The exception is ``carafe.use_gpu``, which also decides whether Osprey predicts and tunes on a GPU, with or without training files.
 
+The modifications of a Carafe library are set with the ``modifications.*`` parameters (:doc:`modifications`). The three
+parameters that used to do this (``carafe.include_phosphorylation``, ``carafe.include_oxidized_methionine`` and
+``carafe.max_mod_option``) were removed in December 2026; a configuration that still sets one stops at startup with the
+lines to write instead. Since then a Carafe library has no oxidized methionine unless ``modifications.variable`` asks for it.
+
 .. list-table:: Parameters for Carafe. All parameters in this section are optional.
    :widths: 20 80
    :header-rows: 1
@@ -187,16 +223,10 @@ instead. The exception is ``carafe.use_gpu``, which also decides whether Osprey 
    * - ``carafe.carafe_fasta``
      - FASTA file used by Carafe to generate final spectral library. If ``null``, ``params.fasta`` is used. With ``search_engine = 'encyclopedia'`` the library is then converted for EncyclopeDIA using ``params.fasta``, and a peptide that is not in ``params.fasta`` is left out of the converted library.
    * - ``carafe.cli_options``
-     - Command line options to pass to Carafe. Note: Do not set the ``-mode``, ``-varMod``, ``-maxVar``, ``-ms``, ``-db``, ``-i``, ``-se``, ``-lf_type``, ``-device`` parameters, these are handled by the workflow. The default is ``-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -enzyme 2 -miss_c 1 -fixMod 1 -clip_n_m -minLength 7 -maxLength 35 -min_pep_mz 300 -max_pep_mz 1800 -min_pep_charge 2 -max_pep_charge 4 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast``
+     - Command line options to pass to Carafe. Note: Do not set the ``-ms``, ``-db``, ``-i``, ``-se``, ``-lf_type``, ``-device`` parameters, these are handled by the workflow. Do not set ``-fixMod``, ``-varMod``, ``-maxVar`` or ``-mode`` either: the workflow writes them from the ``modifications.*`` parameters, and the run stops at startup when one of them is found here. The default is ``-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -enzyme 2 -miss_c 1 -clip_n_m -minLength 7 -maxLength 35 -min_pep_mz 300 -max_pep_mz 1800 -min_pep_charge 2 -max_pep_charge 4 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast``
        See the `Carafe GitHub page <https://github.com/Noble-Lab/Carafe>`_ for details on available parameters.
    * - ``carafe.use_gpu``
      - Set to ``true`` to run Carafe on an NVIDIA GPU, which is several times faster than running it on CPUs. The workflow then runs Carafe in its GPU image (``images.carafe_gpu``; a download of about 3.5 GB, where the CPU image is 0.85 GB) and starts the container with access to the GPU: ``--gpus all`` under Docker, ``--nv`` under Apptainer or Singularity. Under Apptainer on Windows Subsystem for Linux (WSL2) the workflow also makes the Windows driver libraries in ``/usr/lib/wsl`` available to the container, which ``--nv`` alone does not. The machine that runs Carafe needs an NVIDIA GPU, an NVIDIA driver for CUDA 12.1 (530.30.02 or newer is recommended), and for Docker the NVIDIA Container Toolkit; the CUDA libraries themselves are in the image. Carafe 2.2.0 cannot use the RTX 50 series or newer cards. If Carafe finds no GPU it can use, it does not fail: it runs on the CPU, and the workflow prints a warning when Carafe has finished (``carafe.stdout`` then has ``GPU is not available! Use CPU instead.`` where a GPU run has ``GPU is enabled!``). A library computed on a GPU agrees closely with one computed on CPUs but is not identical to it. On SLURM or AWS Batch this parameter does not send the Carafe task to a machine with a GPU; do that with a ``withName: 'CARAFE'`` process selector in your configuration (``clusterOptions``, ``queue`` or ``accelerator``). With ``search_engine = 'osprey'`` this parameter does the same for the steps in which Osprey predicts a library or tunes its models, in an image of their own (``images.osprey_gpu``), and needs a newer driver (CUDA 12.8, release 570 or later); see :doc:`osprey`. Default: ``false``.
-   * - ``carafe.include_phosphorylation``
-     - Set to ``true`` to include phosphoylation of S, T, Y in your spectral library. Default: ``false``
-   * - ``carafe.include_oxidized_methionine``
-     - Set to ``true`` to include oxidation of M in your spectral library. Default: ``false``
-   * - ``carafe.max_mod_option``
-     - The number of variable modifications allowed per peptide. Ignore if no variable modifications are include. Default: ``-maxVar 1``
    * - ``carafe.diann_fasta``
      - The FASTA file used by the DIA-NN search in the Carafe subworkflow. If not set either ``params.carafe_fasta`` or ``params.fasta`` will be used. Default: ``null``.
    * - ``carafe.pdc_files``
@@ -300,6 +330,7 @@ Two things to know when resuming a run with ``-resume``:
 
        Do not set the mass accuracies or the scan window here (``--mass-acc``, ``--mass-acc-ms1``, ``--window``): use the parameters below.
        Do not set flags that the workflow passes itself either, such as ``--fasta``, ``--lib``, ``--f``, ``--threads``, ``--use-quant``, ``--gen-spec-lib``, ``--reanalyse``, ``--rt-profiling`` or ``--id-profiling``.
+       Do not set a modification option here (``--var-mod``, ``--var-mods``, ``--fixed-mod``, ``--unimod4``, ``--unimod35``, ``--monitor-mod``): the workflow writes them from the ``modifications.*`` parameters and ``diann.site_scoring``. ``--mod``, which only declares the name and mass of a modification, may be given here.
        The run stops at startup with a message naming the flag if one of these is found; the full list is in :doc:`diann_design`.
    * - ``diann.mass_acc``
      - MS2 mass accuracy in ppm (DIA-NN's ``--mass-acc``) for the search of the files to be quantified (``quant_spectra_dir``).
@@ -318,6 +349,13 @@ Two things to know when resuming a run with ``-resume``:
      - As ``diann.mass_acc_ms1``, for the narrow-window search. Default: ``null``.
    * - ``diann.chrom_lib_scan_window``
      - As ``diann.scan_window``, for the narrow-window search. Default: ``null``.
+   * - ``diann.site_scoring``
+     - Whether DIA-NN scores where on the peptide a variable modification sits. With ``true`` the workflow gives every DIA-NN
+       search step the variable modifications of ``modifications.variable``, which makes DIA-NN 2 score each candidate site;
+       it then reports fewer modified precursors, and fewer positional isomers of the same peptide.
+       Used only when ``modifications.variable`` is not empty and the DIA-NN image is version 2 or later; DIA-NN 1.8.1, the
+       default, has no site scoring that the workflow can use, and the workflow says so when a run starts.
+       See :doc:`modifications`. Default: ``true``.
    * - ``diann.calibration_n_files``
      - How many files each calibration uses. The largest files of the search are taken; all of them when the search has fewer.
        A file DIA-NN could not calibrate is skipped and the next-largest is tried in its place. Default: ``5``.
@@ -326,7 +364,9 @@ Two things to know when resuming a run with ``-resume``:
        Note: Do not set the ``--fasta``, ``--predictor``, ``--gen-spec-lib``, ``--fasta-search``, or ``--out-lib`` parameters.
        These parameters are handled by the ``DIANN_BUILD_LIB`` process.
 
-       Default is: ``'--cut \'K*,R*,!*P\' --unimod4 --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30'``
+       Default is: ``'--cut \'K*,R*,!*P\' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30'``
+
+       Do not set a modification option here (``--unimod4``, ``--var-mod``, ``--var-mods``, ``--fixed-mod``, ``--unimod35``, ``--mod``, ``--monitor-mod``): the workflow writes them from the ``modifications.*`` parameters and stops at startup when it finds one in this string. Until December 2026 the default held ``--unimod4``; a configuration that copied it must drop that option.
 
        The defaults assume the default Skyline template (precursor charges 2 and 3, peptide length 8 to 40, one missed cleavage).
        Skyline keeps a library precursor only if its own settings allow it, so with a template of your own these parameters should match it; otherwise precursors are dropped from the document, or never searched, without a message.
@@ -354,15 +394,16 @@ The options that have a parameter below may not be repeated in ``osprey.search_p
    * - Parameter Name
      - Description
    * - ``osprey.library_params``
-     - The options of library prediction, used only when Osprey predicts the library. Default: ``'--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0'``
+     - The options of library prediction, used only when Osprey predicts the library. Default: ``'--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3'``
 
-       That is trypsin, one missed cleavage, peptides of 8 to 30 residues, precursor charges 2 and 3, carbamidomethylated cysteine and no variable modification.
+       That is trypsin, one missed cleavage, peptides of 8 to 30 residues, precursor charges 2 and 3.
        The defaults match the default Skyline template, which keeps a library precursor only if its own settings allow it; with a template of your own, set these to match it.
-       Osprey's own defaults differ (two missed cleavages, 7 to 35 residues, oxidized methionine).
+       Osprey's own defaults differ (two missed cleavages, 7 to 35 residues).
+       The modification options (``--fix-mod``, ``--var-mod``, ``--max-var``) may not be given here: the workflow writes them from the ``modifications.*`` parameters, after this string, and stops at startup when it finds one in it. Until December 2026 the default held ``--fix-mod 1 --var-mod 0``.
        Osprey predicts for an instrument and a collision energy, by default an Eclipse at NCE 27. Name a training file to have it read both from your data, which is the recommended way (see ``carafe.spectra_file`` and :doc:`osprey`).
        Without training files, set them here with ``--ms-instrument`` and ``--nce``; the workflow prints a warning when either is left at the default.
        With training files neither should be given here: a given ``--ms-instrument`` would be used in place of theirs, and a given ``--nce`` would be used for the final library only if the files record no normalized collision energy.
-       Only prediction options may be given here (digestion, modifications, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections); ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them, with the numbers of the enzymes and modifications.
+       Only prediction options may be given here (digestion, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections, the modification options excepted); ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them, with the numbers of the enzymes.
    * - ``osprey.training_params``
      - The options of tuning the prediction models on the training files, which ``carafe.spectra_file`` or ``carafe.spectra_dir`` names. Not used without training files. Default: ``'--cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid'``
 
@@ -441,6 +482,8 @@ Cascadia has additional behavioral constraints worth knowing:
        pre-made Skyline template file suitable for EncyclopeDIA or DIA-NN will be used. Specify a file
        location here to use your own template. Note: The filenames in the .zip file must match
        the name of the zip file, itself. E.g., ``my-skyline-template.zip`` must contain ``my-skyline-template.sky``.
+       The modifications of ``modifications.fixed`` and ``modifications.variable`` are added to those of the template;
+       a template that already has one of them under another name stops the run in the step that makes the document. See :doc:`modifications`.
    * - ``skyline.group_proteins``
      - If ``true``, proteins that match the same set of peptides are combined into one protein group in the Skyline document. It has no effect when ``skyline.group_by_gene`` is ``true``. Default is ``false``.
 

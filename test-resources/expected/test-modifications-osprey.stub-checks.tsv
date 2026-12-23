@@ -1,0 +1,16 @@
+tasks	OSPREY_PREDICT_TRAINING_LIBRARY	1
+tasks	OSPREY_TUNE_MODEL	1
+tasks	OSPREY_PREDICT_LIBRARY	1
+# The same options in all three prediction steps: Osprey finds the files of the step before by them.
+log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 2,6,7,8,9,28 --max-var 2
+log-contains	osprey/logs/osprey-predict-training-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 2,6,7,8,9,28 --max-var 2
+log-contains	osprey/osprey-tune-model.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 2,6,7,8,9,28 --max-var 2
+# No modification option in a search step.
+log-lacks	osprey/logs/*score.stdout	--var-mod
+log-lacks	osprey/logs/osprey-first-pass-fdr.stdout	--var-mod
+log-lacks	osprey/osprey-second-pass-fdr.stdout	--var-mod
+log-lacks	osprey/osprey-second-pass-fdr.stdout	--max-var
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True --pep-add-mod="Acetyl (K)" --pep-add-mod-variable=True --pep-add-mod="Gln->pyro-Glu (N-term Q)" --pep-add-mod-variable=True
+log-contains	nextflow_run_details.txt	Modification options of Osprey library prediction: --fix-mod 1 --var-mod 2,6,7,8,9,28 --max-var 2
+# The line for the check of the template: a residue at the peptide N-terminus, and a negative mass.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Gln->pyro-Glu (N-term Q) | Q | N | true | -17.026549

@@ -17,6 +17,11 @@ include { get_ms_files as get_carafe_ms_files } from "../subworkflows/get_ms_fil
 include { panorama_auth_required_for_url } from "../subworkflows/get_ms_files"
 include { is_panorama_url } from "../subworkflows/get_ms_files"
 include { resolve_user_path } from "../modules/utils.nf"
+include { diann_digest_params_with_modifications } from "../modules/modifications.nf"
+include { diann_modification_search_options } from "../modules/modifications.nf"
+include { carafe_training_modifications } from "../modules/modifications.nf"
+include { carafe_modification_options } from "../modules/modifications.nf"
+include { requested_modifications } from "../modules/modifications.nf"
 
 workflow carafe {
     take:
@@ -113,14 +118,28 @@ workflow carafe {
             get_peptide_results(params.carafe.peptide_results_file, aws_secret_id, 'carafe.peptide_results_file')
             carafe_psm_file = get_peptide_results.out.file
         } else {
-            DIANN_BUILD_LIB(diann_fasta, params.diann.fasta_digest_params)
+            // The library of the training search: the digest options and the modification
+            // options, without the modifications this search cannot be given
+            // (carafe_training_modifications() in modules/modifications.nf).
+            DIANN_BUILD_LIB(diann_fasta, diann_digest_params_with_modifications(true))
             // Carafe's own DIA-NN search is one job over all of its files, so those files
             // already share one mass accuracy and scan window; it is never calibrated. When
             // the user has set all three wide-window values they are passed on, so that this
             // search does not optimise them again. With any of them unset it stays on
             // DIA-NN's automatic mode. Note that Carafe's training files can be different
             // data from the files being quantified. See docs/source/diann_design.rst.
+            //
+            // With variable modifications, DIA-NN 2 and diann.site_scoring it is also given
+            // the modifications, as the search steps of the main search are, so that DIA-NN
+            // scores their sites: Carafe's phosphorylation mode drops a training row whose
+            // site confidence is low, and without the scoring there is no such column to
+            // read (the filter then does nothing, without a message). Never for DIA-NN 1.8.1.
             def diann_search_params = "--qvalue 0.01"
+            def training_modification_options = diann_modification_search_options(
+                carafe_training_modifications(requested_modifications()))
+            if (training_modification_options) {
+                diann_search_params += ' ' + training_modification_options
+            }
             if (params.diann.mass_acc != null && params.diann.mass_acc_ms1 != null &&
                     params.diann.scan_window != null) {
                 diann_search_params += ' ' + diann_tolerance_flags(
@@ -139,10 +158,8 @@ workflow carafe {
         run_carafe(spectra_files,
                    carafe_fasta,
                    carafe_psm_file,
+                   carafe_modification_options(requested_modifications()),
                    params.carafe.cli_options,
-                   params.carafe.include_phosphorylation,
-                   params.carafe.include_oxidized_methionine,
-                   params.carafe.max_mod_option,
                    search_engine)
 
         spectral_library = run_carafe.out.speclib_tsv

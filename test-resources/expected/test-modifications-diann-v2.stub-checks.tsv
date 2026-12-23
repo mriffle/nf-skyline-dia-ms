@@ -1,0 +1,28 @@
+# One --var-mod per modification, in the order of the workflow's table whatever the order in
+# the config, the sites of one modification joined (a second option of the same name is ignored
+# by DIA-NN), the protein N-terminus quoted, and with GG@K the option against cutting after it.
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --var-mods 3 --no-cut-after-mod UniMod:121
+# Site scoring: the same --var-mod options in every search step, after diann.search_params.
+log-contains	diann/calibration/*.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n'
+log-contains	diann/first_pass/test_wide*.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+log-contains	diann/first_pass/assemble_library.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --rt-profiling
+log-contains	diann/test_wide*.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+log-contains	diann/stub.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --no-prot-inf
+# The digest-only options are not repeated in the search steps.
+script-lacks	DIANN_FIRST_PASS	--var-mods
+script-lacks	DIANN_SUMMARY	--no-cut-after-mod
+script-lacks	DIANN_SUMMARY	--monitor-mod
+# Skyline: one name for S and T, one for N and Q; no Phospho (Y), which was not asked for.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="GG (K)" --pep-add-mod-variable=True --pep-add-mod="Deamidated (NQ)" --pep-add-mod-variable=True --pep-add-mod="Acetyl (N-term)" --pep-add-mod-variable=True
+log-lacks	skyline/add-lib/skyline_add_library.stdout	Phospho (Y)
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_max_variable_mods: 3
+# The lines a real run writes for the check of the template, as the stub logs them (a tab
+# shown as " | "): Skyline's name, the residues, N for the peptide N-terminus, variable, mass.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Carbamidomethyl (C) | C |  | false | 57.021464
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Phospho (ST) | ST |  | true | 79.966331
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Deamidated (NQ) | NQ |  | true | 0.984016
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Acetyl (N-term) |  | N | true | 42.010565
+# The run details hold the *n option without its quotes. (This line cannot show that the
+# workflow takes them out: the shell that writes the file would join the quoted pieces to
+# the same text.)
+log-contains	nextflow_run_details.txt	Modification options of the DIA-NN search steps: --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod UniMod:1,42.010565,*n

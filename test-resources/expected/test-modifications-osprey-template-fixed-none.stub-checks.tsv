@@ -1,0 +1,6 @@
+# "No fixed modification" is written out for Osprey, whose own default is carbamidomethyl C.
+log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 0 --var-mod 1 --max-var 1
+# A template of the user's is not cleared: modifications are added to it, never taken from it.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: false
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=True
+log-contains	nextflow_run_details.txt	Modification options of Osprey library prediction: --fix-mod 0 --var-mod 1 --max-var 1

@@ -1,0 +1,6 @@
+tasks	ENCYCLOPEDIA_SEARCH_FILE	4
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_max_variable_mods: 3
+log-lacks	nextflow_run_details.txt	Modification options of DIA-NN
+log-lacks	nextflow_run_details.txt	Modification options of Carafe
+log-contains	nextflow_run_details.txt	Modification options of Skyline: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True

@@ -1,0 +1,11 @@
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mods 2
+# No site scoring: the search steps get diann.search_params and the tolerances, as without modifications.
+log-lacks	diann/calibration/*.stdout	--var-mod
+log-contains	diann/first_pass/test_wide*.stdout	diann_params: --qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+log-contains	diann/test_wide*.stdout	diann_params: --qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7
+log-contains	diann/stub.stdout	diann_params: --qvalue 0.01 --mass-acc 15 --mass-acc-ms1 4.5 --window 7 --no-prot-inf
+script-lacks	DIANN_ASSEMBLE_LIBRARY	--var-mod
+# The modifications DIA-NN's predictor knows are names DIA-NN knows: nothing to declare.
+script-lacks	DIANN_FIRST_PASS	--mod
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True
+log-contains	nextflow_run_details.txt	Modification options of the DIA-NN search steps: none

@@ -43,10 +43,12 @@ process CARAFE {
         path mzml_files
         path fasta_file
         path peptide_results_file
+        // -fixMod, -varMod, -maxVar and -mode, written by the workflow from the modification
+        // parameters (carafe_modification_options() in modules/modifications.nf). "No variable
+        // modification" is written out as -varMod 0: left unsaid, Carafe's own default applies,
+        // which is oxidized methionine (audit item R82).
+        val modification_options
         val carafe_params
-        val include_phosphorylation
-        val include_oxidized_methionine
-        val max_mod_option
         val output_format
 
     output:
@@ -60,17 +62,6 @@ process CARAFE {
     script:
 
         lf_type_param = output_format == 'diann' ? 'diann' : 'encyclopedia'
-
-        mod_param = ''
-        if(include_phosphorylation && include_oxidized_methionine) {
-            mod_param = "-varMod 2,7,8,9 -mode phosphorylation ${max_mod_option}"
-        } else if(include_phosphorylation) {
-            mod_param = "-varMod 7,8,9 -mode phosphorylation ${max_mod_option}"
-        } else if(include_oxidized_methionine) {
-            mod_param = "-varMod 2 -mode general ${max_mod_option}"
-        } else {
-            mod_param = '-mode general'
-        }
 
         """
         export HOME=\$PWD
@@ -88,7 +79,7 @@ process CARAFE {
             -se "DIA-NN" \\
             -lf_type ${lf_type_param} \\
             -device ${carafe_device()} \\
-            ${mod_param} \\
+            ${modification_options} \\
             ${carafe_params} \\
         > >(tee "carafe.stdout") 2> >(tee "carafe.stderr" >&2)
 
@@ -113,6 +104,7 @@ process CARAFE {
         # What a stub run can show of the device choice: the image and the -device value.
         echo "carafe_image: ${carafe_image()}" > stub.stdout
         echo "carafe_options: -device ${carafe_device()}" >> stub.stdout
+        echo "carafe_modification_options: ${modification_options}" >> stub.stdout
         CARAFE_DEVICE=${carafe_device()}
         """
 }

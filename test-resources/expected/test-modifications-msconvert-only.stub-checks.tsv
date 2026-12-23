@@ -1,0 +1,5 @@
+# The modification parameters are neither checked nor reported: nothing is searched.
+file	nextflow_run_details.txt
+log-lacks	nextflow_run_details.txt	Fixed modifications
+log-lacks	nextflow_run_details.txt	Modification options
+tasks	SKYLINE_ADD_LIB	0

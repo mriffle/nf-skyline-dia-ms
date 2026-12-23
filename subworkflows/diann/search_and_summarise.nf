@@ -14,6 +14,7 @@
 // build_library.nf.
 include { DIANN_FILE_SEARCH as DIANN_SECOND_PASS } from "../../modules/diann"
 include { DIANN_SUMMARY } from "../../modules/diann"
+include { diann_search_params_with_modifications } from "../../modules/modifications.nf"
 
 workflow diann_search_and_summarise {
     take:
@@ -23,8 +24,11 @@ workflow diann_search_and_summarise {
         tolerance_flags     // value channel: the --mass-acc, --mass-acc-ms1 and --window flags
 
     main:
-        // A null diann.search_params is an empty string, not the word "null".
-        def search_params = params.diann.search_params ?: ''
+        // diann.search_params (a null one is an empty string, not the word "null"), then the
+        // modification options of the search steps: with DIA-NN 2 and diann.site_scoring the
+        // variable modifications, which is what makes DIA-NN score their sites. Every DIA-NN
+        // step of a search gets the same string (modules/modifications.nf).
+        def search_params = diann_search_params_with_modifications()
         def diann_params = tolerance_flags.map { flags -> "${search_params} ${flags}".trim() }
 
         // Publishes to the top level of the DIA-NN results. Each task also records its MS

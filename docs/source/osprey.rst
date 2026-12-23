@@ -301,11 +301,20 @@ Prediction settings match the Skyline template
 
 **What the workflow does.** The default ``osprey.library_params`` is::
 
-    --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3 --fix-mod 1 --var-mod 0
+    --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3
 
-That is trypsin, one missed cleavage, peptides of 8 to 30 residues, precursor charges 2 and 3,
-carbamidomethylated cysteine and no variable modification (``--var-mod 0``). Osprey's own
-defaults differ: two missed cleavages, 7 to 35 residues and oxidized methionine.
+That is trypsin, one missed cleavage, peptides of 8 to 30 residues, precursor charges 2 and 3.
+Osprey's own defaults differ: two missed cleavages and 7 to 35 residues.
+
+The modifications are not part of this string. The workflow writes Osprey's ``--fix-mod``,
+``--var-mod`` and ``--max-var`` after it, from ``modifications.fixed``, ``modifications.variable``
+and ``modifications.max_variable`` (:doc:`modifications`): with the defaults,
+``--fix-mod 1 --var-mod 0 --max-var 1``, which is carbamidomethylated cysteine and no variable
+modification. All three are always written, because Osprey's own defaults are
+carbamidomethylated cysteine and oxidized methionine. They go to the prediction steps only;
+Osprey takes no modification option in a search step. Until December 2026 the default string
+held ``--fix-mod 1 --var-mod 0`` itself; a configuration that still has a modification option
+in ``osprey.library_params`` stops at startup.
 
 **Why.** Skyline keeps a precursor of the library only if the settings of the Skyline document
 allow it. The defaults match the default Skyline template (trypsin, one missed cleavage,
@@ -318,8 +327,14 @@ precursors for the FASTA of these tests, the workflow's 1.2 million (targets and
 **What it means for you.**
 
 * With a Skyline template of your own (``skyline.template_file``), set ``osprey.library_params``
-  to match its digestion, modifications and charges. The enzymes and modifications are given by
-  number; ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them.
+  to match its digestion and charges. The enzymes are given by number;
+  ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them.
+* Modifications are set with the ``modifications.*`` parameters, for Osprey and Skyline
+  together. Osprey can predict a library with carbamidomethylated cysteine, oxidized methionine,
+  phosphorylation of S, T and Y, GlyGly on lysine, deamidated N and Q, acetylation of the
+  protein N-terminus and of lysine, and pyro-Glu from an N-terminal Q or E; the run stops at
+  startup for any other. See :doc:`modifications`, also for what a modification costs: with
+  phosphorylation the library of these tests grew from 1.2 to 4.2 million precursors.
 * Osprey predicts fragment intensities for an instrument and a collision energy. Its default is
   ``--ms-instrument Eclipse --nce 27``, which was used for the Orbitrap files of these tests.
   With training files it takes both from them (see above). Without, add ``--ms-instrument`` and ``--nce`` for your instrument and method. According to Osprey's

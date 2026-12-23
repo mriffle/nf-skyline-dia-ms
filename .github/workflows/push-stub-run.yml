@@ -96,7 +96,24 @@ jobs:
           'test-osprey-training-gpu.config',
           'test-osprey-gpu.config',
           'test-osprey-params.config',
-          'test-osprey-panorama-upload.config'
+          'test-osprey-panorama-upload.config',
+          'test-modifications-diann.config',
+          'test-modifications-diann-v2.config',
+          'test-modifications-diann-v2-no-site-scoring.config',
+          'test-modifications-diann-library.config',
+          'test-modifications-diann-library-no-site-scoring.config',
+          'test-modifications-carafe.config',
+          'test-modifications-carafe-v2.config',
+          'test-modifications-carafe-encyclopedia.config',
+          'test-modifications-osprey.config',
+          'test-modifications-osprey-library.config',
+          'test-modifications-cascadia.config',
+          'test-modifications-no-search.config',
+          'test-modifications-encyclopedia-library.config',
+          'test-modifications-carbamidomethyl-variable.config',
+          'test-modifications-osprey-template-fixed-none.config',
+          'test-modifications-skyline-skip.config',
+          'test-modifications-msconvert-only.config'
         ]
 
     steps:
@@ -142,7 +159,9 @@ jobs:
 
   # Negative tests: configs that must fail fast with a clear, parameter-attributed error
   # message (see modules/utils.nf resolve_user_path / list_user_dir). Each entry asserts the
-  # run exits non-zero AND that the expected message fragment appears in the output.
+  # run exits non-zero AND that the expected message fragment appears in the output. An entry
+  # may name a second fragment that must appear as well (`also`), and a text that must not
+  # (`reject`).
   negative-stub-run:
     runs-on: ubuntu-latest
     strategy:
@@ -245,13 +264,15 @@ jobs:
           - config: 'test-osprey-search-params-keep-scores.config'
             expect: '`--keep-scores-parquet`: the workflow passes this option itself, or it would break the hand-off'
           - config: 'test-osprey-library-params-stray-word.config'
-            expect: '`max-var` belongs to no option; Osprey would ignore it.'
+            expect: '`max-length` belongs to no option; Osprey would ignore it.'
           - config: 'test-osprey-fasta-name.config'
             expect: 'Parameter `fasta` must name a .fasta or .fa file when Osprey predicts the spectral library.'
           - config: 'test-osprey-library-params-device.config'
             expect: 'Parameter `osprey.library_params` contains `--device`, which cannot be set there.'
           - config: 'test-osprey-training-carafe-options.config'
-            expect: "`carafe.include_oxidized_methionine`: add 2 (oxidized M) to --var-mod in `osprey.library_params`."
+            expect: "`carafe.cli_options`: library options go in `osprey.library_params`, training options in `osprey.training_params`."
+          - config: 'test-osprey-search-params-modification-option.config'
+            expect: '`--var-mod`: the workflow writes the modification options itself, for the prediction steps'
           - config: 'test-osprey-training-and-library.config'
             expect: "Parameters `spectral_library` and `carafe.spectra_dir` cannot both be set with search_engine = 'osprey'."
           - config: 'test-osprey-training-dzip.config'
@@ -266,6 +287,71 @@ jobs:
             expect: "Allowed for this run: '.raw' or '.mzML'."
           - config: 'test-osprey-vendor-raw-demultiplex.config'
             expect: 'Parameter `msconvert.do_demultiplex` cannot be true when `use_vendor_raw` is true'
+          # Modifications (modifications.fixed, modifications.variable): an entry that is not
+          # in the workflow's table, and a request that the program which makes this run's
+          # spectral library cannot honour, stop the run at startup (check_modifications() in
+          # modules/modifications.nf). The syntax and the max_variable case are stopped by the schema.
+          - config: 'test-modifications-syntax.config'
+            expect: '"Phospho STY" does not match regular expression'
+          - config: 'test-modifications-unknown-name.config'
+            expect: "no modification named `phospho` is in the workflow's table. Names are written as UniMod writes them: `Phospho`."
+          - config: 'test-modifications-unknown-site.config'
+            expect: "the workflow's table has no `Oxidation@W`. It has `Oxidation@M`."
+          - config: 'test-modifications-diann-unsupported.config'
+            expect: "`modifications.variable` asks for `Acetyl@K`, which DIA-NN's library predictor cannot do."
+            also: "- Carafe and Osprey's library predictor can do it."
+          - config: 'test-modifications-carafe-unsupported.config'
+            expect: '`modifications.variable` asks for `Gln->pyro-Glu@N-term:Q`, which Carafe cannot do.'
+            also: "- Osprey's library predictor can do it."
+          - config: 'test-modifications-carafe-encyclopedia-acetyl.config'
+            expect: 'Carafe can do Acetyl@Protein_N-term for a DIA-NN search only'
+          - config: 'test-modifications-osprey-unsupported.config'
+            expect: "`modifications.variable` asks for `Methyl@K`, which Osprey's library predictor cannot do."
+            also: '- With a spectral library of your own (spectral_library) every modification of the'
+          - config: 'test-modifications-cascadia-unsupported.config'
+            expect: "`modifications.variable` asks for `Phospho@S`, `Phospho@T`, `Phospho@Y`, which Cascadia's model cannot do."
+            also: "- DIA-NN's library predictor, Carafe and Osprey's library predictor can do all of them."
+          - config: 'test-modifications-cascadia-fixed.config'
+            expect: "Parameter `modifications.fixed` must be ['Carbamidomethyl@C'] with search_engine = 'cascadia'."
+          - config: 'test-modifications-fixed-other.config'
+            expect: 'Parameter `modifications.fixed` asks for `Acetyl@Protein_N-term`, which is not supported as a fixed modification yet.'
+          - config: 'test-modifications-fixed-and-variable.config'
+            expect: '`Carbamidomethyl@C` is in both `modifications.fixed` and `modifications.variable`.'
+          - config: 'test-modifications-same-mass.config'
+            expect: '`Acetyl@K` and `Trimethyl@K` (both K[+42])'
+          - config: 'test-modifications-same-mass-nterm.config'
+            expect: '`Acetyl@Protein_N-term` and `Trimethyl@R` (both R[+42] at the start of a peptide)'
+          - config: 'test-modifications-max-variable.config'
+            expect: '6 is greater than 5'
+          - config: 'test-modifications-diann-six-variable.config'
+            expect: '`modifications.variable` asks for 6 modifications, and DIA-NN 1.8.1 takes at most five.'
+          # A modification option written into one of the four option strings: the workflow
+          # alone writes those (check_modification_options_in_strings()). Each string holds
+          # every option that is refused in it, and the message must name them all; Carafe's
+          # and Osprey's other spellings of an option (`-name=value`, `--name`, `--na_me`) count.
+          # `--mod` is allowed in diann.search_params and must not be named for it.
+          - config: 'test-modifications-diann-digest-option.config'
+            expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--mod`, which cannot be set there.'
+          - config: 'test-modifications-diann-digest-option-carafe.config'
+            expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, which cannot be set there.'
+          - config: 'test-modifications-diann-search-option.config'
+            expect: 'Parameter `diann.search_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, which cannot be set there.'
+          - config: 'test-modifications-carafe-cli-option.config'
+            expect: 'Parameter `carafe.cli_options` contains `-fixMod`, `-varMod`, `-maxVar`, `-mode`, which cannot be set there.'
+          - config: 'test-modifications-osprey-library-option.config'
+            expect: 'Parameter `osprey.library_params` contains `--fix-mod`, `--var-mod`, `--max-var`, which cannot be set there.'
+          - config: 'test-modifications-osprey-library-option-spelling.config'
+            expect: 'Parameter `osprey.library_params` contains `--fix-mod`, `--var-mod`, `--max-var`, which cannot be set there.'
+          # The three Carafe modification parameters that the modification parameters replaced:
+          # a config that still sets one is stopped and told what to write instead.
+          - config: 'test-carafe-removed-include-phosphorylation.config'
+            expect: "modifications.variable = ['Phospho@STY']"
+          - config: 'test-carafe-removed-include-oxidized-methionine.config'
+            expect: 'The parameter `carafe.include_oxidized_methionine` was removed.'
+            also: 'Nothing has to be written instead: no variable modification is the default.'
+          - config: 'test-carafe-removed-max-mod-option.config'
+            expect: "modifications.variable = ['Oxidation@M', 'Phospho@STY']"
+            also: 'modifications.max_variable = 2'
 
     steps:
     - name: Checkout repository
@@ -287,6 +373,9 @@ jobs:
         # Passed via env (not inlined into the script) so backticks in the fragment are
         # treated as literal text rather than shell command substitution.
         EXPECT: ${{ matrix.case.expect }}
+        # Optional: a second fragment of the same message that must appear as well (a message
+        # has several lines and grep matches within one).
+        ALSO: ${{ matrix.case.also }}
         # Optional: a text that must appear neither on the console nor in .nextflow.log.
         REJECT: ${{ matrix.case.reject }}
       run: |
@@ -311,6 +400,10 @@ jobs:
         fi
         if ! echo "$output" | grep -qF "$EXPECT"; then
           echo "::error::Did not find expected message fragment: $EXPECT"
+          exit 1
+        fi
+        if [ -n "$ALSO" ] && ! echo "$output" | grep -qF -- "$ALSO"; then
+          echo "::error::Did not find the second expected message fragment: $ALSO"
           exit 1
         fi
         if [ -n "$REJECT" ]; then
@@ -348,6 +441,22 @@ jobs:
 
     - name: Run the DIA-NN calibration log parser on saved logs
       run: test-resources/check-calibration-parser.sh
+
+  # Stub runs never open a Skyline template, so the shell functions that read one
+  # (modules/skyline_template_modifications.sh, used by SKYLINE_ADD_LIB) are run here on saved
+  # templates: the most variable modifications a template allows, and whether adding the
+  # modifications of modifications.fixed and modifications.variable would put one into the
+  # document twice (a template that has it under another name, or as fixed where it is asked
+  # for as variable).
+  template-modifications:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v2
+
+    - name: Run the Skyline template modification check on saved templates
+      run: test-resources/check-template-modifications.sh
 
   # params.max_cpus, max_memory and max_time must cap what a task gets however they are set:
   # in a -c file, inside a profile there, or on the command line. For a long time only the

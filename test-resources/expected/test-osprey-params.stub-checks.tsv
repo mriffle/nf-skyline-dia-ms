@@ -9,9 +9,9 @@ tasks	OSPREY_SECOND_PASS_FDR	1
 # re-scoring and the first-pass FDR log are under logs/, the second-pass log beside the library.
 log-contains	osprey/logs/*.stdout	search_flags: --resolution hram --fragment-tolerance 15 --fragment-unit ppm --run-fdr 0.05 --experiment-fdr 0.02 --protein-fdr 0.05 --fdr-level both --shared-peptides razor --protein-boost off library_flags: --decoys-in-library
 log-contains	osprey/osprey-second-pass-fdr.stdout	search_flags: --resolution hram --fragment-tolerance 15 --fragment-unit ppm --run-fdr 0.05 --experiment-fdr 0.02 --protein-fdr 0.05 --fdr-level both --shared-peptides razor --protein-boost off library_flags: --decoys-in-library
-# The prediction options reach the prediction step and no search step; the search options
-# do not reach the prediction step.
-log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 2 --ms-instrument Astral --nce 25
+# The prediction options reach the prediction step and no search step, followed by the
+# modification options the workflow writes; the search options do not reach the prediction step.
+log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --miss-c 2 --ms-instrument Astral --nce 25 --fix-mod 1 --var-mod 0 --max-var 1
 log-lacks	osprey/osprey-predict-library.stdout	--resolution
 log-lacks	osprey/logs/*.stdout	--miss-c
 log-lacks	osprey/osprey-second-pass-fdr.stdout	--miss-c
