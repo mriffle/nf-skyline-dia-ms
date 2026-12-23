@@ -334,7 +334,8 @@ precursors for the FASTA of these tests, the workflow's 1.2 million (targets and
   phosphorylation of S, T and Y, GlyGly on lysine, deamidated N and Q, acetylation of the
   protein N-terminus and of lysine, and pyro-Glu from an N-terminal Q or E; the run stops at
   startup for any other. See :doc:`modifications`, also for what a modification costs: with
-  phosphorylation the library of these tests grew from 1.2 to 4.2 million precursors.
+  phosphorylation the library of these tests grew from 1.2 to 4.2 million entries (0.58 to
+  2.1 million precursors, each with a decoy).
 * Osprey predicts fragment intensities for an instrument and a collision energy. Its default is
   ``--ms-instrument Eclipse --nce 27``, which was used for the Orbitrap files of these tests.
   With training files it takes both from them (see above). Without, add ``--ms-instrument`` and ``--nce`` for your instrument and method. According to Osprey's

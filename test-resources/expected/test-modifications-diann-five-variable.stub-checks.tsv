@@ -1,0 +1,8 @@
+# Five --var-mod options, one per modification.
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --var-mods 1 --no-cut-after-mod UniMod:121
+# DIA-NN 1.x: the search steps are given no modification option.
+script-lacks	DIANN_FIRST_PASS	--var-mod
+# The lines for the check of the template, for the Skyline names that no other config checks.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Oxidation (M) | M |  | true | 15.994915
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Phospho (Y) | Y |  | true | 79.966331
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: GG (K) | K |  | true | 114.042927

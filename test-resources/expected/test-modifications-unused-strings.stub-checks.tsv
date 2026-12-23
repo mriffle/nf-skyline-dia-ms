@@ -1,0 +1,8 @@
+# The run is not stopped for the strings of DIA-NN, Carafe and Osprey, which it does not use.
+tasks	SKYLINE_ADD_LIB	1
+tasks	DIANN_BUILD_LIB	0
+tasks	CARAFE	0
+log-contains	nextflow_run_details.txt	Fixed modifications: Carbamidomethyl@C
+log-lacks	nextflow_run_details.txt	Modification options of DIA-NN
+# The default template: not a template of the user's.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: false

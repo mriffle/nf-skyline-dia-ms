@@ -1,0 +1,6 @@
+# The run is not stopped for the DIA-NN string; Osprey tunes and predicts, DIA-NN and Carafe do not run.
+tasks	OSPREY_TUNE_MODEL	1
+tasks	OSPREY_PREDICT_LIBRARY	1
+tasks	DIANN_BUILD_LIB	0
+tasks	CARAFE	0
+log-contains	nextflow_run_details.txt	Modification options of Osprey library prediction: --fix-mod 1 --var-mod 0 --max-var 1

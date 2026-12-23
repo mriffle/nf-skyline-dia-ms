@@ -1,0 +1,15 @@
+# The library is the user's: no prediction, and nothing for the search steps of DIA-NN 1.x.
+tasks	DIANN_BUILD_LIB	0
+script-lacks	DIANN_FIRST_PASS	--var-mod
+script-lacks	DIANN_SUMMARY	--var-mod
+log-contains	nextflow_run_details.txt	Modification options of the DIA-NN search steps: none
+# The lines for the check of the template, for the Skyline names that no other config checks:
+# where each modification sits is a second table in modules/modifications.nf, and a wrong row
+# would make the check miss a template that has the modification under another name.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Acetyl (K) | K |  | true | 42.010565
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Glu->pyro-Glu (N-term E) | E | N | true | -18.010565
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Methyl (K) | K |  | true | 14.015650
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Methyl (R) | R |  | true | 14.015650
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Dimethyl (K) | K |  | true | 28.031300
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Dimethyl (R) | R |  | true | 28.031300
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Trimethyl (R) | R |  | true | 42.046950

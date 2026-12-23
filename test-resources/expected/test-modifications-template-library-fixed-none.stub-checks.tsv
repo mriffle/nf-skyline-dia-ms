@@ -1,0 +1,6 @@
+tasks	SKYLINE_ADD_LIB	1
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: true
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: false
+# A library of the user's: the check of the template is not told that carbamidomethyl C is absent.
+log-lacks	skyline/add-lib/skyline_add_library.stdout	skyline_template_absent
+log-contains	nextflow_run_details.txt	Fixed modifications: none

@@ -120,11 +120,14 @@ The implementation standardizes:
   (`check_modifications` in `modules/modifications.nf`; not under `msconvert_only`). It stops
   the run for an entry that is not in the workflow's table of modifications, for a
   modification that the program which makes this run's spectral library cannot do, for a
-  modification option written into `diann.fasta_digest_params`, `carafe.cli_options` or
-  `osprey.library_params`, and for one of the three Carafe modification parameters that were
-  removed in 2026-12. See "Modifications". It runs before the engine checks below, so a
-  modification option in `osprey.library_params` gets the message that names the modification
-  parameters. The config GUI has none of these rules yet (2026-12-22)
+  modification option written into an option string of a program the run has
+  (`diann.fasta_digest_params`, `diann.search_params`, `carafe.cli_options`,
+  `osprey.library_params`; Osprey's two other strings are checked by `check_osprey_params`
+  below), for a `modifications.fixed` that is null, and for one of the three Carafe
+  modification parameters that were removed in 2026-12. See "Modifications". It runs before
+  the engine checks below, so a modification option in `osprey.library_params` gets the
+  message that names the modification parameters. The config GUI has none of these rules yet
+  (2026-12-23)
 - rejects, for DIA-NN searches (`search_engine` is `diann`, not `msconvert_only`), a
   `diann.search_params` that holds a DIA-NN flag the workflow manages
   (`check_diann_search_params` in `main.nf`). The three tolerance flags (`--mass-acc`,
@@ -1651,11 +1654,13 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   `carafe.include_oxidized_methionine`, `carafe.max_mod_option`), with the lines to write
   instead. They are no longer in `nextflow.config`, so one that is in `params.carafe` was set
   by the user; nf-schema alone would only warn
-- a modification option in an option string the run uses
+- a modification option in an option string of a program the run has
   (`check_modification_options_in_strings()`): `--unimod4`, `--fixed-mod`, `--var-mod`,
-  `--unimod35`, `--var-mods`, `--monitor-mod`, `--mod` in `diann.fasta_digest_params` (a DIA-NN
-  search, or the Carafe step); the same without `--mod` in `diann.search_params` (a DIA-NN
-  search); `-fixMod`, `-varMod`, `-maxVar`, `-mode` in `carafe.cli_options` (the Carafe step);
+  `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`,
+  `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--mod` in
+  `diann.fasta_digest_params` (a DIA-NN search, or the Carafe step); the same without `--mod`
+  in `diann.search_params` (a DIA-NN search); `-fixMod`, `-varMod`, `-maxVar`, `-mode`,
+  `-user_var_mods`, `-mod2mass` in `carafe.cli_options` (the Carafe step);
   `--fix-mod`, `--var-mod`, `--max-var` in `osprey.library_params` (an Osprey search; the same
   three are refused in `osprey.search_params` and `osprey.training_params` by
   `check_osprey_params()` in `main.nf`). Words are compared whole, in the spellings each
@@ -1668,11 +1673,29 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   `--mod` is allowed in that one string, because it only declares a name and a mass: a
   library of the user's with a modification outside the table, in a run without the
   modification parameters and with a template of the user's, needs it with DIA-NN 2.
+  Seven of these were added after a second review (2026-12-23), because each reaches a
+  modification by another way than naming it: `--unimod1-var` and `--unimod1-fixed` (DIA-NN
+  1.8.1's own options for acetylation of the protein N-terminus), `--lib-fixed-mod` (changes
+  the modifications of a library), `--peptidoforms` and `--no-peptidoforms` (switch DIA-NN 2's
+  peptidoform scoring on and off whatever `diann.site_scoring` says: with `--no-peptidoforms`
+  in `diann.search_params` and site scoring asked for, DIA-NN logged "Peptidoform scoring
+  will not be enabled automatically" in a run, `rv2-methyl-230-no-peptidoforms`),
+  `-user_var_mods` (a modification the search engine and Skyline would not know) and
+  `-mod2mass` (changes the mass of a modification of the table).
+  A string is checked when the run has its program, also when the step that would use it does
+  not run (`diann.fasta_digest_params` in a DIA-NN search of a library of the user's); a string
+  of a program the run does not have is left alone, whatever it holds
+  (`test-modifications-unused-strings.config`).
   N-terminal methionine excision
   (`--met-excision`, `-clip_n_m`, `--clip-n-m`) is not a modification and stays in the strings.
-  The config GUI writes `diann.fasta_digest_params` into every DIA-NN configuration, so every
-  such file made before this change holds `--unimod4` and is stopped here; the message says to
-  delete the option
+  The config GUI writes `diann.fasta_digest_params` into every DIA-NN configuration and
+  `carafe.cli_options` into every configuration with Carafe, so every such file made before
+  this change holds `--unimod4` or `-fixMod 1` and is stopped here; the message for each of
+  the two says so, and to delete the option. A `diann.fasta_digest_params` that was written
+  without `--unimod4` is given it, without a message, unless `modifications.fixed = []`
+- a `modifications.fixed` that is null (`requested_modifications()`): null is "not set" for
+  most parameters of the workflow and would be "none" here, so it is refused and the message
+  has both ways to write what is meant. A null `modifications.variable` is none
 - an entry that is not written as `<name>@<sites>` or is not in the table
 - a fixed modification other than `Carbamidomethyl@C`
 - one entry as fixed and as variable
@@ -1709,7 +1732,10 @@ and returns those lines, which `main.nf` hands to `save_run_details` as a plain 
 written into `nextflow_run_details.txt` after the command line. (A list, and not a channel
 joined on with `concat`: every `concat` creates an operator while the run is going, which is
 where the Nextflow defect of audit item R80 strikes.) With variable modifications, a DIA-NN search, `diann.site_scoring`
-and DIA-NN 1.x it also logs that site scoring needs a DIA-NN 2 image.
+and DIA-NN 1.x it also logs that site scoring needs a DIA-NN 2 image. All of it is one log
+message that ends with a line break: Nextflow 26.04 prints a second message, and whatever
+line follows, on the end of the last line of the first (24.10 and 25.10 show an empty line
+after it instead).
 
 Each of the programs fails silently or late when it is asked for a modification it does not
 know, which is why all of this is checked before anything runs: DIA-NN 1.8.1 leaves the
@@ -1786,7 +1812,7 @@ before. `Acetyl@Protein_N-term` is refused although the model has it, because th
 deletes those rows before the library is built (audit item R84).
 
 **Skyline** (`SKYLINE_ADD_LIB`, the only Skyline step that is told; the later ones open the
-document it writes). `skyline_modification_settings()` gives it four values:
+document it writes). `skyline_modification_settings()` gives it six values:
 
 - the options: `--pep-add-mod="<Skyline name>"` with `--pep-add-mod-variable=True` or `False`
   for each name. Always the full name: `--pep-add-unimod-aa` uses only the first of its letters
@@ -1811,10 +1837,31 @@ document it writes). `skyline_modification_settings()` gives it four values:
   script (the task is not handed the file), and tested on saved templates by
   `test-resources/check-template-modifications.sh`. "The same modification" is: the same
   terminus, a residue in common, and the same mass at one decimal, which is how a `.blib`
-  writes a mass and Skyline matches it
+  writes a mass and Skyline matches it. Two modifications that are not the same but have one
+  mass at one decimal (acetyl and trimethyl, `[+42.0]`) are refused in the same way, also
+  across places: a modification of the peptide N-terminus is written on the first residue,
+  so `Acetyl (N-term)` asked for meets a `Trimethyl (K)` of the template on a peptide that
+  starts with K (the startup check refuses the same pair when both are in the parameters).
+  The same exact mass in two places, `Acetyl (N-term)` beside `Acetyl (K)`, is one peptide of
+  the document and is accepted
+- whether the template is the user's (`skyline.template_file`), and the fixed modifications
+  that the parameters do not name when the workflow predicted the library
+  (`skyline_template_absent_lines()`; in this version that is `Carbamidomethyl (C)` with
+  `modifications.fixed = []`, and nothing with a library of the user's). With them the check
+  stops a template of the user's in two more cases, in both of which every library peptide
+  with the residue would be left out of the document without a message (seen in runs of
+  2026-12-23 with the probe library, `rv2-probe-template-nem` and
+  `rv2-probe-r92-fixed-none-own-template`): the template has another fixed modification on
+  the residue of a fixed one that is added (N-ethylmaleimide on C, and carbamidomethyl C
+  asked for: the document would have both on every cysteine), or it has as a fixed
+  modification one that the library was predicted without. With a library of the user's the
+  second is not stopped: the template may be right there, and `modifications.fixed = []` is
+  how a user leaves the fixed modification to it. The default template is never stopped for
+  either; it is cleared instead
 
-The stub of `SKYLINE_ADD_LIB` writes the four values into its log (the lines for the check of
-the template with ` | ` for a tab, one `skyline_template_check: ...` line per modification),
+The stub of `SKYLINE_ADD_LIB` writes the values into its log (the lines for the check of
+the template with ` | ` for a tab, one `skyline_template_check: ...` line per modification,
+`skyline_own_template: ...`, and a `skyline_template_absent: ...` line when there is one),
 and the stubs of the DIA-NN steps, `CARAFE` and the Osprey prediction steps write their
 option strings, so a stub config shows what a real run would put on each command line
 (`test-modifications-*.config`).
@@ -1825,7 +1872,11 @@ The script of `SKYLINE_ADD_LIB`, `CARAFE` and `CARAFE_DIANN_SEARCH` changed, and
 string of `DIANN_BUILD_LIB` and of Osprey's prediction steps (the options are the same, in
 another order or written out). So a run started before 2026-12 and resumed after repeats
 library prediction and everything after it, and the Skyline steps. The DIA-NN search steps of
-a run with a library of the user's keep their task hash.
+a run with a library of the user's keep their task hash. (Seen on 2026-12-23: a default DIA-NN
+run of the commit before, resumed with commit `0224195`, repeated `DIANN_BUILD_LIB` and
+every step after it, 25 of 27 tasks, and gave the same document, with a byte-identical
+predicted library, report and quantity tables.) `SKYLINE_ADD_LIB` was given two more inputs
+after `0224195`, so a run made with that commit and resumed later repeats the Skyline steps.
 
 Two pieces of shell text are pasted into a task script by a function:
 `skyline_template_modifications_script()` into `SKYLINE_ADD_LIB` and
@@ -1843,7 +1894,13 @@ An arbitrary mass or a modification outside the table; a fixed modification othe
 carbamidomethyl C; a maximum per modification; site localization with DIA-NN 1.8.1, Osprey or
 EncyclopeDIA (positional isomers stay separate peptides of the document); protein N-terminal
 acetylation on the residue after a removed methionine (Skyline cannot make those peptides from
-a FASTA); a check of a user's library against the request. The lists cannot be given on the
+a FASTA); a check of a user's library against the request, or of a template of the user's
+against a library of the user's (a template without carbamidomethyl C in a default run is
+given it, and a template's own fixed modification is left to decide when
+`modifications.fixed = []`; audit item R92). Two of Skyline's names are wider than a request
+can be: `Deamidated@N` alone is given to Skyline as `Deamidated (NQ)` and `Phospho@S` alone
+as `Phospho (ST)` (Skyline has no narrower name), so with Cascadia or a library of the user's
+the other residue's form stays in the document if the library has it. The lists cannot be given on the
 command line (the schema wants an array, and a command-line value is a text). With more
 than seven variable modifications, which only a library of the user's with the methylations
 can reach, DIA-NN 2 scores the sites of the first seven only, and nothing says so at startup.
@@ -2602,12 +2659,16 @@ option string of every step it reaches; and negative cases for an entry that is 
 table, a modification each program cannot do, a fixed modification other than carbamidomethyl
 C, one entry as fixed and variable, the acetyl and trimethyl pair, six variable modifications
 for DIA-NN 1.8.1, every refused option in each of the four option strings (with Carafe's and
-Osprey's other spellings, and the digest string once more with an EncyclopeDIA search and a
-Carafe input), and each of the three removed Carafe parameters
+Osprey's other spellings, the digest string once more with an EncyclopeDIA search and a
+Carafe input, and Carafe's string once more with an EncyclopeDIA search), a
+`modifications.fixed` that is null, and each of the three removed Carafe parameters
 (`test-carafe-removed-*.config`). A negative case may pin a second line of its message
 (`also:` in the matrix). Positive configs also cover `Carbamidomethyl@C` as a variable
-modification, no fixed modification with a template of the user's, `skyline.skip` and
-`msconvert_only`. A `template-modifications` job runs
+modification, no fixed modification with a template of the user's (with a predicted library
+and with a library of the user's), `skyline.skip`, `msconvert_only`, option strings of
+programs the run does not have (`test-modifications-unused-strings.config`,
+`-osprey-training-digest-string.config`), and what the more-than-five check must let
+through: five on DIA-NN 1.8.1, six on DIA-NN 2, six with a library of the user's. A `template-modifications` job runs
 `test-resources/check-template-modifications.sh`, the only automated test of the shell
 functions with which `SKYLINE_ADD_LIB` reads a template; what SkylineCmd, DIA-NN, Carafe and
 Osprey do with the options was established with real runs (TESTING.md, "Modifications").

@@ -2,7 +2,9 @@
 
 Written as a plan on 2026-12-22 (branch `ptm-params`); steps 1 to 5 of section 6 have been
 carried out since, and section 8 says how. An independent review followed the same day;
-section 9 has its findings, the maintainer's decision on each, and what was done. It follows the research in
+section 9 has its findings, the maintainer's decision on each, and what was done. A second
+review followed on 2026-12-23, of the commit that came out of the first (`0224195`);
+section 10 has the same for it. It follows the research in
 `PTM-RESEARCH.md` and the maintainer's decisions of 2026-12-22:
 
 1. Support the six modifications every predicting program has, and more where the program in use
@@ -190,6 +192,23 @@ startup check per engine; `diann.site_scoring`; the three Carafe fields removed;
 config that has them; help text; its own tests. The GUI does not know Osprey yet, which is
 owed anyway and decides whether the Osprey column can be mirrored in the same release.
 
+To see to when the GUI is updated (noted 2026-12-23, from the second review):
+
+- The builder writes two option strings into every file it makes, whether the user touched
+  them or not (`alwaysEmit` in its `src/params/paramMetadata.ts`):
+  `diann.fasta_digest_params` for a DIA-NN search, with `--unimod4`, and `carafe.cli_options`
+  for any configuration with Carafe, with `-fixMod 1` (its own copy of the default,
+  `defaultOverride`). The workflow stops on both. Both defaults must lose the option.
+- Loading a file made before this change must deal with those two options, and with the
+  three removed Carafe parameters: take them out and say so, or the file it writes back is
+  stopped again.
+- It must never write `modifications.fixed = null`: the workflow refuses it (null could be
+  the default or none). An unset field is left out of the file; "none" is `[]`.
+- The refused options are more than section 1 lists: section 10, and the table in
+  `docs/source/modifications.rst`.
+- The rules for a Skyline template of the user's are not startup checks and cannot be
+  mirrored: they are made in `SKYLINE_ADD_LIB`, from the template's contents.
+
 ## 5. Tests
 
 Stub runs execute no tool, so most of this is real runs (`TESTING.md`). The research left hand-made
@@ -247,8 +266,8 @@ after the Osprey branch does, or together with it.
 
 ## 8. Status (2026-12-22)
 
-Steps 1 to 5 of section 6 are done in the working tree of branch `ptm-params`; nothing is
-committed. Step 6, the config GUI, is not started. What was built is described in
+Steps 1 to 5 of section 6 are done on branch `ptm-params` (commit `0224195`, 2026-12-23,
+pushed; not merged into `osprey` or `main`). Step 6, the config GUI, is not started. What was built is described in
 SPECIFICATION.md, "Modifications"; what was run, with the numbers, in TESTING.md,
 "Modifications", and in the audit entries R81 to R83; the configs, scripts and logs of the runs
 are in `$NFDIA_TEST_HOME/ptm-dev/impl/`.
@@ -313,14 +332,15 @@ Consequences of the decisions that showed in the work, for the maintainer to kno
   says to delete the option. Until the GUI is released with this change it keeps writing such
   files.
 - With a Carafe library most N-terminally acetylated peptides do not reach the document (26 of
-  32 in one run): Carafe's default digest removes the first methionine, and Skyline cannot make
+  31 in one run): Carafe's default digest removes the first methionine, and Skyline cannot make
   those peptides (section 7 says so in general).
 
 ## 9. The review of 2026-12-22, and what followed (2026-12-23)
 
-An independent review of the uncommitted work checked the table and the translators against
+An independent review of the work, which was not committed then, checked the table and the translators against
 the research, the process scripts, the stub tests (by breaking the code on purpose in 35
-ways and seeing which test noticed), the numbers in TESTING.md against the run outputs, and
+ways and seeing which test noticed; its records, `runs/review-stub-probes/` in the test
+cache, hold the outcome of 36 breaks, of which 10 passed every job), the numbers in TESTING.md against the run outputs, and
 the documents against the code. The translators, the table and the run evidence held. What it
 found, what the maintainer decided for each (2026-12-23), and what was done:
 
@@ -333,7 +353,7 @@ found, what the maintainer decided for each (2026-12-23), and what was done:
 | 4 | `Carbamidomethyl@C` as a variable modification was accepted but never run, and makes the more-than-five check reachable | Keep it and prove it | two stub configs; the count corrected for a Carafe run; real runs with DIA-NN 1.8.1 and 2.3.0, Carafe and Osprey, all of which took it (TESTING.md) |
 | 5a | The Skyline step as it is now had not been run for `fixed = []`, a template of the user's, the stop and the raised limit (the last-snapshot case had taken the step from the cache) | Run the Skyline-only cases again from the final tree, in fresh lanes | done, TESTING.md; SPECIFICATION.md notes that text pasted into a script by a function is not in the task hash |
 | 5b | Five real-run scenario files had never been used by a run | Run all five combinations from the final tree | done, TESTING.md |
-| 6 | 13 of the 35 deliberate breaks passed every stub job | Close what stub configs can close | the option-string negatives hold every refused option; the Skyline stub logs the template-check lines and two expectation files pin them; a negative case can pin a second line (`also`); new configs for Osprey's other spellings, the digest string with EncyclopeDIA and Carafe, `fixed = []` with a template of the user's, `skyline.skip`, `msconvert_only`; the rest is listed in TESTING.md, "Known gaps" |
+| 6 | 13 of the 35 deliberate breaks passed every stub job (10 of 36 by the records) | Close what stub configs can close | the option-string negatives hold every refused option; the Skyline stub logs the template-check lines and three expectation files pin them; a negative case can pin a second line (`also`); new configs for Osprey's other spellings, the digest string with EncyclopeDIA and Carafe, `fixed = []` with a template of the user's, `skyline.skip`, `msconvert_only`; the rest is listed in TESTING.md, "Known gaps" |
 | 7 | `-varMod=2` and `--varMod 2` in `carafe.cli_options` passed the check | Recognise those spellings, for the four modification options | done |
 | 8 | Wrong or loose numbers and wording in the docs, TESTING.md, SPECIFICATION.md and the audit | Correct them; count positional isomers by where the phosphate sits | done |
 | 9 | Refusals the user docs did not mention; the lists cannot be given on the command line | Document | `modifications.rst`, `workflow_parameters.rst` |
@@ -343,3 +363,47 @@ found, what the maintainer decided for each (2026-12-23), and what was done:
 Not changed, by decision: the stop for the removed Carafe parameters, where the check of the
 template runs, the schema (the lists stay arrays).
 
+## 10. The second review (2026-12-23), and what followed
+
+A second independent review looked at commit `0224195`, the result of section 9: the code
+written after the first review, the stub configs added for it (71 deliberate breaks of that
+code, of which 23 passed every job), every number of the documents against the run outputs,
+the documents against the code, what an upgrade does to an existing configuration, and the
+runs that had not been made. It asked one question first: can the programs still disagree on
+the modifications without a message? They could, in ways that need a template of the user's,
+an option written by hand, a library of the user's or Cascadia; none was found with the
+default template and a library the workflow predicts. Its report and evidence are in the test
+cache (`runs/review2-real/REPORT.md`, cases `rv2-*`). The maintainer decided each finding the
+same day:
+
+| # | Finding | Decision | Done |
+|---|---|---|---|
+| 1 | A template of the user's with a fixed cysteine modification that the parameters do not match loses every cysteine peptide of the library without a message: another fixed modification on cysteine in a default run (new), and fixed carbamidomethyl C with `modifications.fixed = []` (the first case of R92, now run) | Stop both in the Skyline step, for a template of the user's only; the second only when the workflow predicted the library (with a library of the user's the template is left to decide). The default template file is not changed: older versions of the workflow fetch it from `main` | two more stops in `check_skyline_template_modifications`; `SKYLINE_ADD_LIB` is told whether the template is the user's and which fixed modification the library was predicted without; cases in the template test; two stub configs; real runs (TESTING.md) |
+| 2 | Every configuration with Carafe that the config builder made is stopped (it always writes `carafe.cli_options`, with `-fixMod 1`), not only DIA-NN ones; the documents named DIA-NN only | Document it, and give the `-fixMod` message the hint about the builder that the `--unimod4` message has | message, `also` in its stub case, docs; the note for the GUI work in section 4 |
+| 3 | A `diann.fasta_digest_params` written without `--unimod4` is now given it, without a message | Document only | `modifications.rst`, `workflow_parameters.rst`, `diann_design.rst` |
+| 4 | Options that reach a modification and were not refused: `--peptidoforms`, `--no-peptidoforms` (with the second in `diann.search_params` DIA-NN 2.3.0 did not score peptidoforms while `diann.site_scoring` was true, in a run), `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, Carafe's `-user_var_mods` and `-mod2mass` | Refuse all seven, each with a hint | `check_modification_options_in_strings()`; the negative stub configs hold them; docs |
+| 5 | `Deamidated@N` is given to Skyline as `Deamidated (NQ)` and `Phospho@S` as `Phospho (ST)`: with Cascadia or a library of the user's the other residue's form stays in the document | Document only (Skyline has no narrower name) | `modifications.rst` |
+| 6 | The check of the template did not compare a modification of the terminus with one of a residue: `Acetyl@Protein_N-term` asked for and `Trimethyl (K)` in the template passed, the pair of section 9, point A | Give the template check the rule of the startup check | done; the same exact mass in two places (`Acetyl (N-term)` beside `Acetyl (K)`) stays allowed; cases in the template test; a real run |
+| 7a | `modifications.fixed = null` was read as no fixed modification | Refuse it, with both ways to write what is meant; `modifications.variable = null` stays none | `requested_modifications()`; a negative stub config; docs |
+| 7b | A DIA-NN image tag without a version counts as DIA-NN 2, so with a 1.x image under such a tag the more-than-five check is skipped | No code change; one sentence in the docs | `custom_diann.rst` |
+| 8 | Wrong or stale statements and numbers in the documents; a misleading hint in a Carafe run ("with a spectral library of your own"); the note on site scoring printed on the end of another line with Nextflow 26.04 | Correct all, and the two messages | done |
+| 9 | The default runs "match the commit before" rested on early snapshots; the EncyclopeDIA case on record was a resume; "Osprey varies by about 1%" rested on a pair that differs in more than chance | After the fixes: the stub suite, every Skyline-only case, the default runs against the commit before, the phospho and EncyclopeDIA cases resumed in their lanes; reword the two statements | done, TESTING.md |
+| 10 | 23 of 71 deliberate breaks passed every stub job (8 cannot be caught, 3 were known gaps) | Close the gaps with stub configs; keep the code that cannot be reached today, with a comment | seven configs and more expectation lines (a string of a program the run does not have is left alone; `Acetyl@Protein_N-term` with `Trimethyl@K`; five on DIA-NN 1.8.1, six on DIA-NN 2, six with a library of the user's; a template-check line for each of the 16 Skyline names; three message lines); the rest is in TESTING.md, "Known gaps" |
+| 11 | What the review left in the test cache | Keep it; one clean-up for both reviews later | nothing deleted |
+
+Found correct by that review, and not changed: the table and the translators; the startup
+order; nearly every number (the exceptions are in row 8); a `-params-file` with a nested
+`modifications:` keeps the default fixed modification on all three Nextflow versions; a run
+of the commit before resumed with `0224195` repeats `DIANN_BUILD_LIB` and everything after
+it and gives the same result; `osprey` had not moved and the branch fast-forwards.
+
+Runs it made that had not been made: eight modifications with DIA-NN 2.3.0 and site scoring
+(seven localised, as documented); Cascadia with modifications asked for (completes; its
+result held no modified peptide); a Carafe library with `GG@K`, `Deamidated@NQ` and
+`Acetyl@K` searched by EncyclopeDIA (the names convert with the right masses; of 2,469
+precursors 2,213 are in the document, the others for charge 4, proline cuts and protein
+starts).
+
+Still open after it: the two cases of R92 that the workflow cannot see or leaves alone on
+purpose; a fixed modification of a template on another residue than cysteine with a predicted
+library; nothing compares the library with the document.

@@ -732,7 +732,9 @@ enhancements.
   parameters (:doc:`modifications`). A ``diann.fasta_digest_params`` that holds a modification
   option stops the run at startup, with a message that names the option. That is the case for
   every DIA-NN configuration made with the configuration builder before this change: delete
-  ``--unimod4`` from that line, or delete the line.
+  ``--unimod4`` from that line, or delete the line. A string that was written without
+  ``--unimod4`` is given it now: for samples that are not alkylated, set
+  ``modifications.fixed = []``.
 * Resuming a run that was started before this change repeats library prediction and everything
   after it. With Carafe, that includes Carafe's own library, search and training.
 
@@ -825,8 +827,11 @@ it contains a flag that the workflow passes itself, or one that would break a st
   ``--no-main-report``, ``--no-skyline``, ``--individual-reports``;
 * the modification options, which the workflow writes from the ``modifications.*`` parameters
   and ``diann.site_scoring``: ``--var-mod``, ``--var-mods``, ``--fixed-mod``, ``--unimod4``,
-  ``--unimod35``, ``--monitor-mod``. ``--mod``, which only declares the name and mass of a
-  modification, is allowed (:doc:`modifications`).
+  ``--unimod35``, ``--monitor-mod``, ``--unimod1-var``, ``--unimod1-fixed``,
+  ``--lib-fixed-mod``, and the two that switch DIA-NN 2's peptidoform scoring on and off
+  whatever ``diann.site_scoring`` says, ``--peptidoforms`` and ``--no-peptidoforms``.
+  ``--mod``, which only declares the name and mass of a modification, is allowed
+  (:doc:`modifications`).
 
 The check compares whole words, and it is made only when ``search_engine`` is ``'diann'``.
 

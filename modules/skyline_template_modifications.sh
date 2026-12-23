@@ -11,17 +11,17 @@
 # prints the most variable modifications the template allows on one peptide (Skyline's own
 # default, 3, when the template does not say).
 #
-#   check_skyline_template_modifications <template.sky> <wanted.tsv>
+#   check_skyline_template_modifications <template.sky> <wanted.tsv> [<own: true|false> [<absent.tsv>]]
 #
-# returns 1, with a message on standard error, when adding the wanted modifications to the
-# template would put one modification into the document twice. <wanted.tsv> has one line per
-# modification that SKYLINE_ADD_LIB will add with --pep-add-mod, tab-separated:
+# returns 1, with a message on standard error, when the modifications of the template and the
+# ones the workflow adds do not go together. <wanted.tsv> has one line per modification that
+# SKYLINE_ADD_LIB will add with --pep-add-mod, tab-separated:
 #
 #   <Skyline name>  <residues, e.g. ST; empty for any>  <N for the peptide N-terminus, else empty>  <true if variable, else false>  <monoisotopic mass>
 #
-# Why: SkylineCmd adds a modification to whatever the template has. The same modification
-# under Skyline's own name, with the same fixed or variable state, is left alone ("Document
-# unchanged"). But
+# Why: SkylineCmd adds a modification to whatever the template has, and nothing is taken out of
+# a template. The same modification under Skyline's own name, with the same fixed or variable
+# state, is left alone ("Document unchanged"). But
 #
 #   - under another name (a "My phospho (STY)" made in the Skyline GUI, beside the workflow's
 #     "Phospho (ST)"), every modified peptide of the library enters the document twice: once
@@ -29,12 +29,36 @@
 #     26.1.1.120.
 #   - under the same name with the other state (carbamidomethyl C as a variable modification
 #     in the template, asked for as fixed), Skyline keeps both, without a message.
+#   - two modifications that are not the same but have the same mass at one decimal (acetyl
+#     and trimethyl, both [+42.0]) are one to a spectral library, and a peptide that carries
+#     one of them enters the document twice. That holds across places as well: a modification
+#     of the peptide N-terminus is written on the first residue, so `Acetyl (N-term)` meets a
+#     `Trimethyl (K)` on a peptide that starts with K. Seen with SkylineCmd 26.1.1.120.
 #
-# "The same modification" means: on the same terminus, with a residue in common, and with the
-# same mass when both are written with one decimal. One decimal, because that is how a .blib
-# writes a mass and how Skyline then matches the library to the document: at that precision
-# the two are one modification to Skyline (sulfation and phosphorylation of one residue would
-# collide in the same way).
+# "The same modification" means: in the same place (the same terminus, a residue in common),
+# and with the same mass when both are written with one decimal. One decimal, because that is
+# how a .blib writes a mass and how Skyline then matches the library to the document: at that
+# precision the two are one modification to Skyline (sulfation and phosphorylation of one
+# residue would collide in the same way). A modification of a terminus and one of a residue are
+# compared too, but refused only when their exact masses differ: `Acetyl (N-term)` beside
+# `Acetyl (K)` is one mass and one peptide of the document.
+#
+# With <own> true, for a template of the user's (skyline.template_file), two more things stop
+# the task, because in both every peptide of the library with the residue would be left out of
+# the document without a message (seen with SkylineCmd 26.1.1.120, 2026-12-23):
+#
+#   - the template has a fixed modification on a residue for which the workflow adds another
+#     fixed one (N-ethylmaleimide on C in the template, carbamidomethyl C asked for): the
+#     document would have both on every copy of the residue.
+#   - the template has, as a fixed modification, one that is listed in <absent.tsv>: the fixed
+#     modifications that the parameters do not name, written by the workflow only when it has
+#     predicted the library of this run (so that the library is known to be without them).
+#     The lines are those of <wanted.tsv> with a sixth field, the entry as the user writes it
+#     (`Carbamidomethyl@C`). With a library of the user's the file is empty: the template may
+#     be right there, and leaving the fixed modification to it is allowed.
+#
+# The default template is never refused for these two: the workflow clears it when no fixed
+# modification is asked for.
 #
 # A template modification whose mass cannot be worked out (a formula with an element that is
 # not in the list below) is not compared; a line on standard error says so.
@@ -46,7 +70,7 @@ skyline_template_max_variable_mods() {
 }
 
 check_skyline_template_modifications() {
-    awk -v wanted_file="$2" '
+    awk -v wanted_file="$2" -v own_template="${3:-false}" -v absent_file="${4:-}" '
     # The value of an attribute of an XML element written on one line, or "" if it has none.
     function attribute(line, name,    key, start, rest, stop) {
         key = " " name "=\""
@@ -122,6 +146,13 @@ check_skyline_template_modifications() {
         }
         return 0
     }
+    # A mass as a spectral library (.blib) writes it: one decimal.
+    function library_mass(mass) {
+        return sprintf("[%+.1f]", mass)
+    }
+    function parameter_of(variable) {
+        return variable == "true" ? "modifications.variable" : "modifications.fixed"
+    }
     function where(residues, terminus,    text) {
         text = residues == "" ? "any residue" : residues
         return terminus == "" ? text : text " at the peptide " terminus "-terminus"
@@ -146,6 +177,21 @@ check_skyline_template_modifications() {
             wanted_terminus[n_wanted] = field[3]
             wanted_variable[n_wanted] = field[4]
             wanted_mass[n_wanted] = field[5]
+        }
+        n_absent = 0
+        if (absent_file != "") {
+            while ((getline line < absent_file) > 0) {
+                if (line == "") {
+                    continue
+                }
+                split(line, field, "\t")
+                n_absent++
+                absent_name[n_absent] = field[1]
+                absent_residues[n_absent] = field[2]
+                absent_terminus[n_absent] = field[3]
+                absent_mass[n_absent] = field[5]
+                absent_entry[n_absent] = field[6]
+            }
         }
         problems = 0
     }
@@ -172,34 +218,76 @@ check_skyline_template_modifications() {
         for (w = 1; w <= n_wanted; w++) {
             if (name == wanted_name[w]) {
                 if (variable != wanted_variable[w]) {
-                    printf "The Skyline template has the modification \"%s\" as a %s modification, and the workflow was asked for it as a %s one (%s).\n  Skyline would keep both in the document, without a message.\n", \
+                    printf "The Skyline template has the modification \"%s\" as a %s modification, and the workflow was asked for it as a %s one (%s).\n  Skyline would keep both in the document, without a message.\n  Take it out of the template, or ask for it in the state the template has, so that it is named once.\n", \
                         name, (variable == "true" ? "variable" : "fixed"), (wanted_variable[w] == "true" ? "variable" : "fixed"), \
-                        (wanted_variable[w] == "true" ? "modifications.variable" : "modifications.fixed") > "/dev/stderr"
+                        parameter_of(wanted_variable[w]) > "/dev/stderr"
                     problems++
                 }
                 continue
             }
-            if (terminus != wanted_terminus[w] || !shares_a_residue(residues, wanted_residues[w])) {
+            if (!shares_a_residue(residues, wanted_residues[w])) {
                 continue
             }
+            same_place = (terminus == wanted_terminus[w])
+            if (!same_place && terminus != "" && wanted_terminus[w] != "") {
+                # One at the N-terminus and one at the C-terminus never meet.
+                continue
+            }
+            both_fixed = (variable == "false" && wanted_variable[w] == "false")
             if (!mass_known) {
+                if (same_place && both_fixed && own_template == "true") {
+                    printf "The Skyline template has \"%s\" as a fixed modification (%s), and the workflow was asked to add \"%s\" as a fixed modification of the same residue (modifications.fixed).\n  A fixed modification is on every copy of the residue, so the document would have both on each one, and no peptide of the library with that residue would be in it.\n  Take the modification out of the template, or, if it is the one the samples have, set modifications.fixed = [].\n", \
+                        name, where(residues, terminus), wanted_name[w] > "/dev/stderr"
+                    problems++
+                    continue
+                }
                 printf "Note: the mass of the template modification \"%s\" could not be worked out from its formula (%s), so it was not compared with \"%s\".\n", \
                     name, formula, wanted_name[w] > "/dev/stderr"
                 continue
             }
-            if (sprintf("%.1f", mass) == sprintf("%.1f", wanted_mass[w] + 0)) {
-                printf "The Skyline template already has the modification \"%s\" (%s, %+.4f), and the workflow was asked to add \"%s\" (%s), which is the same modification under another name.\n  With both in the document, every peptide of the library that carries it would be in the document twice.\n", \
-                    name, where(residues, terminus), mass, wanted_name[w], \
-                    (wanted_variable[w] == "true" ? "modifications.variable" : "modifications.fixed") > "/dev/stderr"
+            same_library_mass = (library_mass(mass) == library_mass(wanted_mass[w] + 0))
+            same_exact_mass = (sprintf("%.3f", mass) == sprintf("%.3f", wanted_mass[w] + 0))
+            if (same_place && same_library_mass && same_exact_mass) {
+                printf "The Skyline template already has the modification \"%s\" (%s, %+.4f), and the workflow was asked to add \"%s\" (%s), which is the same modification under another name.\n  With both in the document, every peptide of the library that carries it would be in the document twice.\n  Take it out of the template, or out of the parameter, so that it is named once.\n", \
+                    name, where(residues, terminus), mass, wanted_name[w], parameter_of(wanted_variable[w]) > "/dev/stderr"
                 problems++
+            } else if (same_place && same_library_mass) {
+                printf "The Skyline template has the modification \"%s\" (%s, %+.4f), and the workflow was asked to add \"%s\" (%s, %+.4f).\n  A spectral library writes both as %s, so every peptide of the library that carries one of them would be in the document twice.\n  Take one of the two out: of the template, or of the parameter.\n", \
+                    name, where(residues, terminus), mass, wanted_name[w], parameter_of(wanted_variable[w]), wanted_mass[w] + 0, \
+                    library_mass(mass) > "/dev/stderr"
+                problems++
+            } else if (same_place && both_fixed && own_template == "true") {
+                printf "The Skyline template has \"%s\" as a fixed modification (%s, %+.4f), and the workflow was asked to add \"%s\" as a fixed modification of the same residue (modifications.fixed).\n  A fixed modification is on every copy of the residue, so the document would have both on each one, and no peptide of the library with that residue would be in it.\n  Take the modification out of the template, or, if it is the one the samples have, set modifications.fixed = [].\n", \
+                    name, where(residues, terminus), mass, wanted_name[w] > "/dev/stderr"
+                problems++
+            } else if (!same_place && same_library_mass && !same_exact_mass) {
+                # A modification of the peptide terminus is written on the first (or last)
+                # residue, where it meets a modification of that residue. The same exact mass
+                # (Acetyl (N-term) beside Acetyl (K)) is one peptide of the document.
+                printf "The Skyline template has the modification \"%s\" (%s, %+.4f), and the workflow was asked to add \"%s\" (%s; %s, %+.4f).\n  On the %s residue of a peptide a spectral library writes both as %s, so a peptide of the library that carries one of them there would be in the document twice.\n  Take one of the two out: of the template, or of the parameter.\n", \
+                    name, where(residues, terminus), mass, wanted_name[w], parameter_of(wanted_variable[w]), \
+                    where(wanted_residues[w], wanted_terminus[w]), wanted_mass[w] + 0, \
+                    ((terminus wanted_terminus[w]) == "N" ? "first" : "last"), library_mass(mass) > "/dev/stderr"
+                problems++
+            }
+        }
+        # A fixed modification of the template that the parameters do not name, in a run whose
+        # library the workflow predicted without it (the lines of the absent file).
+        if (variable == "false" && mass_known) {
+            for (a = 1; a <= n_absent; a++) {
+                if (terminus == absent_terminus[a] && shares_a_residue(residues, absent_residues[a]) && \
+                        library_mass(mass) == library_mass(absent_mass[a] + 0)) {
+                    printf "The Skyline template has \"%s\" as a fixed modification (%s, %+.4f), and modifications.fixed does not name it (%s), so the spectral library of this run was predicted without it.\n  A fixed modification is on every copy of the residue in the document, so no peptide of the library with that residue would be in it.\n  Take the modification out of the template, or add \047%s\047 to modifications.fixed.\n", \
+                        name, where(residues, terminus), mass, absent_entry[a], absent_entry[a] > "/dev/stderr"
+                    problems++
+                }
             }
         }
     }
     END {
         if (problems > 0) {
             print "  Skyline is given the modifications of modifications.fixed and modifications.variable in addition to" > "/dev/stderr"
-            print "  those of the template (skyline.template_file). Take the modification out of the template, or out of" > "/dev/stderr"
-            print "  the two parameters, so that it is named once." > "/dev/stderr"
+            print "  those of the template (skyline.template_file); nothing is taken out of a template." > "/dev/stderr"
             exit 1
         }
     }

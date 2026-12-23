@@ -4,3 +4,8 @@ log-contains	osprey/osprey-predict-library.stdout	library_params: --enzyme 1 --m
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: false
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=True
 log-contains	nextflow_run_details.txt	Modification options of Osprey library prediction: --fix-mod 0 --var-mod 1 --max-var 1
+# A template of the user's. Carbamidomethyl C is asked for as a variable modification, so it
+# is not listed as absent: a template that has it as a fixed one is stopped as the same name
+# in the other state.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: true
+log-lacks	skyline/add-lib/skyline_add_library.stdout	skyline_template_absent

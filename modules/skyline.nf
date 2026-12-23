@@ -98,11 +98,16 @@ process SKYLINE_ADD_LIB {
         // (skyline_modification_settings() in modules/modifications.nf): the --pep-add-mod
         // options, the same list as lines for the check of the template, the most variable
         // modifications on one peptide (0: leave the template's limit alone), and whether the
-        // template's own modifications are removed first.
+        // template's own modifications are removed first. For a template of the user's the
+        // check has two more stops: it is told that the template is the user's, and which
+        // fixed modifications the parameters do not name when the workflow predicted the
+        // library (lines; empty with a library of the user's).
         val modification_args
         val template_check_lines
         val max_variable_mods
         val clear_template_modifications
+        val own_template
+        val template_absent_lines
 
     output:
         path("results.sky.zip"), emit: skyline_zipfile
@@ -143,11 +148,17 @@ process SKYLINE_ADD_LIB {
     fi
 
     # Stop when adding the modifications would put one into the document twice: the template
-    # has it under another name, or as fixed where it is asked for as variable.
+    # has it under another name, or as fixed where it is asked for as variable. And, for a
+    # template of the user's, when every library peptide with a residue would be left out of
+    # the document: the template has another fixed modification on the residue of one that
+    # is added, or a fixed one that the library was predicted without.
     cat > wanted_modifications.tsv <<'WANTED_MODIFICATIONS'
 ${template_check_lines}
 WANTED_MODIFICATIONS
-    check_skyline_template_modifications "\$skyfile" wanted_modifications.tsv
+    cat > absent_fixed_modifications.tsv <<'ABSENT_MODIFICATIONS'
+${template_absent_lines}
+ABSENT_MODIFICATIONS
+    check_skyline_template_modifications "\$skyfile" wanted_modifications.tsv "${own_template}" absent_fixed_modifications.tsv
 
     # The document must allow as many variable modifications on a peptide as were searched,
     # or Skyline drops the peptides that have more, without a message. Raised, never lowered.
@@ -192,6 +203,8 @@ WANTED_MODIFICATIONS
     stub:
     def template_check_log = template_check_lines.toString().readLines().findAll { it }
         .collect { "skyline_template_check: ${it.replace('\t', ' | ')}" }.join('\n')
+    def template_absent_log = template_absent_lines.toString().readLines().findAll { it }
+        .collect { "skyline_template_absent: ${it.replace('\t', ' | ')}" }.join('\n')
     """
     # Skyline writes a new file here. If a staged input already had this name, a real run
     # would replace it and delete the file it links to, while touch would quietly pass,
@@ -208,7 +221,9 @@ WANTED_MODIFICATIONS
 skyline_modification_args: ${modification_args}
 skyline_max_variable_mods: ${max_variable_mods}
 skyline_clear_template_modifications: ${clear_template_modifications}
+skyline_own_template: ${own_template}
 ${template_check_log}
+${template_absent_log}
 STUB_LOG
 
     echo "skyline_build=stub"     >  pwiz_versions.txt

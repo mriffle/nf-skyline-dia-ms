@@ -94,6 +94,12 @@ and add the line to the ``params`` section. For example, if you built version 2.
 After saving your ``pipeline.config``, run the workflow as you normally would (see :doc:`how_to_run`).
 The workflow will automatically use your custom DIA-NN version for the DIA-NN search step.
 
+Keep the version number in the image tag, as in ``diann:2.3.2``, also when you push the image to
+a registry or rename it. The workflow reads the DIA-NN version from the tag where it has to know
+it before DIA-NN runs (which files to expect, and what a search for modifications is given;
+see :doc:`modifications`). An image whose tag has no version, such as ``diann:latest`` or an image
+named by its digest, is taken for DIA-NN 2.
+
 No other parameter changes are needed. DIA-NN 2.x names its output files differently than 1.8.1,
 and the workflow detects and handles both naming conventions automatically:
 
