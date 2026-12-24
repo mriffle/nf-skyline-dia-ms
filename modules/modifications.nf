@@ -365,9 +365,9 @@ def shared_modification_residue(String first, String second) {
  * `.blib` and Skyline's reports cannot tell apart (the protein N-terminus counts as the first
  * residue of any peptide); `modifications.max_variable` outside 1 to 5.
  * Refused for this run: a modification that the program which makes the library cannot do
- * (modification_library_source()); trimethylation with a .blib library that is converted for
- * a DIA-NN or an EncyclopeDIA search; more than five variable modifications for the library
- * prediction of DIA-NN 1.x.
+ * (modification_library_source()); trimethylation, or pyro-Glu from glutamic acid, with a
+ * .blib library that is converted for a DIA-NN or an EncyclopeDIA search; more than five
+ * variable modifications for the library prediction of DIA-NN 1.x.
  * Refused first: one of the three Carafe parameters that these replaced
  * (check_removed_carafe_modification_parameters()), then a modification option written into
  * one of the option strings (check_modification_options_in_strings()), then a
@@ -445,21 +445,35 @@ def check_modifications() {
               "  without modifications."
     }
 
-    // The converter that a .blib goes through before a DIA-NN or an EncyclopeDIA search puts
-    // exact masses back from a fixed list, in which [+42.0] is acetyl: a trimethylated
-    // peptide would be searched 0.036 too light (24 ppm for one of the test library), and be
-    // in the document as trimethylated (2026-12-23, audit item R88). A .dlib keeps the mass,
-    // and Osprey and Skyline read a .blib themselves.
-    def trimethyl = (mods.fixed + mods.variable).findAll { it.name == 'Trimethyl' }
-    if (trimethyl && source == 'user' && normalized_search_engine() in ['diann', 'encyclopedia'] &&
+    // The converter that a .blib goes through before a DIA-NN or an EncyclopeDIA search reads
+    // the one-decimal masses of the .blib and puts exact ones back from a fixed list. Two
+    // modifications of the table come out of it with the wrong mass, and the peptides would be
+    // searched with it and be in the document under the name that was asked for:
+    //   - trimethyl: in the list [+42.0] is acetyl, 0.036 too light (24 ppm for a peptide of
+    //     the test library; 2026-12-23, audit item R88);
+    //   - pyro-Glu from glutamic acid: E[-18.0] is not in the list and stays -18.0 for
+    //     -18.010565, 0.011 too heavy (7 ppm for a doubly charged precursor of m/z 741;
+    //     2026-12-24). Pyro-Glu from glutamine, Q[-17.0], is in the list and comes out exact.
+    // A .dlib keeps the mass, and Osprey and Skyline read a .blib themselves.
+    def not_from_blib = (mods.fixed + mods.variable).findAll {
+        it.name == 'Trimethyl' || it.entry == 'Glu->pyro-Glu@N-term:E' }
+    if (not_from_blib && source == 'user' && normalized_search_engine() in ['diann', 'encyclopedia'] &&
             params.spectral_library.toString().endsWith('.blib')) {
         def formats = normalized_search_engine() == 'diann'
             ? "a .dlib, a DIA-NN .tsv or, with DIA-NN 2, a .parquet" : 'a .dlib or an .elib'
-        error "`modifications.variable` asks for ${trimethyl.collect { "`${it.entry}`" }.join(', ')}, which cannot be searched " +
+        def reasons = ''
+        if (not_from_blib.any { it.name == 'Trimethyl' }) {
+            reasons += "  A .blib writes trimethyl and acetyl alike ([+42.0]), and the conversion before the search\n" +
+                       "  reads both as acetyl, so the peptides would be searched with the wrong mass.\n"
+        }
+        if (not_from_blib.any { it.entry == 'Glu->pyro-Glu@N-term:E' }) {
+            reasons += "  A .blib writes pyro-Glu from glutamic acid as E[-18.0], and the conversion before the search\n" +
+                       "  keeps that number for -18.010565, so the peptides would be searched with the wrong mass.\n"
+        }
+        error "`modifications.variable` asks for ${not_from_blib.collect { "`${it.entry}`" }.join(', ')}, which cannot be searched " +
               "with a .blib library and search_engine = '${normalized_search_engine()}'.\n" +
               "  `spectral_library`: ${params.spectral_library}\n" +
-              "  A .blib writes trimethyl and acetyl alike ([+42.0]), and the conversion before the search\n" +
-              "  reads both as acetyl, so the peptides would be searched with the wrong mass.\n" +
+              reasons +
               "  - Give the library in another format: ${formats}.\n" +
               "  See the \"Modifications\" page of the workflow documentation."
     }

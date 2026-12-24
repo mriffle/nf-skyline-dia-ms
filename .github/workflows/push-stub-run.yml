@@ -345,6 +345,12 @@ jobs:
           - config: 'test-modifications-trimethyl-blib-encyclopedia.config'
             expect: "`modifications.variable` asks for `Trimethyl@K`, which cannot be searched with a .blib library and search_engine = 'encyclopedia'."
             also: '- Give the library in another format: a .dlib or an .elib.'
+          - config: 'test-modifications-pyro-glu-e-blib-diann.config'
+            expect: "`modifications.variable` asks for `Glu->pyro-Glu@N-term:E`, `Trimethyl@K`, which cannot be searched with a .blib library and search_engine = 'diann'."
+            also: 'A .blib writes pyro-Glu from glutamic acid as E[-18.0], and the conversion before the search'
+          - config: 'test-modifications-pyro-glu-e-blib-encyclopedia.config'
+            expect: "`modifications.variable` asks for `Glu->pyro-Glu@N-term:E`, which cannot be searched with a .blib library and search_engine = 'encyclopedia'."
+            also: 'keeps that number for -18.010565, so the peptides would be searched with the wrong mass.'
           - config: 'test-modifications-max-variable.config'
             expect: '6 is greater than 5'
           - config: 'test-modifications-diann-six-variable.config'

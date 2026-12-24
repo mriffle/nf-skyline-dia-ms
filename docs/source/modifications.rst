@@ -165,20 +165,24 @@ not in it stops the run at startup.
    * - ``spectral_library`` is set, with a DIA-NN, EncyclopeDIA or Osprey search and no Carafe
        input; and a run without a search and without a Carafe input
      - you
-     - nothing: every entry of the table is accepted, except trimethylation with a ``.blib``
-       that DIA-NN or EncyclopeDIA searches (below)
+     - nothing: every entry of the table is accepted, except trimethylation and pyro-Glu from
+       glutamic acid with a ``.blib`` that DIA-NN or EncyclopeDIA searches (below)
    * - ``search_engine = 'cascadia'``
      - Cascadia's model
      - Cascadia's model ("always")
 
 So methylation, which none of the predictors knows, can be used with a library of your own.
-**Trimethylation cannot be searched with a** ``.blib`` **library**, with DIA-NN or with
-EncyclopeDIA: the run stops at startup. A ``.blib`` writes trimethyl and acetyl alike
-(``[+42.0]``), and the conversion the library goes through before the search reads both as
-acetyl, so a trimethylated peptide would be searched with the wrong mass (*measured*,
-EncyclopeDIA 2.12.30: 24 ppm off for one peptide). Give the library as a ``.dlib`` or, for
-DIA-NN, as a ``.tsv`` (not a ``.dlib`` that was itself converted from a ``.blib``). Osprey reads a ``.blib`` itself and is not affected, and neither is a run
-without a search.
+**Trimethylation and pyro-Glu from glutamic acid cannot be searched with a** ``.blib``
+**library**, with DIA-NN or with EncyclopeDIA: the run stops at startup. A ``.blib`` writes a
+mass with one decimal, and the conversion the library goes through before the search puts the
+exact mass back from a list of its own. For these two it does not: trimethyl and acetyl are
+written alike (``[+42.0]``) and both are read as acetyl, and pyro-Glu from glutamic acid
+(``E[-18.0]``) keeps the rounded number. Such a peptide would be searched with the wrong mass
+(*measured*, EncyclopeDIA 2.12.30: 24 ppm off for a trimethylated peptide, 7 ppm for one with
+pyro-Glu from glutamic acid). Pyro-Glu from glutamine is converted exactly, like every other
+entry of the table. Give the library as a ``.dlib`` or, for DIA-NN, as a ``.tsv`` (not a
+``.dlib`` that was itself converted from a ``.blib``). Osprey reads a ``.blib`` itself and is not
+affected, and neither is a run without a search.
 A library that is given beside a Carafe input is not used (Carafe's library takes its place),
 and Cascadia does not use one: in those runs the column is Carafe's or Cascadia's.
 

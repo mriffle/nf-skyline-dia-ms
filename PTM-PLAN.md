@@ -4,7 +4,8 @@ Written as a plan on 2026-12-22 (branch `ptm-params`); steps 1 to 5 of section 6
 carried out since, and section 8 says how. An independent review followed the same day;
 section 9 has its findings, the maintainer's decision on each, and what was done. A second
 review followed on 2026-12-23, of the commit that came out of the first (`0224195`);
-section 10 has the same for it, and section 11 for a third (2026-12-24). It follows the research in
+section 10 has the same for it, section 11 for a third (2026-12-24), and section 12 for the
+final one (2026-12-24). It follows the research in
 `PTM-RESEARCH.md` and the maintainer's decisions of 2026-12-22:
 
 1. Support the six modifications every predicting program has, and more where the program in use
@@ -227,8 +228,9 @@ its tests with this branch's schema:
 - Rules to mirror at startup: the table of modifications by what makes the library
   (`docs/source/modifications.rst`; a Carafe input decides also without a search), two
   modifications of one whole-number mass on one residue, one entry in both lists, Cascadia's
-  fixed modification, more than five with DIA-NN 1.x, `Trimethyl` with a `.blib` library and a
-  DIA-NN or EncyclopeDIA search, and every refused option of each string. A DIA-NN image tag
+  fixed modification, more than five with DIA-NN 1.x, `Trimethyl` or `Glu->pyro-Glu@N-term:E`
+  with a `.blib` library and a DIA-NN or EncyclopeDIA search, and every refused option of each
+  string. A DIA-NN image tag
   without a version counts as DIA-NN 2 (`docs/source/custom_diann.rst`).
 - The schema's pattern accepts entries the workflow refuses (`X@N-term`, an unknown name), and
   the builder does not read the pattern: the field needs a picker or its own check.
@@ -457,3 +459,31 @@ finding on 2026-12-24. The evidence is in the test cache (`runs/review3/`,
 | 7 | 36 of 113 deliberate breaks of the code of `d8d0bcc` were not noticed; five wrong statements in the documents | Close the gaps that matter; correct the statements | new templates and cases, three stub configs, more expectation lines; "Known gaps" |
 | 8 | The schema said that the default of `carafe.cli_options` is empty, so the config GUI keeps a copy of its own | Put the real default in the schema | done, with a test that the copies agree (`check-carafe-defaults.py`) |
 | 9 | The schema brings Osprey into the GUI's list of search engines | The first GUI release hides it | section 4 |
+
+## 12. The final review (2026-12-24), and what followed
+
+A fourth independent review looked at commit `3f0d216`, the result of section 11, for blocking
+problems only: a run that gives wrong answers, or loses results, without saying so. It asked one
+question, whether the config GUI work can start, and answered yes: it found no blocking problem.
+Its evidence is in the test cache (`runs/final-review/README.md`, cases `fr-*`).
+
+What it checked: the check of the template as it is since section 11 (its own test, and the
+fixtures as a template of the user's for a predicted and for a user's library, with Unix and
+with Windows line endings); the renaming in a converted library (the real table of
+`rv5-blib-230`, and a `.dlib` library in the workflow for the first time, `fr-dlib-230`: the
+same table byte for byte and the same 1,340 precursors in the library and the document); the
+masses, UniMod ids and program numbers of the table against Carafe's and Osprey's own lists;
+that every step is handed its options as an input; the schema's defaults against the config's;
+and, from the exact commit, the two small DIA-NN searches with GlyGly, deamidation and
+N-terminal acetyl and the Skyline-only case with every modification, each of which `MATCH`ed
+its earlier run. Two suspicions were followed and cleared: DIA-NN's GlyGly library holds no
+peptide with more missed cleavages than the default template allows (of 29,690 GlyGly peptides
+of a predicted library, 1,683 have none and 28,006 one), and Osprey, reading a `.blib` with a
+trimethylated lysine, names it acetyl but keeps the library's own precursor and fragment m/z.
+
+| # | Finding | Decision | Done |
+|---|---|---|---|
+| 1 | `Glu->pyro-Glu@N-term:E` with a `.blib` library is searched 0.011 Da off by DIA-NN and EncyclopeDIA: the converter keeps `E[-18.0]` (7.1 ppm on a doubly charged precursor of m/z 741, in a run of the two conversion commands). The mechanism of section 11, row 2, at a third of the size; no other row of the table is affected | Refuse at startup, like trimethyl | `check_modifications()`: one check and one message for both, with the reason for each; two negative stub configs; docs; audit item R88 |
+
+It also showed a library entry with pyro-Glu from glutamic acid in a Skyline document for the
+first time (`fr-probe-pyro-e`), which TESTING.md had listed as not seen.

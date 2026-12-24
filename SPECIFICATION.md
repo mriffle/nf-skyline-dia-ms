@@ -1641,7 +1641,7 @@ Which column a request must be in is decided by what makes the library
 | `search_engine = 'diann'`, no library given, no Carafe input | DIA-NN's predictor | DIA-NN |
 | a Carafe input is set (DIA-NN or EncyclopeDIA search, or no search) | Carafe | Carafe |
 | `search_engine = 'osprey'`, no library given | Osprey's predictor | Osprey |
-| `spectral_library` given, with DIA-NN, EncyclopeDIA or Osprey and no Carafe input (a Carafe library takes its place, and Cascadia ignores it); a run without a search and without a Carafe input | the user | nothing: every row is accepted, except `Trimethyl` with a `.blib` that DIA-NN or EncyclopeDIA searches (below) |
+| `spectral_library` given, with DIA-NN, EncyclopeDIA or Osprey and no Carafe input (a Carafe library takes its place, and Cascadia ignores it); a run without a search and without a Carafe input | the user | nothing: every row is accepted, except `Trimethyl` and `Glu->pyro-Glu@N-term:E` with a `.blib` that DIA-NN or EncyclopeDIA searches (below) |
 | `search_engine = 'cascadia'` | Cascadia's model | Cascadia |
 
 Every row has a Skyline name, so Skyline never refuses one.
@@ -1720,6 +1720,13 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   peptides would be searched 0.036 too light and be in the document as trimethylated. A
   `.dlib` keeps the mass, a DIA-NN `.tsv` is not converted, and Osprey and Skyline read a
   `.blib` themselves
+- `Glu->pyro-Glu@N-term:E` with the same library and searches, in the same check and the same
+  message (2026-12-24, after a final review). `E[-18.0]` is not in the converter's list and
+  keeps the rounded number for -18.010565, so the peptide would be searched 0.011 too heavy:
+  the workflow's two conversion commands gave a doubly charged precursor of m/z 740.88280 as
+  740.88808, 7.1 ppm off (`runs/final-review/pyro-e/` in the test cache). It is the only other
+  row of the table that the converter gets wrong: `Q[-17.0]`, pyro-Glu from glutamine, is in
+  its list
 - `modifications.max_variable` outside 1 to 5 (the schema catches this first)
 - with Cascadia, a `modifications.fixed` without `Carbamidomethyl@C`
 - a modification that the program which makes the library cannot do, with the program, why it
@@ -2689,8 +2696,8 @@ predictor with a training file, Cascadia), each with an expectations file that c
 option string of every step it reaches; and negative cases for an entry that is not in the
 table, a modification each program cannot do, a fixed modification other than carbamidomethyl
 C, one entry as fixed and variable, the acetyl and trimethyl pair, six variable modifications
-for DIA-NN 1.8.1, trimethylation with a `.blib` library (a DIA-NN and an EncyclopeDIA
-search), every refused option in each of the four option strings (with Carafe's and
+for DIA-NN 1.8.1, trimethylation and pyro-Glu from glutamic acid with a `.blib` library (a
+DIA-NN and an EncyclopeDIA search each), every refused option in each of the four option strings (with Carafe's and
 Osprey's other spellings, the digest string once more with an EncyclopeDIA search and a
 Carafe input, and Carafe's string once more with an EncyclopeDIA search), a
 `modifications.fixed` that is null, and each of the three removed Carafe parameters
