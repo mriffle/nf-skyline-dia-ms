@@ -156,21 +156,29 @@ not in it stops the run at startup.
      - DIA-NN's predictor
      - DIA-NN's predictor
    * - a Carafe input is set (``carafe.spectra_file``, ``carafe.spectra_dir`` or a PDC one), with a
-       DIA-NN or an EncyclopeDIA search
+       DIA-NN or an EncyclopeDIA search, or without a search
      - Carafe
      - Carafe
    * - ``search_engine = 'osprey'``, no ``spectral_library``
      - Osprey's predictor
      - Osprey's predictor
    * - ``spectral_library`` is set, with a DIA-NN, EncyclopeDIA or Osprey search and no Carafe
-       input; and a run without a search
+       input; and a run without a search and without a Carafe input
      - you
-     - nothing: every entry of the table is accepted
+     - nothing: every entry of the table is accepted, except trimethylation with a ``.blib``
+       that DIA-NN or EncyclopeDIA searches (below)
    * - ``search_engine = 'cascadia'``
      - Cascadia's model
      - Cascadia's model ("always")
 
 So methylation, which none of the predictors knows, can be used with a library of your own.
+**Trimethylation cannot be searched with a** ``.blib`` **library**, with DIA-NN or with
+EncyclopeDIA: the run stops at startup. A ``.blib`` writes trimethyl and acetyl alike
+(``[+42.0]``), and the conversion the library goes through before the search reads both as
+acetyl, so a trimethylated peptide would be searched with the wrong mass (*measured*,
+EncyclopeDIA 2.12.30: 24 ppm off for one peptide). Give the library as a ``.dlib`` or, for
+DIA-NN, as a ``.tsv`` (not a ``.dlib`` that was itself converted from a ``.blib``). Osprey reads a ``.blib`` itself and is not affected, and neither is a run
+without a search.
 A library that is given beside a Carafe input is not used (Carafe's library takes its place),
 and Cascadia does not use one: in those runs the column is Carafe's or Cascadia's.
 
@@ -195,7 +203,9 @@ lists what it can do, for anything else.
   changed for existing configurations`_.
 * A modification that is not in the table cannot be searched with these parameters. It can
   still be used in a run without them, if the library is your own and the Skyline template
-  (``skyline.template_file``) is one in which you have defined the modification.
+  (``skyline.template_file``) is one in which you have defined the modification. DIA-NN 2 does
+  not score where it sits: its site scoring is only available for the modifications of the
+  table, because ``--peptidoforms`` cannot be given by hand (below).
 * The parameters do not check a library of your own. They say what is in it; if it holds a
   modification that you did not name, Skyline leaves those peptides out of the document
   without a message, as it always did.
@@ -258,7 +268,7 @@ it would reach one program and not the others.
    * - ``diann.fasta_digest_params``
      - ``--unimod4``, ``--fixed-mod``, ``--var-mod``, ``--unimod35``, ``--var-mods``,
        ``--monitor-mod``, ``--unimod1-var``, ``--unimod1-fixed``, ``--lib-fixed-mod``,
-       ``--peptidoforms``, ``--no-peptidoforms``, ``--mod``
+       ``--peptidoforms``, ``--no-peptidoforms``, ``--proteoforms``, ``--mod-no-scoring``, ``--mod``
    * - ``diann.search_params``
      - The same, except ``--mod``, which is allowed there (below)
    * - ``carafe.cli_options``
@@ -276,6 +286,9 @@ site scoring on whatever ``diann.site_scoring`` says, and so would ``--peptidofo
 ``--no-peptidoforms`` switches it off (*measured*, DIA-NN 2.3.0: with that option written into
 the string and ``diann.site_scoring`` left at ``true``, DIA-NN logged "Peptidoform scoring will
 not be enabled automatically" while the workflow said the sites would be scored).
+``--mod-no-scoring`` takes one modification out of the scoring (*measured*, DIA-NN 2.3.0: it was
+no longer in the list of modifications DIA-NN says it localises), and ``--proteoforms`` puts
+another scoring mode in its place, for which the workflow has no parameter.
 ``--monitor-mod`` is the option that left the library for Skyline without a single modified
 peptide in a test with DIA-NN 1.8.1 (*measured*). ``--unimod1-var`` and ``--unimod1-fixed`` are
 DIA-NN 1.8.1's own options for acetylation of the protein N-terminus, and ``--lib-fixed-mod``
@@ -284,7 +297,18 @@ the search engine and Skyline would not know, and ``-mod2mass`` changes the mass
 table. ``--mod`` only tells DIA-NN the name and mass of a modification and changes
 nothing else, so it may be written into ``diann.search_params``: a library of your own with a
 modification that is not in the table needs it with DIA-NN 2, which otherwise reports an
-unknown modification and switches part of its scoring off (*measured*, DIA-NN 2.3.0).
+unknown modification and switches part of its scoring off (*measured*, DIA-NN 2.3.0). The
+name has to be the one the library uses: that is yours to know in a DIA-NN ``.tsv``, and a
+whole number (``+100``) in a ``.blib`` or ``.dlib``, which the workflow converts.
+
+**A library of your own in the** ``.blib`` **or** ``.dlib`` **format, with DIA-NN.** The workflow
+converts it to a table for DIA-NN, in which a modification is a whole number, ``K[+114]``. DIA-NN
+knows only some of those numbers, so the workflow gives the modifications you asked for in
+``modifications.variable`` their UniMod names in that table. *Measured* (DIA-NN 2.3.0): without
+that, GlyGly, methyl, dimethyl and pyro-Glu were unknown modifications to DIA-NN, which switched
+off part of its scoring for the whole search, and a run in which GlyGly was identified stopped
+after the search, with DIA-NN 1.8.1 as well. A modification that is in the library and not in
+your list keeps its number.
 
 **Carafe's training search.** Carafe tunes its models on what DIA-NN finds in the training
 files, so that search is given the modifications too. Two are left out of it: ``Acetyl@K``,
@@ -331,12 +355,17 @@ the document (``SKYLINE_ADD_LIB``), on top of what the template has.
 * With a template of your own the step also stops in two cases in which every peptide with
   the residue would be left out of the document:
 
-  * the template has **another fixed modification on cysteine** (N-ethylmaleimide, say) and
-    ``modifications.fixed`` is the default. The document would have both on every cysteine.
-  * ``modifications.fixed = []``, the template has carbamidomethylated cysteine as a fixed
-    modification, and **the workflow predicted the library** (DIA-NN, Carafe or Osprey; not a
-    library of your own). The library is then without it and the document would have it on
-    every cysteine.
+  * **the workflow predicted the library** (DIA-NN, Carafe, Osprey, or Cascadia's result) and
+    the template has a **fixed modification that** ``modifications.fixed`` **does not name**, on
+    any residue: carbamidomethylated cysteine with ``modifications.fixed = []``,
+    N-ethylmaleimide on cysteine, a TMT label on lysine. The library holds what the parameters
+    say and nothing else, and the document would have the modification on every copy.
+  * the library is **your own**, the template has **another fixed modification on cysteine**
+    (N-ethylmaleimide, say) and ``modifications.fixed`` is the default. The document would have
+    both on every cysteine.
+
+* Modifications that Skyline does not put on peptides by itself are no reason to stop: one
+  that you put on single peptides by hand, a crosslinker, a neutral loss.
 
 * This step comes after the search, because it needs the library the search wrote.
 
@@ -351,8 +380,9 @@ copy of its residue in the document, whatever the library holds. *Measured* (Sky
 and one with a free cysteine): a template with N-ethylmaleimide as its fixed cysteine
 modification, in a run with the default ``modifications.fixed``, gave a document with neither
 peptide; a template with carbamidomethylated cysteine and ``modifications.fixed = []`` gave a
-document with the first and not the second. Nothing in either run's log said so. The first
-stops now, and so does the second when the workflow predicted the library.
+document with the first and not the second. With a fixed label on lysine beside
+carbamidomethylated cysteine, no peptide with a lysine was in the document. Nothing in any log
+said so.
 
 **What it means for you.**
 
@@ -363,14 +393,15 @@ stops now, and so does the second when the workflow predicted the library.
   on every cysteine: the peptides of your library with a free cysteine would be left out of
   the document, without a message (*measured*, the same library; the workflow cannot see
   this one, because the template is in order and it does not read a library of yours).
-* If your cysteines carry **another fixed modification**, which only a library of your own
-  can hold, have it in your template and set ``modifications.fixed = []``.
+* If your cysteines carry **another fixed modification**, you need a library of your own that
+  holds it: none of the predictors can make one. Have the modification in your template and
+  set ``modifications.fixed = []``. Without a library of your own the run stops.
 * With a library of your own and ``modifications.fixed = []``, a fixed modification in your
   template is left to decide. Make sure it is the one the library has.
 * If the step stops because of your template, correct the template (or the parameters) and
   start the run again with ``-resume``. A changed template repeats only the Skyline steps;
   the search is kept. A changed ``modifications.fixed`` repeats library prediction and the
-  search as well.
+  search as well, if the workflow predicts the library.
 * **Two of Skyline's names cover more than you may have asked for.** ``Deamidated@N`` alone is
   given to Skyline as ``Deamidated (NQ)``, and ``Phospho@S`` or ``Phospho@T`` alone as
   ``Phospho (ST)``: Skyline has no narrower name. With a library the workflow predicts this
@@ -609,8 +640,8 @@ is affected in these ways.
   ``Carbamidomethyl (C)``, is unchanged. A template without it gains it: right for a search of
   alkylated samples, whose cysteine peptides such a template used to leave out, and wrong for
   samples that are not alkylated, which need ``modifications.fixed = []``. A template that has
-  it under another name, or as a variable modification, or that has another fixed
-  modification on cysteine, stops the run in the step that makes the document; see `Skyline
+  it under another name, or as a variable modification, or that has a fixed modification the
+  library is without, stops the run in the step that makes the document; see `Skyline
   and your template`_.
 * **A resumed run repeats** library prediction (DIA-NN, Carafe and its training search, Osprey)
   and everything after it, and the Skyline steps: the commands of those steps changed.
@@ -662,6 +693,9 @@ proteins or a part of it. All of it is *measured* in December 2026.
   as well, on the files that are not enriched: Carafe's names for the three were converted
   with the right masses, and of 2,469 precursors 2,213 were in the document, the others for
   the same three reasons.
+* **A library of the user's in the** ``.blib`` **format**, with GlyGly, pyro-Glu, deamidation and
+  acetylation, was searched with DIA-NN 1.8.1 and 2.3.0: every precursor of the results was in
+  the document (1,488 and 1,340, of them 4 and 3 with GlyGly, 17 and 10 with pyro-Glu).
 * **Skyline** was given every name of the table with a library made by hand that has a
   peptide for each modification but two (trimethylated arginine and pyro-Glu from glutamic
   acid): the peptides reached the document except those listed under `Limits`_ and `Skyline

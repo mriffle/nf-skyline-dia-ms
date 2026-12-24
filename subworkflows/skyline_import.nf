@@ -75,7 +75,7 @@ workflow skyline_import {
         SKYLINE_ADD_LIB(skyline_template_zipfile, fasta, library,
                         modifications.args, modifications.template_check,
                         modifications.max_variable, modifications.clear_template,
-                        modifications.own_template, modifications.template_absent)
+                        modifications.own_template, modifications.predicted_library)
         skyline_zipfile = SKYLINE_ADD_LIB.out.skyline_zipfile
 
         // import spectra into skyline file

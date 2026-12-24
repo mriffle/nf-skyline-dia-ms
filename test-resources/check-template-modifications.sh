@@ -40,17 +40,11 @@ declare -A wanted_line=(
     [pyro-glu-q]=$'Gln->pyro-Glu (N-term Q)\tQ\tN\ttrue\t-17.026549'
     [trimethyl-k]=$'Trimethyl (K)\tK\t\ttrue\t42.046950'
 )
-# One line of the list of fixed modifications that the parameters do not name (written only
-# when the workflow predicted the library): the same fields and the entry as the user writes it.
-declare -A absent_line=(
-    [cam]=$'Carbamidomethyl (C)\tC\t\tfalse\t57.021464\tCarbamidomethyl@C'
-)
-
 # check <template> <accepted|refused> <text the message must hold, or ''> <wanted modification>...
 #
 # The template is the default one unless `own=true` is set for the call (a template of the
-# user's, skyline.template_file); `absent=<key>` names a fixed modification that the parameters
-# do not have, in a run whose library the workflow predicted.
+# user's, skyline.template_file); `predicted=true` says that the workflow predicted the library.
+# `lacks=<text>` is a text the message must not hold.
 check() {
     local template="$1" expected="$2" text="$3" answer message status label
     shift 3
@@ -58,20 +52,17 @@ check() {
     for key in "$@"; do
         printf '%s\n' "${wanted_line[$key]}" >> "$work/wanted.tsv"
     done
-    : > "$work/absent.tsv"
-    if [[ -n "${absent:-}" ]] ; then
-        printf '%s\n' "${absent_line[$absent]}" >> "$work/absent.tsv"
-    fi
-    label="$template${own:+ (as the template of the user)} + ${*:-nothing}${absent:+, library predicted without $absent}"
+    label="$template${own:+ (as the template of the user)} + ${*:-nothing}${predicted:+, library predicted}"
     status=0
-    message="$(check_skyline_template_modifications "$templates/$template" "$work/wanted.tsv" "${own:-false}" "$work/absent.tsv" 2>&1)" || status=$?
+    message="$(check_skyline_template_modifications "$templates/$template" "$work/wanted.tsv" "${own:-false}" "${predicted:-false}" 2>&1)" || status=$?
     answer=accepted
     [[ "$status" -eq 0 ]] || answer=refused
-    if [[ "$answer" == "$expected" && ( -z "$text" || "$message" == *"$text"* ) ]] ; then
+    if [[ "$answer" == "$expected" && ( -z "$text" || "$message" == *"$text"* ) \
+            && ( -z "${lacks:-}" || "$message" != *"$lacks"* ) ]] ; then
         echo "ok    $label -> $answer"
     else
         echo "FAIL  $label"
-        echo "  expected: $expected${text:+, with the text: $text}"
+        echo "  expected: $expected${text:+, with the text: $text}${lacks:+, without the text: $lacks}"
         echo "  actual:   $answer (status $status)"
         echo "$message" | sed 's/^/    /'
         failed=1
@@ -132,14 +123,53 @@ own=true check other-fixed.sky accepted '' cam-variable
 # The fixed modification under an older name is the same modification under another name.
 own=true check carbamidomethyl-old-name.sky refused 'already has the modification "Carbamidomethyl Cysteine" (C, +57.0215)' cam-fixed
 
-# A template of the user's with fixed carbamidomethyl C, no fixed modification asked for, and
-# a library that the workflow predicted without it. With a library of the user's (no absent
-# line) the template is left to decide.
-own=true absent=cam check default.sky refused 'has "Carbamidomethyl (C)" as a fixed modification (C, +57.0215), and modifications.fixed does not name it (Carbamidomethyl@C)' oxidation
-own=true absent=cam check carbamidomethyl-old-name.sky refused "add 'Carbamidomethyl@C' to modifications.fixed"
+# With a library of the user's, setting modifications.fixed = [] leaves a fixed modification
+# to the template, also one on cysteine beside a variable carbamidomethyl C. One on another
+# residue or on the terminus, and a variable one on cysteine, are left to it as well.
 own=true check default.sky accepted '' oxidation
-own=true absent=cam check other-fixed.sky accepted '' oxidation
-own=true absent=cam check carbamidomethyl-variable.sky accepted '' oxidation
+own=true check fixed-label.sky accepted '' cam-fixed
+own=true check c-terminal.sky accepted '' cam-fixed
+
+# A template of the user's with a fixed modification that the parameters do not name, and a
+# library that the workflow predicted, which is then without it: whatever the residue, and
+# whether the modification is written as a formula, a mass, or with an unknown element. One
+# message for one modification.
+own=true predicted=true check default.sky refused 'has "Carbamidomethyl (C)" as a fixed modification (C, +57.0215), and modifications.fixed does not name it' oxidation
+own=true predicted=true check carbamidomethyl-old-name.sky refused "add 'Carbamidomethyl@C' to modifications.fixed" oxidation
+own=true predicted=true check other-fixed.sky refused 'has "Nethylmaleimide (C)" as a fixed modification (C, +125.0477), and modifications.fixed does not name it' oxidation
+own=true predicted=true lacks='set modifications.fixed = []' check other-fixed.sky refused 'needs a spectral library of your own' cam-fixed
+own=true predicted=true check other-fixed.sky refused 'modifications.fixed does not name it' cam-variable
+own=true predicted=true check fixed-label.sky refused 'has "My label (K)" as a fixed modification (K, +229.1629), and modifications.fixed does not name it' cam-fixed
+own=true predicted=true check fixed-label.sky refused 'has "My label (N-term)" as a fixed modification (any residue at the peptide N-terminus, +229.1629)' cam-fixed
+own=true predicted=true check unknown-element.sky refused 'has "Cadmium (C)" as a fixed modification (C), and modifications.fixed does not name it' oxidation
+# ... reported once when it is the modification asked for under another name,
+own=true predicted=true lacks='does not name it' check carbamidomethyl-old-name.sky refused 'already has the modification "Carbamidomethyl Cysteine" (C, +57.0215)' cam-fixed
+# ... never for the default template, a variable modification, or one the parameters name.
+predicted=true check default.sky accepted '' oxidation
+own=true predicted=true check default.sky accepted '' cam-fixed oxidation
+own=true predicted=true check carbamidomethyl-variable.sky accepted '' oxidation
+own=true predicted=true check own-names.sky accepted '' cam-fixed gg-k
+own=true predicted=true check c-terminal.sky accepted '' cam-fixed
+
+# A fixed modification with an element whose mass the check does not know. With a library of
+# the user's it stops on the residue of a fixed one that is added, in the user's template only;
+# elsewhere a note says that it was not compared.
+own=true check unknown-element.sky refused 'has "Cadmium (C)" as a fixed modification (C), and the workflow was asked to add "Carbamidomethyl (C)"' cam-fixed
+check unknown-element.sky accepted 'Note: the mass of the template modification "Cadmium (C)" could not be worked out from its formula (Cd-H2), so it was not compared with "Carbamidomethyl (C)"' cam-fixed
+own=true check unknown-element.sky accepted 'Note: the mass' cam-variable
+
+# Modifications that Skyline never puts on a peptide by itself: put on single peptides by hand
+# (explicit_decl), crosslinkers, and neutral losses alone, on residues where a modification
+# applied to every copy would be refused. SkylineCmd made the right document of this template.
+own=true predicted=true lacks=Skyline check not-applied.sky accepted '' cam-fixed oxidation phospho-st gg-k
+own=true lacks=Skyline check not-applied.sky accepted '' cam-fixed oxidation phospho-st
+
+# A modification of the C-terminus given as a mass, [+42.0] as acetyl is: it meets one of a
+# residue on the last residue of a peptide, and never one of the N-terminus.
+check c-terminal.sky refused 'has the modification "My ester (C-term)" (any residue at the peptide C-terminus, +42.0470), and the workflow was asked to add "Acetyl (K)" (modifications.variable; K, +42.0106).
+  On the last residue of a peptide a spectral library writes both as [+42.0]' cam-fixed acetyl-k
+check c-terminal.sky accepted '' cam-fixed acetyl-nterm
+check c-terminal.sky accepted '' cam-fixed trimethyl-k
 
 check_max default.sky 3
 check_max own-names.sky 4

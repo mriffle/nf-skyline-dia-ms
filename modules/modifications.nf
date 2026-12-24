@@ -365,7 +365,8 @@ def shared_modification_residue(String first, String second) {
  * `.blib` and Skyline's reports cannot tell apart (the protein N-terminus counts as the first
  * residue of any peptide); `modifications.max_variable` outside 1 to 5.
  * Refused for this run: a modification that the program which makes the library cannot do
- * (modification_library_source()); more than five variable modifications for the library
+ * (modification_library_source()); trimethylation with a .blib library that is converted for
+ * a DIA-NN or an EncyclopeDIA search; more than five variable modifications for the library
  * prediction of DIA-NN 1.x.
  * Refused first: one of the three Carafe parameters that these replaced
  * (check_removed_carafe_modification_parameters()), then a modification option written into
@@ -442,6 +443,25 @@ def check_modifications() {
               "  It is the most variable modifications on one peptide, all kinds together. The spectral\n" +
               "  library grows with it very fast: phosphorylation with 3 is about 12 times the library\n" +
               "  without modifications."
+    }
+
+    // The converter that a .blib goes through before a DIA-NN or an EncyclopeDIA search puts
+    // exact masses back from a fixed list, in which [+42.0] is acetyl: a trimethylated
+    // peptide would be searched 0.036 too light (24 ppm for one of the test library), and be
+    // in the document as trimethylated (2026-12-23, audit item R88). A .dlib keeps the mass,
+    // and Osprey and Skyline read a .blib themselves.
+    def trimethyl = (mods.fixed + mods.variable).findAll { it.name == 'Trimethyl' }
+    if (trimethyl && source == 'user' && normalized_search_engine() in ['diann', 'encyclopedia'] &&
+            params.spectral_library.toString().endsWith('.blib')) {
+        def formats = normalized_search_engine() == 'diann'
+            ? "a .dlib, a DIA-NN .tsv or, with DIA-NN 2, a .parquet" : 'a .dlib or an .elib'
+        error "`modifications.variable` asks for ${trimethyl.collect { "`${it.entry}`" }.join(', ')}, which cannot be searched " +
+              "with a .blib library and search_engine = '${normalized_search_engine()}'.\n" +
+              "  `spectral_library`: ${params.spectral_library}\n" +
+              "  A .blib writes trimethyl and acetyl alike ([+42.0]), and the conversion before the search\n" +
+              "  reads both as acetyl, so the peptides would be searched with the wrong mass.\n" +
+              "  - Give the library in another format: ${formats}.\n" +
+              "  See the \"Modifications\" page of the workflow documentation."
     }
 
     if (source != 'user') {
@@ -725,40 +745,17 @@ def skyline_template_check_lines(Map mods) {
 }
 
 /**
- * The fixed modifications that the parameters do not name, for the check of a template of the
- * user's, as lines like those of skyline_template_check_lines() with a sixth field, the entry
- * as the user writes it. A template that has one of them as a fixed modification puts it on
- * every copy of the residue, and when the library was predicted without it no peptide of the
- * library with that residue is in the document (seen in a run, 2026-12-23).
- *
- * Empty unless all of this holds: the template is the user's (skyline.template_file; the
- * default one is cleared instead); the workflow predicts the library of this run, so that
- * the library is known to be without the modification (with a library of the user's the
- * template may be right, and leaving the fixed modification to it is allowed); and the
- * modification is not asked for as a variable one either (that is stopped as the same name in
- * the other state). The only fixed modification of this version is carbamidomethyl C, so
- * this is `modifications.fixed = []` with a template that has it.
- */
-def skyline_template_absent_lines(Map mods) {
-    if (params.skyline.template_file == null || modification_library_source() == 'user') {
-        return ''
-    }
-    def sites = skyline_modification_sites()
-    def asked_for = (mods.fixed + mods.variable).collect { it.entry }
-    return modification_table()
-        .findAll { it.entry == 'Carbamidomethyl@C' && !(it.entry in asked_for) }
-        .collect { [it.skyline, sites[it.skyline].residues, sites[it.skyline].terminus, 'false', it.mass, it.entry].join('\t') }
-        .join('\n')
-}
-
-/**
  * What SKYLINE_ADD_LIB is given for the modifications:
  *
  *   args            the --pep-add-mod options (skyline_modification_args())
  *   template_check  the lines of skyline_template_check_lines()
- *   template_absent the lines of skyline_template_absent_lines()
- *   own_template    whether the template is the user's (skyline.template_file): two of the
- *                   stops of the template check are for a template of the user's only
+ *   own_template    whether the template is the user's (skyline.template_file): the template
+ *                   check stops on a fixed modification that the parameters do not name in a
+ *                   template of the user's only (the default one is cleared instead)
+ *   predicted_library whether the workflow predicts the library of this run, so that it is
+ *                   known to hold no modification but those of the parameters. With a library
+ *                   of the user's the template may be right, and a fixed modification that
+ *                   does not meet one of the parameters' is left to it
  *   max_variable    the most variable modifications on one peptide, to which the document's
  *                   own limit is raised when it is lower (never lowered); 0 without a variable
  *                   modification, which leaves the document's limit alone
@@ -772,8 +769,8 @@ def skyline_modification_settings() {
     return [
         args:           skyline_modification_args(mods),
         template_check: skyline_template_check_lines(mods),
-        template_absent: skyline_template_absent_lines(mods),
         own_template:   params.skyline.template_file != null,
+        predicted_library: modification_library_source() != 'user',
         max_variable:   mods.variable ? mods.max_variable : 0,
         clear_template: params.skyline.template_file == null &&
                         !mods.fixed.any { it.entry == 'Carbamidomethyl@C' },
@@ -803,6 +800,31 @@ def diann_search_params_with_modifications() {
     return "${params.diann.search_params ?: ''} ${options}".trim()
 }
 
+/**
+ * The sed expressions that give the requested modifications their UniMod names in a library
+ * table converted from the user's .dlib or .blib (ENCYCLOPEDIA_DLIB_TO_TSV), one per line;
+ * empty without a variable modification.
+ *
+ * EncyclopeDIA writes a modification into that table as a whole number (`K[+114]`). DIA-NN
+ * knows a few of the numbers (+16, +57, +80), but not GlyGly, methyl, dimethyl or pyro-Glu:
+ * DIA-NN 2.3.0 calls them unknown, although it was given the UniMod names with --var-mod or
+ * --mod, does not score them, and switches off the algorithms that rely on peptide fragments
+ * for the whole search. It reads +42 as acetyl, also when it is trimethyl (2026-12-23 and 24).
+ *
+ * A modification of the protein N-terminus (acetyl) has no residue to go by and is left to
+ * DIA-NN, which knows its number. Pyro-Glu is at the start of the sequence, so only a residue
+ * at the start of a column is renamed.
+ */
+def diann_library_name_script() {
+    return requested_modifications().variable.findAll { it.site != 'Protein_N-term' }.collect { row ->
+        def at_start = row.site.startsWith('N-term:')
+        def residue = at_start ? row.site.substring(7) : row.site
+        def mass = rounded_modification_mass(row)
+        def before = at_start ? '\\t' : ''
+        "s/${before}${residue}\\[${mass >= 0 ? '+' : ''}${mass}\\]/${before}${residue}(UniMod:${row.unimod})/g"
+    }.join('\n')
+}
+
 // True when the Carafe step runs: its inputs are set, and the search engine is not Osprey,
 // which tunes its own models on those files instead.
 def carafe_step_runs() {
@@ -829,9 +851,11 @@ def carafe_step_runs() {
  * that switch DIA-NN 2's peptidoform scoring on and off whatever diann.site_scoring says
  * (`--peptidoforms`, `--no-peptidoforms`: with the second one in diann.search_params and site
  * scoring asked for, DIA-NN logged "Peptidoform scoring will not be enabled automatically" in
- * a run), and Carafe's two for a modification of the user's own (`-user_var_mods`, which the
- * search engine and Skyline would not know, and `-mod2mass`, which changes the mass of one of
- * the table).
+ * a run), its two others that change that scoring (`--proteoforms`, another scoring mode, and
+ * `--mod-no-scoring`, with which DIA-NN no longer listed the modification among those it
+ * localises, 2026-12-23), and Carafe's two for a modification of the user's own
+ * (`-user_var_mods`, which the search engine and Skyline would not know, and `-mod2mass`, which
+ * changes the mass of one of the table).
  *
  * diann.search_params is the fourth string. An option there reaches every search step:
  * `--var-mod` would switch site scoring on whatever diann.site_scoring says, and stand beside
@@ -849,7 +873,13 @@ def check_modification_options_in_strings() {
     def max_hint = "set `modifications.max_variable`."
     def acetyl_hint = "write 'Acetyl@Protein_N-term' in `modifications.variable`; it is not supported as a fixed modification."
     def library_hint = "the workflow does not change the modifications of a library. A fixed modification goes in `modifications.fixed`."
-    def site_scoring_hint = "set `diann.site_scoring`: the workflow switches the site scoring of DIA-NN 2 on and off itself."
+    def site_scoring_hint = "set `diann.site_scoring`: the workflow switches the site scoring of DIA-NN 2 on and off itself. " +
+                            "It scores the modifications of `modifications.variable`; there is no such scoring for a " +
+                            "modification outside the workflow's table."
+    def no_scoring_hint = "set `diann.site_scoring`, which is for all modifications of the run together: DIA-NN would not score " +
+                          "this one while the workflow says that it does."
+    def proteoforms_hint = "the workflow has no setting for DIA-NN 2's proteoform mode, which takes the place of the scoring " +
+                           "that `diann.site_scoring` switches on."
     def builder_hint = " A configuration made with the configuration builder before this change has it in this line: delete it there."
     def strings = [
         [param: 'diann.fasta_digest_params', value: params.diann.fasta_digest_params,
@@ -867,6 +897,8 @@ def check_modification_options_in_strings() {
                    '--lib-fixed-mod': library_hint,
                    '--peptidoforms': site_scoring_hint,
                    '--no-peptidoforms': site_scoring_hint,
+                   '--proteoforms': proteoforms_hint,
+                   '--mod-no-scoring': no_scoring_hint,
                    '--mod': "the workflow declares a modification to DIA-NN itself where that is needed."]],
         [param: 'diann.search_params', value: params.diann.search_params,
          used: engine == 'diann', program: 'DIA-NN',
@@ -882,7 +914,9 @@ def check_modification_options_in_strings() {
                    '--unimod1-fixed': acetyl_hint,
                    '--lib-fixed-mod': library_hint,
                    '--peptidoforms': site_scoring_hint,
-                   '--no-peptidoforms': site_scoring_hint]],
+                   '--no-peptidoforms': site_scoring_hint,
+                   '--proteoforms': proteoforms_hint,
+                   '--mod-no-scoring': no_scoring_hint]],
         [param: 'carafe.cli_options', value: params.carafe.cli_options,
          used: carafe_step_runs(), program: 'Carafe',
          options: ['-fixMod': fixed_hint + builder_hint,

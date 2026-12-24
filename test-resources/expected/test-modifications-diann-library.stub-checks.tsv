@@ -9,3 +9,11 @@ script-lacks	DIANN_FIRST_PASS	UniMod:28
 script-lacks	DIANN_FIRST_PASS	--var-mods
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Acetyl (N-term)" --pep-add-mod-variable=True --pep-add-mod="Acetyl (K)" --pep-add-mod-variable=True --pep-add-mod="Gln->pyro-Glu (N-term Q)" --pep-add-mod-variable=True --pep-add-mod="Methyl (K)" --pep-add-mod-variable=True --pep-add-mod="Methyl (R)" --pep-add-mod-variable=True
 log-lacks	nextflow_run_details.txt	Modification options of DIA-NN library prediction
+# The converted library: the numbers EncyclopeDIA writes become the names DIA-NN is given.
+# Not the acetyl of the protein N-terminus, whose residue is not known; pyro-Glu only at the
+# start of a column.
+log-contains	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	s/K\[+42\]/K(UniMod:1)/g
+log-contains	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	s/\tQ\[-17\]/\tQ(UniMod:28)/g
+log-contains	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	s/K\[+14\]/K(UniMod:34)/g
+log-contains	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	s/R\[+14\]/R(UniMod:34)/g
+log-lacks	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	N-term

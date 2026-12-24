@@ -11,7 +11,7 @@
 # prints the most variable modifications the template allows on one peptide (Skyline's own
 # default, 3, when the template does not say).
 #
-#   check_skyline_template_modifications <template.sky> <wanted.tsv> [<own: true|false> [<absent.tsv>]]
+#   check_skyline_template_modifications <template.sky> <wanted.tsv> [<own: true|false> [<predicted: true|false>]]
 #
 # returns 1, with a message on standard error, when the modifications of the template and the
 # ones the workflow adds do not go together. <wanted.tsv> has one line per modification that
@@ -43,25 +43,31 @@
 # compared too, but refused only when their exact masses differ: `Acetyl (N-term)` beside
 # `Acetyl (K)` is one mass and one peptide of the document.
 #
-# With <own> true, for a template of the user's (skyline.template_file), two more things stop
-# the task, because in both every peptide of the library with the residue would be left out of
-# the document without a message (seen with SkylineCmd 26.1.1.120, 2026-12-23):
+# With <own> true, for a template of the user's (skyline.template_file), a fixed modification
+# of the template that the parameters do not name stops the task in two more cases. A fixed
+# modification is on every copy of its residue in the document, so in both every peptide of
+# the library with the residue would be left out of the document without a message (seen with
+# SkylineCmd 26.1.1.120, 2026-12-23 and 24):
 #
-#   - the template has a fixed modification on a residue for which the workflow adds another
-#     fixed one (N-ethylmaleimide on C in the template, carbamidomethyl C asked for): the
-#     document would have both on every copy of the residue.
-#   - the template has, as a fixed modification, one that is listed in <absent.tsv>: the fixed
-#     modifications that the parameters do not name, written by the workflow only when it has
-#     predicted the library of this run (so that the library is known to be without them).
-#     The lines are those of <wanted.tsv> with a sixth field, the entry as the user writes it
-#     (`Carbamidomethyl@C`). With a library of the user's the file is empty: the template may
-#     be right there, and leaving the fixed modification to it is allowed.
+#   - with <predicted> true, when the workflow predicted the library of this run: whatever the
+#     residue. The library holds the modifications of the parameters and no other, so it is
+#     known to be without this one (carbamidomethyl C with modifications.fixed = [];
+#     N-ethylmaleimide on C; a TMT label on K).
+#   - with <predicted> false, when the library is the user's: only on a residue for which the
+#     workflow adds another fixed modification (N-ethylmaleimide on C in the template,
+#     carbamidomethyl C asked for), because the document would have both on every copy.
+#     Otherwise the template may be right, and leaving the fixed modification to it is allowed.
 #
 # The default template is never refused for these two: the workflow clears it when no fixed
 # modification is asked for.
 #
+# Three kinds of modification are not read at all, because Skyline never puts them on a peptide
+# by itself (seen with SkylineCmd 26.1.1.120, 2026-12-23): one that was put on single peptides
+# by hand, which has explicit_decl="true"; a crosslinker, which has a <crosslinker /> child; and
+# one that is a neutral loss only, which has neither a formula nor a mass of its own.
+#
 # A template modification whose mass cannot be worked out (a formula with an element that is
-# not in the list below) is not compared; a line on standard error says so.
+# not in the list below) is not compared by mass; a line on standard error says so.
 
 skyline_template_max_variable_mods() {
     local value
@@ -70,7 +76,7 @@ skyline_template_max_variable_mods() {
 }
 
 check_skyline_template_modifications() {
-    awk -v wanted_file="$2" -v own_template="${3:-false}" -v absent_file="${4:-}" '
+    awk -v wanted_file="$2" -v own_template="${3:-false}" -v predicted_library="${4:-false}" '
     # The value of an attribute of an XML element written on one line, or "" if it has none.
     function attribute(line, name,    key, start, rest, stop) {
         key = " " name "=\""
@@ -178,42 +184,19 @@ check_skyline_template_modifications() {
             wanted_variable[n_wanted] = field[4]
             wanted_mass[n_wanted] = field[5]
         }
-        n_absent = 0
-        if (absent_file != "") {
-            while ((getline line < absent_file) > 0) {
-                if (line == "") {
-                    continue
-                }
-                split(line, field, "\t")
-                n_absent++
-                absent_name[n_absent] = field[1]
-                absent_residues[n_absent] = field[2]
-                absent_terminus[n_absent] = field[3]
-                absent_mass[n_absent] = field[5]
-                absent_entry[n_absent] = field[6]
-            }
-        }
         problems = 0
     }
-    # Only the structural modifications: <heavy_modifications> holds elements of the same name.
-    /<static_modifications>/  { inside = 1 }
-    /<\/static_modifications>/ { inside = 0 }
-    inside && /<static_modification / {
-        name = attribute($0, "name")
-        residues = attribute($0, "aminoacid")
-        gsub(/[^A-Z]/, "", residues)
-        terminus = attribute($0, "terminus")
-        variable = attribute($0, "variable") == "true" ? "true" : "false"
-        mass_text = attribute($0, "massdiff_monoisotopic")
-        formula = attribute($0, "formula")
+    # Compare one modification of the template, read into the variables below, with every one
+    # that will be added.
+    function check_modification(    w, mass_known, mass, same_place, two_fixed, same_library_mass, same_exact_mass, problems_before) {
+        problems_before = problems
+        named = 0
         mass_known = 1
         if (mass_text != "") {
             mass = mass_text + 0
-        } else if (formula != "") {
+        } else {
             mass = formula_mass(formula)
             mass_known = !unknown_element
-        } else {
-            mass_known = 0
         }
         for (w = 1; w <= n_wanted; w++) {
             if (name == wanted_name[w]) {
@@ -223,6 +206,7 @@ check_skyline_template_modifications() {
                         parameter_of(wanted_variable[w]) > "/dev/stderr"
                     problems++
                 }
+                named = 1
                 continue
             }
             if (!shares_a_residue(residues, wanted_residues[w])) {
@@ -233,12 +217,12 @@ check_skyline_template_modifications() {
                 # One at the N-terminus and one at the C-terminus never meet.
                 continue
             }
-            both_fixed = (variable == "false" && wanted_variable[w] == "false")
+            # With a predicted library the rule at the end says it, for every residue.
+            two_fixed = (same_place && variable == "false" && wanted_variable[w] == "false" && \
+                own_template == "true" && predicted_library != "true")
             if (!mass_known) {
-                if (same_place && both_fixed && own_template == "true") {
-                    printf "The Skyline template has \"%s\" as a fixed modification (%s), and the workflow was asked to add \"%s\" as a fixed modification of the same residue (modifications.fixed).\n  A fixed modification is on every copy of the residue, so the document would have both on each one, and no peptide of the library with that residue would be in it.\n  Take the modification out of the template, or, if it is the one the samples have, set modifications.fixed = [].\n", \
-                        name, where(residues, terminus), wanted_name[w] > "/dev/stderr"
-                    problems++
+                if (two_fixed) {
+                    report_two_fixed(where(residues, terminus), wanted_name[w])
                     continue
                 }
                 printf "Note: the mass of the template modification \"%s\" could not be worked out from its formula (%s), so it was not compared with \"%s\".\n", \
@@ -256,10 +240,8 @@ check_skyline_template_modifications() {
                     name, where(residues, terminus), mass, wanted_name[w], parameter_of(wanted_variable[w]), wanted_mass[w] + 0, \
                     library_mass(mass) > "/dev/stderr"
                 problems++
-            } else if (same_place && both_fixed && own_template == "true") {
-                printf "The Skyline template has \"%s\" as a fixed modification (%s, %+.4f), and the workflow was asked to add \"%s\" as a fixed modification of the same residue (modifications.fixed).\n  A fixed modification is on every copy of the residue, so the document would have both on each one, and no peptide of the library with that residue would be in it.\n  Take the modification out of the template, or, if it is the one the samples have, set modifications.fixed = [].\n", \
-                    name, where(residues, terminus), mass, wanted_name[w] > "/dev/stderr"
-                problems++
+            } else if (two_fixed) {
+                report_two_fixed(sprintf("%s, %+.4f", where(residues, terminus), mass), wanted_name[w])
             } else if (!same_place && same_library_mass && !same_exact_mass) {
                 # A modification of the peptide terminus is written on the first (or last)
                 # residue, where it meets a modification of that residue. The same exact mass
@@ -272,16 +254,41 @@ check_skyline_template_modifications() {
             }
         }
         # A fixed modification of the template that the parameters do not name, in a run whose
-        # library the workflow predicted without it (the lines of the absent file).
-        if (variable == "false" && mass_known) {
-            for (a = 1; a <= n_absent; a++) {
-                if (terminus == absent_terminus[a] && shares_a_residue(residues, absent_residues[a]) && \
-                        library_mass(mass) == library_mass(absent_mass[a] + 0)) {
-                    printf "The Skyline template has \"%s\" as a fixed modification (%s, %+.4f), and modifications.fixed does not name it (%s), so the spectral library of this run was predicted without it.\n  A fixed modification is on every copy of the residue in the document, so no peptide of the library with that residue would be in it.\n  Take the modification out of the template, or add \047%s\047 to modifications.fixed.\n", \
-                        name, where(residues, terminus), mass, absent_entry[a], absent_entry[a] > "/dev/stderr"
-                    problems++
-                }
-            }
+        # library the workflow predicted without it. Not said again of one reported above.
+        if (variable == "false" && !named && own_template == "true" && predicted_library == "true" && problems == problems_before) {
+            printf "The Skyline template has \"%s\" as a fixed modification (%s), and modifications.fixed does not name it, so the spectral library that the workflow predicted for this run is without it.\n  A fixed modification is on every copy of the residue in the document, so no peptide of the library with that residue would be in it.\n  Take the modification out of the template. If it is carbamidomethylated cysteine and the samples have it, add \047Carbamidomethyl@C\047 to modifications.fixed instead. Any other fixed modification needs a spectral library of your own that holds it (spectral_library).\n", \
+                name, (mass_known ? sprintf("%s, %+.4f", where(residues, terminus), mass) : where(residues, terminus)) > "/dev/stderr"
+            problems++
+        }
+    }
+    # Two fixed modifications on one residue, with a library of the user\047s.
+    function report_two_fixed(what, wanted) {
+        printf "The Skyline template has \"%s\" as a fixed modification (%s), and the workflow was asked to add \"%s\" as a fixed modification of the same residue (modifications.fixed).\n  A fixed modification is on every copy of the residue, so the document would have both on each one, and no peptide of the library with that residue would be in it.\n  Take the modification out of the template, or, if it is the one your spectral library has, set modifications.fixed = [].\n", \
+            name, what, wanted > "/dev/stderr"
+        problems++
+    }
+    # Only the structural modifications: <heavy_modifications> holds elements of the same name.
+    /<static_modifications>/  { inside = 1 }
+    /<\/static_modifications>/ { inside = 0 }
+    inside && /<static_modification / {
+        # Skyline writes every element on a line of its own, children too.
+        name = attribute($0, "name")
+        residues = attribute($0, "aminoacid")
+        gsub(/[^A-Z]/, "", residues)
+        terminus = attribute($0, "terminus")
+        variable = attribute($0, "variable") == "true" ? "true" : "false"
+        mass_text = attribute($0, "massdiff_monoisotopic")
+        formula = attribute($0, "formula")
+        # The kinds that Skyline never puts on a peptide by itself. A crosslinker is known only
+        # when its child element has been read.
+        skip = (variable == "false" && attribute($0, "explicit_decl") == "true") || (formula == "" && mass_text == "")
+        open_element = 1
+    }
+    open_element && /<crosslinker/ { skip = 1 }
+    open_element && (/<\/static_modification>/ || /<static_modification .*\/>/) {
+        open_element = 0
+        if (!skip) {
+            check_modification()
         }
     }
     END {

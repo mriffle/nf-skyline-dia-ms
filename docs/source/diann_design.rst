@@ -828,8 +828,9 @@ it contains a flag that the workflow passes itself, or one that would break a st
 * the modification options, which the workflow writes from the ``modifications.*`` parameters
   and ``diann.site_scoring``: ``--var-mod``, ``--var-mods``, ``--fixed-mod``, ``--unimod4``,
   ``--unimod35``, ``--monitor-mod``, ``--unimod1-var``, ``--unimod1-fixed``,
-  ``--lib-fixed-mod``, and the two that switch DIA-NN 2's peptidoform scoring on and off
-  whatever ``diann.site_scoring`` says, ``--peptidoforms`` and ``--no-peptidoforms``.
+  ``--lib-fixed-mod``, and the four that change DIA-NN 2's peptidoform scoring whatever
+  ``diann.site_scoring`` says, ``--peptidoforms``, ``--no-peptidoforms``, ``--proteoforms`` and
+  ``--mod-no-scoring``.
   ``--mod``, which only declares the name and mass of a modification, is allowed
   (:doc:`modifications`).
 

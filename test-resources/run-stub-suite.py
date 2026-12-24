@@ -6,7 +6,8 @@ The job list is read from the workflow file, so this cannot drift from CI: every
 config (with its upload-manifest check and its stub-expectations check), every negative case,
 every Slack case and the script jobs (the resource-caps check, the join_or_fail() check),
 on every Nextflow version in the matrix, plus
-the script-quoting check, the calibration-parser test and the template-modifications test.
+the script-quoting check, the calibration-parser test, the template-modifications test and the
+check of the Carafe defaults.
 
 Each job runs in its own throw-away copy of the working tree (uncommitted and untracked
 files included, since those are what you are testing), with its own secrets file, so nothing
@@ -244,6 +245,15 @@ def main():
     rows.append(('-', 'template-modifications', 'check-template-modifications.sh',
                  'PASS' if template.returncode == 0 else 'FAIL', last_line, 0.0))
     print('%-8s %-9s %-4s %s  %s' % ('-', 'template', rows[-1][3], rows[-1][2], last_line),
+          flush=True)
+
+    # The CI job `carafe-defaults`.
+    defaults = subprocess.run([sys.executable, 'test-resources/check-carafe-defaults.py'],
+                              cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    last_line = defaults.stdout.strip().splitlines()[-1] if defaults.stdout.strip() else ''
+    rows.append(('-', 'carafe-defaults', 'check-carafe-defaults.py',
+                 'PASS' if defaults.returncode == 0 else 'FAIL', last_line, 0.0))
+    print('%-8s %-9s %-4s %s  %s' % ('-', 'defaults', rows[-1][3], rows[-1][2], last_line),
           flush=True)
 
     base_dir = tempfile.mkdtemp(prefix='nf-stub-suite-')

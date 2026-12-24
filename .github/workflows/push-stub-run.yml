@@ -120,7 +120,8 @@ jobs:
           'test-modifications-diann-v2-six-variable.config',
           'test-modifications-diann-library-six-variable.config',
           'test-modifications-template-library-fixed-none.config',
-          'test-modifications-template-predicted-fixed-none.config'
+          'test-modifications-template-predicted-fixed-none.config',
+          'test-modifications-variable-null.config'
         ]
 
     steps:
@@ -338,6 +339,12 @@ jobs:
             also: '(A modification of the protein N-terminus is one of the first residue of any peptide to'
           - config: 'test-modifications-same-mass-nterm-k.config'
             expect: '`Acetyl@Protein_N-term` and `Trimethyl@K` (both K[+42] at the start of a peptide)'
+          - config: 'test-modifications-trimethyl-blib-diann.config'
+            expect: "`modifications.variable` asks for `Trimethyl@K`, `Trimethyl@R`, which cannot be searched with a .blib library and search_engine = 'diann'."
+            also: '- Give the library in another format: a .dlib, a DIA-NN .tsv or, with DIA-NN 2, a .parquet.'
+          - config: 'test-modifications-trimethyl-blib-encyclopedia.config'
+            expect: "`modifications.variable` asks for `Trimethyl@K`, which cannot be searched with a .blib library and search_engine = 'encyclopedia'."
+            also: '- Give the library in another format: a .dlib or an .elib.'
           - config: 'test-modifications-max-variable.config'
             expect: '6 is greater than 5'
           - config: 'test-modifications-diann-six-variable.config'
@@ -348,12 +355,13 @@ jobs:
           # and Osprey's other spellings of an option (`-name=value`, `--name`, `--na_me`) count.
           # `--mod` is allowed in diann.search_params and must not be named for it.
           - config: 'test-modifications-diann-digest-option.config'
-            expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--mod`, which cannot be set there.'
+            expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`, `--mod-no-scoring`, `--mod`, which cannot be set there.'
             also: '- `--no-peptidoforms`: set `diann.site_scoring`: the workflow switches the site scoring of DIA-NN 2 on and off itself.'
           - config: 'test-modifications-diann-digest-option-carafe.config'
             expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, which cannot be set there.'
           - config: 'test-modifications-diann-search-option.config'
-            expect: 'Parameter `diann.search_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, which cannot be set there.'
+            expect: 'Parameter `diann.search_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`, `--mod-no-scoring`, which cannot be set there.'
+            also: '- `--mod-no-scoring`: set `diann.site_scoring`, which is for all modifications of the run together'
           - config: 'test-modifications-carafe-cli-option.config'
             expect: 'Parameter `carafe.cli_options` contains `-fixMod`, `-varMod`, `-maxVar`, `-mode`, `-user_var_mods`, `-mod2mass`, which cannot be set there.'
             also: 'A configuration made with the configuration builder before this change has it in this line: delete it there.'
@@ -478,6 +486,18 @@ jobs:
 
     - name: Run the Skyline template modification check on saved templates
       run: test-resources/check-template-modifications.sh
+
+  # The config GUI takes the default of carafe.cli_options from nextflow_schema.json, and
+  # main.nf holds a copy of it as well; they must be the one of nextflow.config.
+  carafe-defaults:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v2
+
+    - name: Compare the copies of the default Carafe options
+      run: python3 test-resources/check-carafe-defaults.py
 
   # params.max_cpus, max_memory and max_time must cap what a task gets however they are set:
   # in a -c file, inside a profile there, or on the command line. For a long time only the

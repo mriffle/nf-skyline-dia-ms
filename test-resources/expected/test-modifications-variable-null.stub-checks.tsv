@@ -1,0 +1,4 @@
+tasks	SKYLINE_ADD_LIB	1
+log-contains	nextflow_run_details.txt	Fixed modifications: Carbamidomethyl@C
+log-contains	nextflow_run_details.txt	Variable modifications: none
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_max_variable_mods: 0

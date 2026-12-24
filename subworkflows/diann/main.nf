@@ -44,7 +44,7 @@ include { BLIB_BUILD_LIBRARY } from "../../modules/diann"
 
 // functions
 include { carafe_library_requested } from "../../modules/utils.nf"
-include { diann_digest_params_with_modifications } from "../../modules/modifications.nf"
+include { diann_digest_params_with_modifications; diann_library_name_script } from "../../modules/modifications.nf"
 
 // The library profiling mode of the narrow-window search (the `subset_library`).
 //
@@ -108,14 +108,16 @@ workflow diann {
                 )
 
                 ENCYCLOPEDIA_DLIB_TO_TSV(
-                    ENCYCLOPEDIA_BLIB_TO_DLIB.out.dlib
+                    ENCYCLOPEDIA_BLIB_TO_DLIB.out.dlib,
+                    diann_library_name_script()
                 )
 
                 spectral_library_to_use = ENCYCLOPEDIA_DLIB_TO_TSV.out.tsv
 
             } else if(params.spectral_library.endsWith(".dlib")) {
                 ENCYCLOPEDIA_DLIB_TO_TSV(
-                    spectral_library
+                    spectral_library,
+                    diann_library_name_script()
                 )
 
                 spectral_library_to_use = ENCYCLOPEDIA_DLIB_TO_TSV.out.tsv

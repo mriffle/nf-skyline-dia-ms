@@ -281,6 +281,9 @@ process ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB {
     """
 }
 
+// A .dlib as a table that DIA-NN reads. EncyclopeDIA writes a modification as a whole number,
+// of which DIA-NN knows only some, so the modifications the run was asked for are given their
+// UniMod names (diann_library_name_script() in modules/modifications.nf).
 process ENCYCLOPEDIA_DLIB_TO_TSV {
     publishDir params.output_directories.encyclopedia.convert_blib, failOnError: true, mode: 'copy'
     label 'process_medium'
@@ -289,6 +292,7 @@ process ENCYCLOPEDIA_DLIB_TO_TSV {
 
     input:
         path dlib
+        val name_script     // sed expressions, one per line; empty: nothing is renamed
 
     output:
         path("*.stderr"), emit: stderr
@@ -315,11 +319,22 @@ process ENCYCLOPEDIA_DLIB_TO_TSV {
         echo "The converted spectral library has no entries: the .dlib library it was made from has none." >&2
         exit 1
     fi
+
+    cat > modification_names.sed <<'MODIFICATION_NAMES'
+${name_script}
+MODIFICATION_NAMES
+    sed -i -f modification_names.sed "${dlib.baseName}.tsv"
     """
 
+    // The stub log holds the renaming, so that test-resources/check-stub-expectations.py can
+    // tell what it was given.
     stub:
     """
-    touch stub.stderr stub.stdout
+    touch encyclopedia-convert-dlib.stderr
+    cat > encyclopedia-convert-dlib.stdout <<'MODIFICATION_NAMES'
+modification_names:
+${name_script}
+MODIFICATION_NAMES
     touch "${dlib.baseName}.tsv"
     """
 }

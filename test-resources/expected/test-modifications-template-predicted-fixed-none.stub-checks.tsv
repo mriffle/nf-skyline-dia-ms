@@ -3,6 +3,6 @@ log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' -
 tasks	SKYLINE_ADD_LIB	1
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: true
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: false
-# The line the check of the template is given: Skyline's name, residues, terminus, fixed, mass,
-# and the entry as the user writes it.
-log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_absent: Carbamidomethyl (C) | C |  | false | 57.021464 | Carbamidomethyl@C
+# The check of the template is told that the workflow predicted the library: in a real run a
+# fixed modification that the parameters do not name stops it.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_predicted_library: true

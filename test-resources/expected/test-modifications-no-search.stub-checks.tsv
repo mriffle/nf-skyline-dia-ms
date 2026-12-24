@@ -6,5 +6,5 @@ log-contains	nextflow_run_details.txt	Fixed modifications: none
 log-lacks	nextflow_run_details.txt	Modification options of DIA-NN
 # The default template is not a template of the user's.
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: false
-log-lacks	skyline/add-lib/skyline_add_library.stdout	skyline_template_absent
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_predicted_library: false
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Trimethyl (K) | K |  | true | 42.046950

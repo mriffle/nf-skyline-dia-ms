@@ -21,7 +21,7 @@ Contents: [kinds of test](#1-kinds-of-test) ·
 | **Stub run** (`-stub-run`) | Nextflow and each process's `stub:` block, which only `touch`es files. No tool runs. | The parameters validate, the right branch is chosen, the channels join, the file names one step declares are the ones the next step expects, the startup checks fire, and the Panorama upload plan is what is expected. | Anything about a tool: whether it accepts its arguments, whether it writes the file the process declares, whether a name with a space survives. A wrong `script:` block passes every stub config. |
 | **Quoting check** (`test-resources/check-script-quoting.py`) | A static read of `modules/*.nf`. | That process scripts follow the two rules that keep input file names with spaces working (SPECIFICATION.md, "Input File Names"). | Any other mistake in a script. |
 | **Calibration-parser test** (`test-resources/check-calibration-parser.sh`) | The shell function that reads DIA-NN's log in `DIANN_CALIBRATE`, on saved logs of DIA-NN 1.8.1 and 2.3.0. | That the mass accuracies and scan window are read correctly, and that a file DIA-NN could not calibrate is recognized. | Logs of other DIA-NN versions or instruments (see [known gaps](#9-known-gaps)). |
-| **Template-modifications test** (`test-resources/check-template-modifications.sh`) | The shell functions of `SKYLINE_ADD_LIB` that read a Skyline template, on saved templates. | That the template's limit of variable modifications is read, and that a template which already has a requested modification under another name, or in the other state, is refused. | What SkylineCmd does with the options (see the `modification-probe` scenario). |
+| **Template-modifications test** (`test-resources/check-template-modifications.sh`) | The shell functions of `SKYLINE_ADD_LIB` that read a Skyline template, on saved templates. | That the template's limit of variable modifications is read, and that a template which already has a requested modification under another name, or in the other state, or a fixed one that the library is without, is refused, and that one Skyline never applies by itself is not. | What SkylineCmd does with the options (see the `modification-probe` scenario). |
 | **Real run** | msconvert, DIA-NN, EncyclopeDIA, Cascadia, Carafe, Skyline and the rest, in their containers, on real data. | That each tool accepts what the script gives it and that the published documents and reports are right. | Scale, AWS Batch, SLURM, Panorama upload (see [known gaps](#9-known-gaps)). |
 
 The stub suite is the wiring test and the real runs are the only test of the scripts. Neither
@@ -163,15 +163,18 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 107 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 75 negative
-cases that must fail with a given message (twelve of them must print a second given line of
+`.github/workflows/push-stub-run.yml` is the suite: 108 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 77 negative
+cases that must fail with a given message (fifteen of them must print a second given line of
 it as well, two must also *not* print or log a given
 text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
 warning, and two checks that are scripts (the [resource-caps check](#the-resource-caps-check)
 and the [join check](#the-join-check)), all on Nextflow 24.10.5,
-25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test and the
-template-modifications test. That is 564 jobs (counted 2026-12-23).
+25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test, the
+template-modifications test and the check of the Carafe defaults
+(`test-resources/check-carafe-defaults.py`: the default of `carafe.cli_options` in the schema,
+`main.nf` and the example configuration is the one of `nextflow.config`). That is 574 jobs
+(counted 2026-12-24).
 
 ```bash
 test-resources/run-stub-suite.py                      # everything: all three versions
@@ -195,7 +198,7 @@ Measured: 184 jobs, 0 failed, 8.9 minutes at 6 jobs at a time on an otherwise id
 machine (the suite as it was on 2026-11-27; the 193 jobs of 2026-11-28 took 9.6 minutes
 with a few other stub runs beside them); 16.4 minutes (the suite then had 181 jobs) while
 two real workflows were running beside it; 21.7 minutes for the 275 jobs of 2026-12-04, with
-one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow; 22.2 minutes for the 305 jobs of 2026-12-07 with nothing else running. 42.6 minutes for the 504 jobs of 2026-12-22 at 10 jobs at a time, beside three or four real workflows, and 26.5 minutes at 14 at a time beside one (another machine than the earlier figures: 64 threads); 49.6 minutes for the 531 jobs of 2026-12-23 at 8 at a time beside three or four real workflows (one job failed with `Index 16 out of bounds for length 15`, audit item R80, and passed when run again). The 564 jobs of the same evening: 41.3 minutes at 10 at a time beside four real workflows, and 30.3 minutes at 12 at a time with nothing else running (one job of the first run and two of the second failed with the same `Index 16 out of bounds`, and passed when run again). One version alone takes about a third of that. A job that produces no result in
+one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow; 22.2 minutes for the 305 jobs of 2026-12-07 with nothing else running. 42.6 minutes for the 504 jobs of 2026-12-22 at 10 jobs at a time, beside three or four real workflows, and 26.5 minutes at 14 at a time beside one (another machine than the earlier figures: 64 threads); 49.6 minutes for the 531 jobs of 2026-12-23 at 8 at a time beside three or four real workflows (one job failed with `Index 16 out of bounds for length 15`, audit item R80, and passed when run again). The 564 jobs of the same evening: 41.3 minutes at 10 at a time beside four real workflows, and 30.3 minutes at 12 at a time with nothing else running (one job of the first run and two of the second failed with the same `Index 16 out of bounds`, and passed when run again). 34.8 minutes for the 574 jobs of 2026-12-24 at 16 at a time beside four real workflows, 0 failed. One version alone takes about a third of that. A job that produces no result in
 15 minutes is counted as failed.
 
 **Before committing a tier 1 change or higher, run the whole suite, all three versions.**
@@ -275,19 +278,19 @@ One check per line, tab-separated (the script's header describes each kind):
 
 The modification options have the same kind of stub log: `lib_build_params: …` in the stub
 of `DIANN_BUILD_LIB`, `carafe_modification_options: …` in that of `CARAFE`, `library_params: …`
-in those of Osprey's three prediction steps, and in that of `SKYLINE_ADD_LIB` four lines,
+in those of Osprey's three prediction steps, and in that of `SKYLINE_ADD_LIB` five lines,
 `skyline_modification_args: …`, `skyline_max_variable_mods: …`,
-`skyline_clear_template_modifications: …` and `skyline_own_template: …`, and one
+`skyline_clear_template_modifications: …`, `skyline_own_template: …` and
+`skyline_predicted_library: …`, and one
 `skyline_template_check: …` line per
 modification: what a real run writes for the check of the template, with ` | ` in place of
 each tab (`skyline_template_check: Acetyl (N-term) |  | N | true | 42.010565`). That line is the
 only automated test of the format `skyline_template_check_lines()` writes and of the table
 that says where each Skyline modification sits (`skyline_modification_sites()`; each of its
 16 names is in the expectations of some config); the
-template-modifications test below uses lines written by hand. With a template of the user's,
-no fixed modification and a library the workflow predicts, there is also a
-`skyline_template_absent: …` line: the fixed modification the check of the template is told
-the library is without (`test-modifications-template-predicted-fixed-none.config`). The lines the workflow logs at startup are also in
+template-modifications test below uses lines written by hand. The stub of
+`ENCYCLOPEDIA_DLIB_TO_TSV` writes the `sed` expressions that rename the modifications
+(`encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout`). The lines the workflow logs at startup are also in
 `nextflow_run_details.txt` (`Modification options of Carafe: …`). The `test-modifications-*`
 configs check them, one config per search engine and library source.
 
@@ -362,8 +365,9 @@ template allows, and whether adding the requested modifications would put one in
 twice (the template has it under another name, or as fixed where it is asked for as variable,
 or it has one that a spectral library cannot tell from a requested one, as trimethyl from
 acetyl), or, for a template of the user's, would leave every peptide with a residue out of
-the document (the template has another fixed modification on the residue of one that is
-added, or a fixed one that the library was predicted without).
+the document (the template has a fixed modification that the library was predicted without,
+or another one on the residue of a fixed one that is added). Some of the templates were
+written by SkylineCmd itself, with the kinds of modification that must not stop a run.
 Run it after touching that file, and run it once in the ProteoWizard image when you change
 the `awk` program, whose `awk` is the one a task uses (mawk 1.3.4 there):
 
@@ -934,6 +938,27 @@ Notes on these:
     completed, with all 1,794 precursors of the library in the document
     (`rv3-small-d181-fixed-none-template-no-cam`, 95 s): a corrected template does not
     repeat the search.
+
+    The same with N-ethylmaleimide as the fixed modification of the template and
+    `modifications.fixed = []` completed before 2026-12-24 (`rv4-small-d181-fixed-none-template-nem`,
+    commit `d8d0bcc`, 7 min): 1,794 precursors in the library and 1,792 in the document, the two
+    with a cysteine lost without a message. It **stops** since
+    (`rv5-small-d181-fixed-none-template-nem`, resumed in that lane: 12 tasks from the cache).
+    A fixed modification that was put on single peptides by hand (`explicit_decl`) used to stop
+    the run (`rv4-probe-template-explicit-nem`) and no longer does
+    (`rv5-probe-template-explicit-nem`: the document, reports and quantity tables of the default
+    template). SkylineCmd by hand: a template with every kind that is ignored gives each modified
+    peptide of the probe library once; one with a fixed label on K beside carbamidomethyl C
+    gives a document with no lysine peptide (`runs/review3/`).
+  - **A `.blib` of the user's with GlyGly and pyro-Glu, DIA-NN** (2026-12-24). The library is the
+    result of an Osprey run on the same three CPTAC files (`ptm4-small-osprey`: 1,641
+    precursors, 11 with `K[+114]`, 18 with `Q[-17]`), with the modifications named in the
+    parameters, 4 to 5 min each. With commit `d8d0bcc` both DIA-NN versions searched it and then
+    `BLIB_BUILD_LIBRARY` stopped: `unable to handle mod in library entry as either a UniMod id
+    or delta mass: +114` (`rv5-blib-181-old`, `rv5-blib-230-old`). With the names put into the
+    converted table both complete, DIA-NN 2.3.0 logs no unknown modification, and every
+    precursor of the library is in the document: 1,488 with 1.8.1 (4 GlyGly, 17 pyro-Glu, 61
+    deamidated) and 1,340 with 2.3.0 (3, 10 and 36) (`rv5-blib-181`, `rv5-blib-230`).
   - **After a change to `SKYLINE_ADD_LIB` or to the functions pasted into it**, the cases
     above and the Skyline-only cases of this section are the test, in a lane that has not
     run the step (a minute or two each), and for the scenarios with a search it is enough to
@@ -950,12 +975,17 @@ Notes on these:
     `DIANN_BUILD_LIB` and every task after it, 25 of 27). With the two inputs added to
     `SKYLINE_ADD_LIB` after it (`ptm-cand-6`), each in a new lane: `local`,
     `local diann-2.3.0`, `local osprey`, `local no-search` and
-    `local carafe carafe-gpu` (`rv3-local-*`). Every one `MATCH`ed the commit before
+    `local carafe carafe-gpu` (`rv3-local-*`). Every one but the Carafe run `MATCH`ed the commit before
     (`ptmbase-*`), the DIA-NN ones with a byte-identical predicted library, report and
     quantity tables, Osprey with the same 1,163,900 predicted entries and the same 7,847
     precursors; the Carafe run `MATCH`ed the run of 2026-12-22 that first had no oxidized
     methionine, with a byte-identical Carafe library (7,569,910 lines). 10 to 20 minutes each
     (3 without a search).
+    Again after the changes of 2026-12-24 (`rv5-local-*`, snapshot `ptm-cand-7`, each in a new
+    lane): `local`, `local diann-2.3.0`, `local osprey` and `local carafe carafe-gpu` `MATCH`ed the
+    `rv3-local-*` runs, the Carafe library byte for byte, and `local library-blib` `MATCH`ed the
+    same run of commit `d8d0bcc`. The Skyline-only cases were run once more from the final code
+    (`rv6-*`, `ptm-cand-8`): five `MATCH` their earlier runs, three stop as they should.
   - **Runs of 2026-12-23 that tried what had not been run** (`rv2-*`, commit `0224195`).
     A Carafe library with `['GG@K', 'Deamidated@NQ', 'Acetyl@K']` searched by EncyclopeDIA,
     on the CPTAC files with the 1,277-protein FASTA (`rv2-small-carafe-encyclopedia`, 61 min,
@@ -1293,8 +1323,8 @@ What cannot be tested with this guide, and what each would take:
 | Modifications with Cascadia, and with real Bruker data | The modification parameters were run with DIA-NN, Carafe, Osprey, EncyclopeDIA (a Carafe library) and Skyline alone. Cascadia was run once with `modifications.variable = ['Oxidation@M', 'Deamidated@N']` (2026-12-23, `rv2-cascadia-mods`, 12 min): the run completed and Skyline took the names, but Cascadia's result for the two four-minute files held no modified peptide (183 library entries, 4 with carbamidomethyl C, as in a run without the parameters), so a modified peptide of Cascadia's has not been seen in a document (its library step has defects of its own, audit items R84 to R86). No Bruker run was made with a modification. | A Cascadia run on data in which it reports modified peptides; `bruker-pdc diann-2.3.0` with a modification. |
 | The false discovery rate of peptides that Osprey searches without a paired decoy (`Acetyl@Protein_N-term`, pyro-Glu) | Osprey's log says how many targets have no decoy (9,812 of 646,835 in one library); what that does to their error rate was not measured. | An entrapment search with those modifications (the Osprey work has the method, `osprey-dev/` in the test cache). |
 | A methylated peptide going through DIA-NN into a document; `Glu->pyro-Glu@N-term:E` and `Trimethyl@R` in a search | DIA-NN 2.3.0 took the options for a library of the user's with methylated entries, but those entries were made up and none was identified. SkylineCmd took the names `Glu->pyro-Glu (N-term E)` and `Trimethyl (R)`, but the hand-made library (`modification-probe`) has no peptide with either, so neither has been seen in a document; methyl and dimethyl K and R have. No search was run with the two others. | A real library with methylated peptides and data that has them. |
-| Parts of the modification checks that no stub job reaches | Found by breaking the code on purpose (2026-12-22, 35 breaks, and 2026-12-23, 71 breaks of the code written after the first round; the stub configs added since close what a config can close): the startup note that site scoring needs DIA-NN 2 goes to the console only, and no expectation reads the console of a run that succeeds; the parser's own messages for a badly written entry and the workflow's own check of `modifications.max_variable` cannot be reached, because the schema stops both first; the shell text that stops `CARAFE_DIANN_SEARCH` when DIA-NN found nothing is tested by one real run only (`ptm3-carafe-phos-nomods`); a line of the template check written twice would pass, because an expectation cannot count lines; nothing shows that a refused option is matched as a whole word and not by its beginning; the version in the more-than-five message is only ever read from the tag `1.8.1`; and three pieces of code cannot be reached with the table as it is (the Carafe branch of the more-than-five check, and two branches of `shared_modification_residue()`; comments in `modules/modifications.nf` say when they will be). | A kind of positive job that must print a given line; a script test of the training-search check on saved `report.stats.tsv` files, like the calibration-parser test. |
-| A Skyline template of the user's against a library of the user's | Not checked by the workflow, and it cannot be from the template alone (audit item R92). Run with the probe library on 2026-12-23, a minute each: a template without carbamidomethyl C in a default run is given it as a fixed modification, and the library's peptide with a free cysteine is then left out of the document (`rv2-probe-r92-template-no-cam`); with `modifications.fixed = []` a fixed modification of the template is left to decide, and the document has what the template says (`rv2-probe-r92-fixed-none-own-template`). Also not stopped: a template of the user's with a fixed modification on another residue than cysteine in a run whose library the workflow predicts (the library is without it; the check is told only about carbamidomethyl C, the one fixed modification of this version). | A comparison of the library with the document after `SKYLINE_ADD_LIB`, which would also catch a library of the user's that holds a modification the parameters do not name. |
+| Parts of the modification checks that no stub job reaches | Found by breaking the code on purpose (2026-12-22, 35 breaks, and 2026-12-23, twice: 73 breaks of the code written after the first round, and 113 of the code written after the second; the stub configs added since close what matters): the startup note that site scoring needs DIA-NN 2 goes to the console only, and no expectation reads the console of a run that succeeds; the parser's own messages for a badly written entry and the workflow's own check of `modifications.max_variable` cannot be reached, because the schema stops both first; the shell text that stops `CARAFE_DIANN_SEARCH` when DIA-NN found nothing is tested by one real run only (`ptm3-carafe-phos-nomods`); a line of the template check written twice would pass, because an expectation cannot count lines; nothing shows that the real script of `SKYLINE_ADD_LIB` runs the check of the template and passes it both flags (the real runs do), or that the startup lines are one message; the wording of some messages is not pinned; nothing shows that a refused option is matched as a whole word and not by its beginning; the version in the more-than-five message is only ever read from the tag `1.8.1`; and three pieces of code cannot be reached with the table as it is (the Carafe branch of the more-than-five check, and two branches of `shared_modification_residue()`; comments in `modules/modifications.nf` say when they will be). | A kind of positive job that must print a given line; a script test of the training-search check on saved `report.stats.tsv` files, like the calibration-parser test. |
+| A Skyline template of the user's against a library of the user's | Not checked by the workflow, and it cannot be from the template alone (audit item R92). Run with the probe library on 2026-12-23, a minute each: a template without carbamidomethyl C in a default run is given it as a fixed modification, and the library's peptide with a free cysteine is then left out of the document (`rv2-probe-r92-template-no-cam`); with `modifications.fixed = []` a fixed modification of the template is left to decide, and the document has what the template says (`rv2-probe-r92-fixed-none-own-template`). (With a library the workflow predicts, a fixed modification that the parameters do not name stops the run, whatever its residue, since 2026-12-24.) | A comparison of the library with the document after `SKYLINE_ADD_LIB`, which would also catch a library of the user's that holds a modification the parameters do not name. |
 | More than seven variable modifications with DIA-NN 2 and site scoring | Run once (2026-12-23, `rv2-methyl-230-eight`: the methylated test library and eight modifications, 5 min): DIA-NN 2.3.0 took all eight as variable, logged `Only 7 modifications can be localised` and localised the first seven in the order of the workflow's table, so the last, `Trimethyl`, was not; the run completed. Not checked at startup. The library's made-up entries were not identified, so a result with a modification that was not localised has not been seen. | A real library with eight modifications and data that has them. |
 | What Carafe does with a modification option given twice | The workflow's options come before `carafe.cli_options`, and the startup check refuses `-varMod` and the others there in every spelling Carafe's parser takes, so this can no longer be reached from a config. Which of two it would use was read (Apache Commons CLI returns the first), not run. | Not needed while the check stands. |
 | `diann.site_scoring` on anything but phosphopeptide-enriched Orbitrap data; a site-scoring search on DIA-NN newer than 2.3.0 | The numbers are from one data set (the phospho files), DIA-NN 2.3.0; on the CPTAC files only that the options are taken was looked at. The 2.8 README no longer describes the options the same way; not checked. | A run with the newer image. |

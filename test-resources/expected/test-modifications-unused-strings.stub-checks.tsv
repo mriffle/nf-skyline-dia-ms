@@ -6,3 +6,4 @@ log-contains	nextflow_run_details.txt	Fixed modifications: Carbamidomethyl@C
 log-lacks	nextflow_run_details.txt	Modification options of DIA-NN
 # The default template: not a template of the user's.
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: false
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_predicted_library: false

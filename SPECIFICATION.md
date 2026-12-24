@@ -1639,9 +1639,9 @@ Which column a request must be in is decided by what makes the library
 | Run | Library made by | A request must be in |
 |---|---|---|
 | `search_engine = 'diann'`, no library given, no Carafe input | DIA-NN's predictor | DIA-NN |
-| a Carafe input is set (DIA-NN or EncyclopeDIA search) | Carafe | Carafe |
+| a Carafe input is set (DIA-NN or EncyclopeDIA search, or no search) | Carafe | Carafe |
 | `search_engine = 'osprey'`, no library given | Osprey's predictor | Osprey |
-| `spectral_library` given, with DIA-NN, EncyclopeDIA or Osprey and no Carafe input (a Carafe library takes its place, and Cascadia ignores it); a run without a search | the user | nothing: every row is accepted |
+| `spectral_library` given, with DIA-NN, EncyclopeDIA or Osprey and no Carafe input (a Carafe library takes its place, and Cascadia ignores it); a run without a search and without a Carafe input | the user | nothing: every row is accepted, except `Trimethyl` with a `.blib` that DIA-NN or EncyclopeDIA searches (below) |
 | `search_engine = 'cascadia'` | Cascadia's model | Cascadia |
 
 Every row has a Skyline name, so Skyline never refuses one.
@@ -1657,7 +1657,8 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
 - a modification option in an option string of a program the run has
   (`check_modification_options_in_strings()`): `--unimod4`, `--fixed-mod`, `--var-mod`,
   `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`,
-  `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--mod` in
+  `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`,
+  `--mod-no-scoring`, `--mod` in
   `diann.fasta_digest_params` (a DIA-NN search, or the Carafe step); the same without `--mod`
   in `diann.search_params` (a DIA-NN search); `-fixMod`, `-varMod`, `-maxVar`, `-mode`,
   `-user_var_mods`, `-mod2mass` in `carafe.cli_options` (the Carafe step);
@@ -1681,7 +1682,11 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   in `diann.search_params` and site scoring asked for, DIA-NN logged "Peptidoform scoring
   will not be enabled automatically" in a run, `rv2-methyl-230-no-peptidoforms`),
   `-user_var_mods` (a modification the search engine and Skyline would not know) and
-  `-mod2mass` (changes the mass of a modification of the table).
+  `-mod2mass` (changes the mass of a modification of the table). Two more came with a third
+  review (2026-12-24): `--mod-no-scoring` (takes one modification out of DIA-NN 2's site
+  scoring: DIA-NN 2.3.0 no longer listed it among those it localises) and `--proteoforms`
+  (another scoring mode in place of peptidoform scoring). So a modification outside the table
+  can be declared with `--mod`, but its sites are not scored; the docs and the message say so.
   A string is checked when the run has its program, also when the step that would use it does
   not run (`diann.fasta_digest_params` in a DIA-NN search of a library of the user's); a string
   of a program the run does not have is left alone, whatever it holds
@@ -1709,6 +1714,12 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   start with a trimethylated K or R were in the document twice, once under each name, and
   `WRITE_QUANT_TABLES` stopped on one of them. Two entries of one name (`Acetyl@Protein_N-term`
   with `Acetyl@K`) are one mass and one document peptide, and are allowed
+- `Trimethyl@K` or `Trimethyl@R` with a `.blib` library of the user's and a DIA-NN or an
+  EncyclopeDIA search. `ENCYCLOPEDIA_BLIB_TO_DLIB` puts exact masses back for the one-decimal
+  ones of a `.blib` from a fixed list, in which `[+42.0]` is acetyl (audit item R88), so the
+  peptides would be searched 0.036 too light and be in the document as trimethylated. A
+  `.dlib` keeps the mass, a DIA-NN `.tsv` is not converted, and Osprey and Skyline read a
+  `.blib` themselves
 - `modifications.max_variable` outside 1 to 5 (the schema catches this first)
 - with Cascadia, a `modifications.fixed` without `Carbamidomethyl@C`
 - a modification that the program which makes the library cannot do, with the program, why it
@@ -1773,6 +1784,19 @@ tolerance flags (calibration, both passes, assembly, summary): `diann.search_par
   `--monitor-mod`, which would switch its modification scoring on, left the `.blib` of a
   test search with 1,108 of 8,921 spectra and no modified peptide (it changes
   `Global.Q.Value`, the one column BlibBuild filters on). **Never add `--monitor-mod`.**
+
+`diann_library_name_script()` is what `ENCYCLOPEDIA_DLIB_TO_TSV` gets, for a `.dlib` or `.blib`
+library of the user's: `sed` expressions that give each variable modification of the request its
+UniMod name in the converted table (`K[+114]` to `K(UniMod:121)`). EncyclopeDIA writes whole
+numbers there, and DIA-NN 2.3.0 does not know those of GlyGly, methyl, dimethyl and pyro-Glu: it
+reported unknown modifications although the names were declared, and switched off the algorithms
+that rely on peptide fragments for the whole search; and BlibBuild stops on `+114` when such a
+peptide is identified, with DIA-NN 1.8.1 too. DIA-NN also reads `+42` as acetyl when it is
+trimethyl (the masses of the table are right; only the name is wrong). Pyro-Glu is renamed at
+the start of the sequence only. An acetyl of the protein N-terminus is left as it is: its
+residue is not known, and DIA-NN knows its number. Fixed modifications are left alone too
+(DIA-NN knows `+57`), so a run without a variable modification converts to the same table as
+before.
 
 Without a variable modification the string is `diann.search_params` as before, so the search
 steps of a default run keep their task hash.
@@ -1844,24 +1868,29 @@ document it writes). `skyline_modification_settings()` gives it six values:
   starts with K (the startup check refuses the same pair when both are in the parameters).
   The same exact mass in two places, `Acetyl (N-term)` beside `Acetyl (K)`, is one peptide of
   the document and is accepted
-- whether the template is the user's (`skyline.template_file`), and the fixed modifications
-  that the parameters do not name when the workflow predicted the library
-  (`skyline_template_absent_lines()`; in this version that is `Carbamidomethyl (C)` with
-  `modifications.fixed = []`, and nothing with a library of the user's). With them the check
-  stops a template of the user's in two more cases, in both of which every library peptide
-  with the residue would be left out of the document without a message (seen in runs of
-  2026-12-23 with the probe library, `rv2-probe-template-nem` and
-  `rv2-probe-r92-fixed-none-own-template`): the template has another fixed modification on
-  the residue of a fixed one that is added (N-ethylmaleimide on C, and carbamidomethyl C
-  asked for: the document would have both on every cysteine), or it has as a fixed
-  modification one that the library was predicted without. With a library of the user's the
-  second is not stopped: the template may be right there, and `modifications.fixed = []` is
-  how a user leaves the fixed modification to it. The default template is never stopped for
-  either; it is cleared instead
+- whether the template is the user's (`skyline.template_file`)
+- whether the workflow predicted the library (`modification_library_source()` is not `user`).
+  With these two the check stops a template of the user's that has a fixed modification the
+  parameters do not name, when every library peptide with the residue would be left out of the
+  document without a message. With a predicted library that is any such modification, on any
+  residue: the library holds the modifications of the parameters and no other
+  (`rv4-small-d181-fixed-none-template-nem`: 1,794 precursors in the library, 1,792 in the
+  document, the two with a cysteine lost). With a library of the user's it is only another
+  fixed modification on the residue of a fixed one that is added (N-ethylmaleimide on C, and
+  carbamidomethyl C asked for: the document would have both on every cysteine,
+  `rv2-probe-template-nem`); otherwise the template may be right, and `modifications.fixed = []`
+  is how a user leaves the fixed modification to it. The default template is never stopped
+  for either; it is cleared instead
+
+The check does not read three kinds of template modification, because Skyline never puts them
+on a peptide by itself: one that was put on single peptides by hand (`explicit_decl="true"`), a
+crosslinker (a `<crosslinker />` child), and a neutral loss alone (neither formula nor mass).
+SkylineCmd 26.1.1.120 made the right document of a template with all of them
+(`test-resources/skyline-templates/not-applied.sky`).
 
 The stub of `SKYLINE_ADD_LIB` writes the values into its log (the lines for the check of
 the template with ` | ` for a tab, one `skyline_template_check: ...` line per modification,
-`skyline_own_template: ...`, and a `skyline_template_absent: ...` line when there is one),
+`skyline_own_template: ...` and `skyline_predicted_library: ...`),
 and the stubs of the DIA-NN steps, `CARAFE` and the Osprey prediction steps write their
 option strings, so a stub config shows what a real run would put on each command line
 (`test-modifications-*.config`).
@@ -1877,6 +1906,8 @@ run of the commit before, resumed with commit `0224195`, repeated `DIANN_BUILD_L
 every step after it, 25 of 27 tasks, and gave the same document, with a byte-identical
 predicted library, report and quantity tables.) `SKYLINE_ADD_LIB` was given two more inputs
 after `0224195`, so a run made with that commit and resumed later repeats the Skyline steps.
+`ENCYCLOPEDIA_DLIB_TO_TSV` was given an input on 2026-12-24, so a DIA-NN search of a `.dlib` or
+`.blib` library made before that is repeated.
 
 Two pieces of shell text are pasted into a task script by a function:
 `skyline_template_modifications_script()` into `SKYLINE_ADD_LIB` and
@@ -2658,13 +2689,14 @@ predictor with a training file, Cascadia), each with an expectations file that c
 option string of every step it reaches; and negative cases for an entry that is not in the
 table, a modification each program cannot do, a fixed modification other than carbamidomethyl
 C, one entry as fixed and variable, the acetyl and trimethyl pair, six variable modifications
-for DIA-NN 1.8.1, every refused option in each of the four option strings (with Carafe's and
+for DIA-NN 1.8.1, trimethylation with a `.blib` library (a DIA-NN and an EncyclopeDIA
+search), every refused option in each of the four option strings (with Carafe's and
 Osprey's other spellings, the digest string once more with an EncyclopeDIA search and a
 Carafe input, and Carafe's string once more with an EncyclopeDIA search), a
 `modifications.fixed` that is null, and each of the three removed Carafe parameters
 (`test-carafe-removed-*.config`). A negative case may pin a second line of its message
 (`also:` in the matrix). Positive configs also cover `Carbamidomethyl@C` as a variable
-modification, no fixed modification with a template of the user's (with a predicted library
+modification, a `modifications.variable` that is null, no fixed modification with a template of the user's (with a predicted library
 and with a library of the user's), `skyline.skip`, `msconvert_only`, option strings of
 programs the run does not have (`test-modifications-unused-strings.config`,
 `-osprey-training-digest-string.config`), and what the more-than-five check must let
@@ -2672,6 +2704,10 @@ through: five on DIA-NN 1.8.1, six on DIA-NN 2, six with a library of the user's
 `test-resources/check-template-modifications.sh`, the only automated test of the shell
 functions with which `SKYLINE_ADD_LIB` reads a template; what SkylineCmd, DIA-NN, Carafe and
 Osprey do with the options was established with real runs (TESTING.md, "Modifications").
+
+A `carafe-defaults` job runs `test-resources/check-carafe-defaults.py`: the default of
+`carafe.cli_options` in `nextflow_schema.json` (which the config GUI reads), in `main.nf` and in
+`resources/pipeline.config` must be the one of `nextflow.config`.
 
 A `resource-caps` job runs `test-resources/check-resource-caps.sh` on each Nextflow version:
 stub runs without `ci.config` that set the caps in every supported way and on every profile,

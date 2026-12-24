@@ -4,7 +4,7 @@ Written as a plan on 2026-12-22 (branch `ptm-params`); steps 1 to 5 of section 6
 carried out since, and section 8 says how. An independent review followed the same day;
 section 9 has its findings, the maintainer's decision on each, and what was done. A second
 review followed on 2026-12-23, of the commit that came out of the first (`0224195`);
-section 10 has the same for it. It follows the research in
+section 10 has the same for it, and section 11 for a third (2026-12-24). It follows the research in
 `PTM-RESEARCH.md` and the maintainer's decisions of 2026-12-22:
 
 1. Support the six modifications every predicting program has, and more where the program in use
@@ -88,9 +88,9 @@ Which column applies is decided by what makes the library:
 | Run | Library made by | A request must be in |
 |---|---|---|
 | `search_engine = 'diann'`, no library given, no Carafe | DIA-NN's predictor | DIA-NN and Skyline |
-| Carafe inputs set (DIA-NN or EncyclopeDIA search) | Carafe | Carafe and Skyline |
+| Carafe inputs set (DIA-NN or EncyclopeDIA search, or no search) | Carafe | Carafe and Skyline |
 | `search_engine = 'osprey'`, no library given | Osprey's predictor | Osprey and Skyline |
-| `spectral_library` given, any engine; and a run without a search | the user | Skyline only |
+| `spectral_library` given and no Carafe input, with DIA-NN, EncyclopeDIA, Osprey or no search | the user | Skyline only |
 | `search_engine = 'cascadia'` | Cascadia's model | Cascadia and Skyline |
 
 So with a library of the user's, any row is accepted, methylation included, because nothing is
@@ -204,10 +204,39 @@ To see to when the GUI is updated (noted 2026-12-23, from the second review):
   stopped again.
 - It must never write `modifications.fixed = null`: the workflow refuses it (null could be
   the default or none). An unset field is left out of the file; "none" is `[]`.
-- The refused options are more than section 1 lists: section 10, and the table in
+- The refused options are more than section 1 lists: sections 10 and 11, and the table in
   `docs/source/modifications.rst`.
 - The rules for a Skyline template of the user's are not startup checks and cannot be
   mirrored: they are made in `SKYLINE_ADD_LIB`, from the template's contents.
+
+Added after the third review (2026-12-24), each checked in the builder's source or by running
+its tests with this branch's schema:
+
+- **`modifications.fixed = []` must reach the file.** The builder leaves an empty list out
+  (`isEmptyEmitValue()` in its `emitConfig.ts`), so "none" would silently become the default,
+  carbamidomethyl C. It needs a round-trip test.
+- Drafts that the browser saved hold the removed Carafe parameters and the two option strings
+  as well, not only uploaded files: the store needs a new version and a migration.
+- An old file that asked for something should keep asking for it:
+  `carafe.include_phosphorylation = true` is `modifications.variable = ['Phospho@STY']`, and
+  `carafe.max_mod_option` is `modifications.max_variable`. An old `diann.fasta_digest_params`
+  without `--unimod4` probably means `modifications.fixed = []`: ask.
+- The default of `carafe.cli_options` is in the schema since 2026-12-24, so the builder's own
+  copy (`defaultOverride`) can go. `main.nf` compares the parameter with the default in an Osprey
+  search with training files, to the letter.
+- Rules to mirror at startup: the table of modifications by what makes the library
+  (`docs/source/modifications.rst`; a Carafe input decides also without a search), two
+  modifications of one whole-number mass on one residue, one entry in both lists, Cascadia's
+  fixed modification, more than five with DIA-NN 1.x, `Trimethyl` with a `.blib` library and a
+  DIA-NN or EncyclopeDIA search, and every refused option of each string. A DIA-NN image tag
+  without a version counts as DIA-NN 2 (`docs/source/custom_diann.rst`).
+- The schema's pattern accepts entries the workflow refuses (`X@N-term`, an unknown name), and
+  the builder does not read the pattern: the field needs a picker or its own check.
+- `npm run update-schema` reads `main`: until this work is merged the schema is copied by hand.
+- The schema brings Osprey into the list of search engines, which the builder would draw as
+  DIA-NN. The maintainer decided (2026-12-24) that the first release hides Osprey, and that
+  Osprey gets a release of its own.
+- No step was added for the modifications, so the workflow diagram does not change for them.
 
 ## 5. Tests
 
@@ -366,8 +395,8 @@ template runs, the schema (the lists stay arrays).
 ## 10. The second review (2026-12-23), and what followed
 
 A second independent review looked at commit `0224195`, the result of section 9: the code
-written after the first review, the stub configs added for it (71 deliberate breaks of that
-code, of which 23 passed every job), every number of the documents against the run outputs,
+written after the first review, the stub configs added for it (73 deliberate breaks of that
+code by its records, of which 28 passed every job), every number of the documents against the run outputs,
 the documents against the code, what an upgrade does to an existing configuration, and the
 runs that had not been made. It asked one question first: can the programs still disagree on
 the modifications without a message? They could, in ways that need a template of the user's,
@@ -388,7 +417,7 @@ same day:
 | 7b | A DIA-NN image tag without a version counts as DIA-NN 2, so with a 1.x image under such a tag the more-than-five check is skipped | No code change; one sentence in the docs | `custom_diann.rst` |
 | 8 | Wrong or stale statements and numbers in the documents; a misleading hint in a Carafe run ("with a spectral library of your own"); the note on site scoring printed on the end of another line with Nextflow 26.04 | Correct all, and the two messages | done |
 | 9 | The default runs "match the commit before" rested on early snapshots; the EncyclopeDIA case on record was a resume; "Osprey varies by about 1%" rested on a pair that differs in more than chance | After the fixes: the stub suite, every Skyline-only case, the default runs against the commit before, the phospho and EncyclopeDIA cases resumed in their lanes; reword the two statements | done, TESTING.md |
-| 10 | 23 of 71 deliberate breaks passed every stub job (8 cannot be caught, 3 were known gaps) | Close the gaps with stub configs; keep the code that cannot be reached today, with a comment | seven configs and more expectation lines (a string of a program the run does not have is left alone; `Acetyl@Protein_N-term` with `Trimethyl@K`; five on DIA-NN 1.8.1, six on DIA-NN 2, six with a library of the user's; a template-check line for each of the 16 Skyline names; three message lines); the rest is in TESTING.md, "Known gaps" |
+| 10 | 28 of 73 deliberate breaks passed every stub job (8 cannot be caught, 3 were known gaps) | Close the gaps with stub configs; keep the code that cannot be reached today, with a comment | seven configs and more expectation lines (a string of a program the run does not have is left alone; `Acetyl@Protein_N-term` with `Trimethyl@K`; five on DIA-NN 1.8.1, six on DIA-NN 2, six with a library of the user's; a template-check line for each of the 16 Skyline names; three message lines); the rest is in TESTING.md, "Known gaps" |
 | 11 | What the review left in the test cache | Keep it; one clean-up for both reviews later | nothing deleted |
 
 Found correct by that review, and not changed: the table and the translators; the startup
@@ -406,4 +435,25 @@ starts).
 
 Still open after it: the two cases of R92 that the workflow cannot see or leaves alone on
 purpose; a fixed modification of a template on another residue than cysteine with a predicted
-library; nothing compares the library with the document.
+library (closed in section 11); nothing compares the library with the document.
+
+## 11. The third review (2026-12-23 and 24), and what followed
+
+A third independent review looked at commit `d8d0bcc`, the result of section 10, and asked
+whether the config GUI work can start. It found the parameter interface final and nothing wrong
+with the table, the translators, the evidence behind the documents or the stub suite, and three
+more ways in which the programs could disagree without a message. The maintainer decided each
+finding on 2026-12-24. The evidence is in the test cache (`runs/review3/`,
+`runs/review3-stub-probes/`, cases `rv4-*` and `rv5-*`).
+
+| # | Finding | Decision | Done |
+|---|---|---|---|
+| 1 | With a predicted library, a template of the user's with another fixed modification than carbamidomethyl C passed when `modifications.fixed = []`, which the message of the stop for it advised; every cysteine peptide was left out (in a run) | Stop on any fixed modification that the parameters do not name, on any residue, when the workflow predicted the library; correct the message | the check is told whether the library was predicted (`predicted_library`, in place of the list of absent modifications) |
+| 2 | `Trimethyl@K` with a `.blib` library is searched with the mass of acetyl by DIA-NN and EncyclopeDIA: the converter reads `[+42.0]` as acetyl | Refuse at startup | `check_modifications()`. A `.dlib` given to DIA-NN was meant to be refused as well; a test then showed that it keeps the right masses and only gets the wrong name, which row 3 corrects, so it is accepted |
+| 3 | In a library converted from a `.blib` or `.dlib`, GlyGly, methyl, dimethyl and pyro-Glu are unknown to DIA-NN 2, although they are declared (and a run in which GlyGly is identified stops after the search, in `BLIB_BUILD_LIBRARY`) | Give them their UniMod names after the conversion | `diann_library_name_script()`, `ENCYCLOPEDIA_DLIB_TO_TSV` |
+| 4 | The check of the template stopped templates that Skyline handles right: modifications put on single peptides by hand, crosslinkers, neutral losses | Ignore the three kinds | the check; a template with all of them in its test |
+| 5 | `--mod-no-scoring` and `--proteoforms` change DIA-NN 2's site scoring and were not refused | Refuse both | `check_modification_options_in_strings()` |
+| 6 | A modification outside the table (`--mod`) can no longer be scored, because `--peptidoforms` is refused, and the message pointed to `diann.site_scoring` | Say so in the docs and the message | done |
+| 7 | 36 of 113 deliberate breaks of the code of `d8d0bcc` were not noticed; five wrong statements in the documents | Close the gaps that matter; correct the statements | new templates and cases, three stub configs, more expectation lines; "Known gaps" |
+| 8 | The schema said that the default of `carafe.cli_options` is empty, so the config GUI keeps a copy of its own | Put the real default in the schema | done, with a test that the copies agree (`check-carafe-defaults.py`) |
+| 9 | The schema brings Osprey into the GUI's list of search engines | The first GUI release hides it | section 4 |

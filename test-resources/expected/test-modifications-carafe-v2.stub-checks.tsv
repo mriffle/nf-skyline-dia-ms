@@ -14,3 +14,4 @@ log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_m
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True --pep-add-mod="GG (K)" --pep-add-mod-variable=True
 log-lacks	skyline/add-lib/skyline_add_library.stdout	Carbamidomethyl
 log-contains	nextflow_run_details.txt	Fixed modifications: none
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_predicted_library: true
