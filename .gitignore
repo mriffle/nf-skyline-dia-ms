@@ -10,3 +10,6 @@ reports/
 mzml_cache/
 raw_cache/
 .nf-cache/
+
+# Python byte code, written when a script of test-resources/ is imported
+__pycache__/
