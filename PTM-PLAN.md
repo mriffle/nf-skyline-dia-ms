@@ -1,7 +1,8 @@
 # Global PTM parameters: implementation plan
 
 Written as a plan on 2026-12-22 (branch `ptm-params`); steps 1 to 5 of section 6 have been
-carried out since, and section 8 says how. An independent review followed the same day;
+carried out since, and section 8 says how. That branch was merged into `osprey` on 2026-12-27
+and then deleted: where this document names `ptm-params`, the commits are on `osprey` now. An independent review followed the same day;
 section 9 has its findings, the maintainer's decision on each, and what was done. A second
 review followed on 2026-12-23, of the commit that came out of the first (`0224195`);
 section 10 has the same for it, section 11 for a third (2026-12-24), and section 12 for the
@@ -302,7 +303,8 @@ after the Osprey branch does, or together with it.
 Steps 1 to 5 of section 6 are done on branch `ptm-params` (commit `0224195`, 2026-12-23,
 pushed; not on `main`). Step 6, the config GUI, was not started then; it is done since
 2026-12-27 (section 13), and on that day pull request 49 took this branch into `osprey`
-(merged as a fast-forward at `0f2d37e`; neither branch is on `main`). What was built is described in
+(merged as a fast-forward at `0f2d37e`). `ptm-params` was deleted afterwards; `osprey` is not
+on `main`. What was built is described in
 SPECIFICATION.md, "Modifications"; what was run, with the numbers, in TESTING.md,
 "Modifications", and in the audit entries R81 to R83; the configs, scripts and logs of the runs
 are in `$NFDIA_TEST_HOME/ptm-dev/impl/`.
