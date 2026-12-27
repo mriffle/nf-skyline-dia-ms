@@ -301,8 +301,8 @@ after the Osprey branch does, or together with it.
 
 Steps 1 to 5 of section 6 are done on branch `ptm-params` (commit `0224195`, 2026-12-23,
 pushed; not on `main`). Step 6, the config GUI, was not started then; it is done since
-2026-12-27 (section 13), and on that day a pull request was opened that takes this branch
-into `osprey`. What was built is described in
+2026-12-27 (section 13), and on that day pull request 49 took this branch into `osprey`
+(merged as a fast-forward at `0f2d37e`; neither branch is on `main`). What was built is described in
 SPECIFICATION.md, "Modifications"; what was run, with the numbers, in TESTING.md,
 "Modifications", and in the audit entries R81 to R83; the configs, scripts and logs of the runs
 are in `$NFDIA_TEST_HOME/ptm-dev/impl/`.
@@ -568,7 +568,8 @@ stub-run matrix, every config on every Nextflow version, had 324 jobs with the 2
 configs added here, and GitHub starts at most 256 jobs from one matrix and none from a larger
 one (audit item R93). The maintainer decided to drop Nextflow 24 from the supported versions:
 the matrices have 25.10.4 and 26.04.6, `nextflowVersion` is `'!>=25.10.0'`, and the local
-suite script refuses a matrix that is too large.
+suite script refuses a matrix that is too large. The run after that change passed, all 388
+jobs, 216 of them positive, and the branch was merged into `osprey` the same day.
 
 Order of release: this branch reaches `main` first, the GUI is released after it. The new GUI
 no longer writes `--unimod4` into `diann.fasta_digest_params`, and on `main` as it is today
