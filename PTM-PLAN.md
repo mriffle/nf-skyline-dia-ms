@@ -5,7 +5,8 @@ carried out since, and section 8 says how. An independent review followed the sa
 section 9 has its findings, the maintainer's decision on each, and what was done. A second
 review followed on 2026-12-23, of the commit that came out of the first (`0224195`);
 section 10 has the same for it, section 11 for a third (2026-12-24), and section 12 for the
-final one (2026-12-24). It follows the research in
+final one (2026-12-24). Step 6, the config GUI, was carried out from 2026-12-24 to 27;
+section 13 says how. It follows the research in
 `PTM-RESEARCH.md` and the maintainer's decisions of 2026-12-22:
 
 1. Support the six modifications every predicting program has, and more where the program in use
@@ -190,8 +191,9 @@ Workflow repository:
 Config GUI (a second repository, released after the workflow is on `main`): vendored schema; a
 "Modifications" section with a picker fed by a copy of the table and a rule that mirrors the
 startup check per engine; `diann.site_scoring`; the three Carafe fields removed; reading an old
-config that has them; help text; its own tests. The GUI does not know Osprey yet, which is
-owed anyway and decides whether the Osprey column can be mirrored in the same release.
+config that has them; help text; its own tests. This is done (section 13). The GUI does not
+offer Osprey: the maintainer decided on 2026-12-24 that this GUI release hides it (below), so
+Osprey's column of the table is not mirrored there, and Osprey support in the GUI is still owed.
 
 To see to when the GUI is updated (noted 2026-12-23, from the second review):
 
@@ -278,7 +280,7 @@ until the whole is ready.
 3. Carafe, with the removal of its three parameters. Tests 3, 4 (Carafe row), 8.
 4. Osprey, Cascadia's check. Tests 4 (Osprey row), 5, 6.
 5. Docs, SPECIFICATION, TESTING, audit.
-6. Config GUI, after the workflow side is final.
+6. Config GUI, after the workflow side is final. (Done: section 13.)
 
 The branch stands on `osprey`, which is not on `main` (decision 11). This work reaches `main`
 after the Osprey branch does, or together with it.
@@ -298,7 +300,9 @@ after the Osprey branch does, or together with it.
 ## 8. Status (2026-12-22)
 
 Steps 1 to 5 of section 6 are done on branch `ptm-params` (commit `0224195`, 2026-12-23,
-pushed; not merged into `osprey` or `main`). Step 6, the config GUI, is not started. What was built is described in
+pushed; not on `main`). Step 6, the config GUI, was not started then; it is done since
+2026-12-27 (section 13), and on that day a pull request was opened that takes this branch
+into `osprey`. What was built is described in
 SPECIFICATION.md, "Modifications"; what was run, with the numbers, in TESTING.md,
 "Modifications", and in the audit entries R81 to R83; the configs, scripts and logs of the runs
 are in `$NFDIA_TEST_HOME/ptm-dev/impl/`.
@@ -361,7 +365,8 @@ Consequences of the decisions that showed in the work, for the maintainer to kno
 - Decision 8 stops every DIA-NN configuration that the config GUI has written so far: the GUI
   writes `diann.fasta_digest_params` into each of them, with `--unimod4` in it. The message
   says to delete the option. Until the GUI is released with this change it keeps writing such
-  files.
+  files. (The change is on the GUI's `main` since 2026-12-26, not released; with it the GUI
+  also takes the option out of such a file when the file is loaded. Section 13.)
 - With a Carafe library most N-terminally acetylated peptides do not reach the document (26 of
   31 in one run): Carafe's default digest removes the first methionine, and Skyline cannot make
   those peptides (section 7 says so in general).
@@ -487,3 +492,77 @@ trimethylated lysine, names it acetyl but keeps the library's own precursor and 
 
 It also showed a library entry with pyro-Glu from glutamic acid in a Skyline document for the
 first time (`fr-probe-pyro-e`), which TESTING.md had listed as not seen.
+
+## 13. The config GUI (2026-12-24 to 27)
+
+Step 6 of section 6, in the repository `nf-skyline-dia-ms-config-gui`, on its `main` and **not
+released**: `20955d5` (the work), `323cedf` (the wizard no longer writes a key of its own,
+`quant_input_format`, into the file; a bug the released v0.1.11 has too) and `ac90810` (a
+warning, below). Section 13 of that repository's `CLAUDE.md` has the design.
+
+Against the list of section 4, all of it was done:
+
+- The schema of this branch, copied by hand. A "Modifications" section and a wizard screen: a
+  picker over a copy of the table (without Osprey's column), `modifications.max_variable`,
+  `diann.site_scoring`.
+- Rules that restate `check_modifications()` and `check_modification_options_in_strings()`,
+  with their gates. The checks of a Skyline template of the user's are not there and cannot be.
+- `modifications.fixed` is written into every file, `[]` included, never `null`.
+- The two option strings the GUI always writes hold no modification option; its own copy of
+  the `carafe.cli_options` default is gone.
+- A configuration or saved draft made before the change is converted when it is loaded: the
+  three Carafe parameters, `--unimod4` and `-fixMod` are taken out, what they asked for is
+  carried over, and each change is said.
+- Osprey is hidden: not offered as a search engine, its parameters not surfaced.
+- No change to the workflow diagram.
+
+Decisions of the maintainer on the way:
+
+- `modifications.fixed` is always written. That is also what tells a new file from an old one.
+- An old `diann.fasta_digest_params` without `--unimod4` (section 4: "ask") is asked about by
+  a blocking question on the fixed-modification field, the same for a loaded file and for a
+  saved draft.
+- The wizard has a Modifications screen.
+- The old Carafe modification switches in a configuration that sets no Carafe input are
+  dropped with a note, not converted: Carafe did not run, so they asked for nothing.
+- 2026-12-27: no code for configurations that are written by hand in an obsolete or wrong way
+  and differ from the old defaults (a `-maxVar=N` spelled with `=`,
+  `modifications.fixed = ''`, the question asked of a hand-written new file). What the old
+  defaults give must work, and does.
+- 2026-12-27: a warning in the GUI when site scoring is on, a variable modification is chosen
+  and the DIA-NN image is a 1.x version, which is where everyone is who ticks a modification
+  and changes nothing else. It blocks nothing.
+
+How it was checked against this branch (`9c83e7c`), which nothing does automatically: the GUI's
+files were given to stub runs of a copy of the branch. 56 files for chosen settings (22 valid
+ones completed, 26 refused ones were stopped with the message of the matching rule, four files
+of v0.1.11 were stopped as they were and completed after a load and a write by the new GUI);
+120 configurations from a seeded random generator, built in a browser, with no disagreement in
+either direction; and this branch's own `test-modifications-*.config` files loaded into the
+form. Three independent reviews in a browser followed the work; the last found no major
+issue. Nothing in it called for a change to the workflow.
+
+Where the GUI and the workflow differ, by decision or by necessity:
+
+- The checks of a Skyline template of the user's are not mirrored.
+- A configuration that sets `carafe.cli_options` and no Carafe input: here Carafe does not run
+  and the string is not checked; the GUI reads any `carafe.*` line as "Carafe on", asks for
+  the input and reports a refused option in the string.
+- The GUI's site scoring warning also covers the DIA-NN search that makes Carafe's training
+  data with another search engine, where the same holds; the line this workflow prints at
+  startup is for a DIA-NN search only.
+- A list given as one text (`modifications.variable = 'Oxidation@M'`) stops a run here; the
+  GUI wraps it into a list when it loads the file, with a note.
+
+Seen in the workflow during that work, and not changed:
+
+- One stub run in several hundred died on the Nextflow fault of audit item R80
+  (`Index N out of bounds`, in `concat`); the same file completed in three more runs.
+- When the schema check fails (`modifications.max_variable = 6`), nf-schema first prints a
+  warning that lists every parameter as an invalid input value, and only then the error.
+- With `search_engine = 'cascadia'` and a Carafe input, Carafe's DIA-NN steps still run.
+
+Order of release: this branch reaches `main` first, the GUI is released after it. The new GUI
+no longer writes `--unimod4` into `diann.fasta_digest_params`, and on `main` as it is today
+that string is where the option comes from, so a GUI released early would have DIA-NN predict
+libraries without carbamidomethylated cysteine.
