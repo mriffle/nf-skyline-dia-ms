@@ -562,6 +562,14 @@ Seen in the workflow during that work, and not changed:
   warning that lists every parameter as an invalid input value, and only then the error.
 - With `search_engine = 'cascadia'` and a Carafe input, Carafe's DIA-NN steps still run.
 
+The pull request and Nextflow 24 (2026-12-27). Pull request 49 takes this branch into
+`osprey`. It was the first run of GitHub's CI on this work, and it failed: the positive
+stub-run matrix, every config on every Nextflow version, had 324 jobs with the 25 positive
+configs added here, and GitHub starts at most 256 jobs from one matrix and none from a larger
+one (audit item R93). The maintainer decided to drop Nextflow 24 from the supported versions:
+the matrices have 25.10.4 and 26.04.6, `nextflowVersion` is `'!>=25.10.0'`, and the local
+suite script refuses a matrix that is too large.
+
 Order of release: this branch reaches `main` first, the GUI is released after it. The new GUI
 no longer writes `--unimod4` into `diann.fasta_digest_params`, and on `main` as it is today
 that string is where the option comes from, so a GUI released early would have DIA-NN predict

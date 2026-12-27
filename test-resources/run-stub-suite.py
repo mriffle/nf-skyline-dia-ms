@@ -22,7 +22,7 @@ lands in the working tree and your real Nextflow secrets are never read or chang
     --out FILE                   also write one line per job to FILE (TSV)
 
 Needs: nextflow on PATH, PyYAML, and a Java that every requested Nextflow version supports.
-Nextflow 24.10 does not run on Java newer than 22; CI pins Java 21. Point JAVA_HOME at one:
+CI pins Java 21. Point JAVA_HOME at one:
 
     JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 test-resources/run-stub-suite.py
 
@@ -46,6 +46,8 @@ except ImportError:
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW_FILE = os.path.join(REPO, '.github', 'workflows', 'push-stub-run.yml')
 JOB_TIMEOUT_SECONDS = 900
+# GitHub starts at most this many jobs from one matrix, and none at all from a larger one.
+GITHUB_MATRIX_LIMIT = 256
 PLACEHOLDER_KEY = {'name': 'PANORAMA_API_KEY', 'value': 'ci-stub-not-a-real-key'}
 # CI jobs that run one script per Nextflow version; the script makes its own runs.
 SCRIPT_JOBS = [('resource-caps', 'check-resource-caps.sh'),
@@ -58,6 +60,19 @@ def read_ci_jobs():
     """Return (versions, jobs) from the CI workflow file. A job is a dict with kind and name."""
     with open(WORKFLOW_FILE) as handle:
         ci = yaml.safe_load(handle)['jobs']
+    # This script has no limit of its own, so a matrix that GitHub will not start would pass
+    # here and fail there (it did on 2026-12-27: 108 configs on three versions, 324 jobs).
+    for name, ci_job in ci.items():
+        matrix = (ci_job.get('strategy') or {}).get('matrix') or {}
+        size = 1
+        for values in matrix.values():
+            if isinstance(values, list):
+                size *= len(values)
+        if size > GITHUB_MATRIX_LIMIT:
+            sys.exit('The matrix of the CI job `%s` has %d jobs, and GitHub starts at most %d from one '
+                     'matrix (it then starts none of them).\nSplit the job in %s or test fewer '
+                     'Nextflow versions.' % (name, size, GITHUB_MATRIX_LIMIT,
+                                             os.path.relpath(WORKFLOW_FILE, REPO)))
     versions = ci['stub-run']['strategy']['matrix']['nextflow-version']
     jobs = []
     for config in ci['stub-run']['strategy']['matrix']['config']:

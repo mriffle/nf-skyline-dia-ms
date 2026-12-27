@@ -7,12 +7,16 @@ on:
     branches: [ '**' ]
 
 jobs:
+  # GitHub starts at most 256 jobs from one matrix, and starts none of them when a matrix has
+  # more: configs times versions must stay under that. With three Nextflow versions the 108
+  # configs of 2026-12 were 324 jobs and this job never ran (pull request 49); Nextflow 24 was
+  # dropped then. test-resources/run-stub-suite.py refuses a matrix that is too large.
   stub-run:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        nextflow-version: ['24.10.5', '25.10.4', '26.04.6']
+        nextflow-version: ['25.10.4', '26.04.6']
         config: [
           'test-diann.config',
           'test-cascadia.config',
@@ -128,8 +132,7 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v2
 
-    # Pin Java rather than use whatever the runner image ships. Nextflow 24.10 only runs on
-    # Java up to 22, and the image's default moved past that; 21 is supported by every
+    # Pin Java rather than use whatever the runner image ships: 21 is supported by every
     # Nextflow version in the matrix.
     - name: Set up Java 21
       uses: actions/setup-java@v4
@@ -175,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nextflow-version: ['24.10.5', '25.10.4', '26.04.6']
+        nextflow-version: ['25.10.4', '26.04.6']
         # NOTE: `case` is a real matrix axis, not `include:`. Two `include:` entries that both
         # set `config` overwrite each other instead of adding a case, which would silently drop
         # coverage as cases are added.
@@ -392,8 +395,7 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v2
 
-    # Pin Java rather than use whatever the runner image ships. Nextflow 24.10 only runs on
-    # Java up to 22, and the image's default moved past that; 21 is supported by every
+    # Pin Java rather than use whatever the runner image ships: 21 is supported by every
     # Nextflow version in the matrix.
     - name: Set up Java 21
       uses: actions/setup-java@v4
@@ -515,7 +517,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nextflow-version: ['24.10.5', '25.10.4', '26.04.6']
+        nextflow-version: ['25.10.4', '26.04.6']
 
     steps:
     - name: Checkout repository
@@ -547,7 +549,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nextflow-version: ['24.10.5', '25.10.4', '26.04.6']
+        nextflow-version: ['25.10.4', '26.04.6']
 
     steps:
     - name: Checkout repository
@@ -579,7 +581,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nextflow-version: ['24.10.5', '25.10.4', '26.04.6']
+        nextflow-version: ['25.10.4', '26.04.6']
         # A real matrix axis, not `include:`, for the reason given in negative-stub-run.
         case:
           - name: 'secret not set'
@@ -596,8 +598,7 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v2
 
-    # Pin Java rather than use whatever the runner image ships. Nextflow 24.10 only runs on
-    # Java up to 22, and the image's default moved past that; 21 is supported by every
+    # Pin Java rather than use whatever the runner image ships: 21 is supported by every
     # Nextflow version in the matrix.
     - name: Set up Java 21
       uses: actions/setup-java@v4

@@ -1085,7 +1085,7 @@ it (`test-diann.config` and `test-diann-narrow-window.config` check what is publ
 
 The per-file search, `DIANN_ASSEMBLE_LIBRARY` and `DIANN_CALIBRATE` publish to different
 places depending on where they are called, so they take a `val publish_subdir` input and
-their `publishDir` path is a closure over it (works on the three Nextflow versions of the
+their `publishDir` path is a closure over it (works on the Nextflow versions of the
 matrix). `DIANN_BUILD_LIB` does too, but its closure reads the task name
 (`task.process.startsWith('carafe:')`) and it has no such input: a new input would change its
 task hash, and a resumed run would repeat library prediction and everything after it. If the
@@ -2726,6 +2726,14 @@ A `slack-stub-run` job covers the opposite guarantee: with `slack.enabled = true
 must still succeed, log the expected warning, and never print the secret's value. It proves
 the failure paths only; no request leaves the runner, so a real delivery to Slack has to be
 checked by hand.
+
+The versions: the workflow needs Nextflow 25.10 or newer (`nextflowVersion = '!>=25.10.0'` in
+`nextflow.config`, so an older one stops at startup with a message), and every job above that
+runs Nextflow runs it on 25.10.4 and on 26.04.6. Nextflow 24 was supported until 2026-12-27
+and dropped then by the maintainer's decision; statements elsewhere in this document that
+something was checked on 24.10 are records of that time. GitHub starts at most 256 jobs from
+one matrix and none from a larger one, so the number of positive configs times the number of
+versions has to stay under that (`TESTING.md`, "The stub suite"; audit item R93).
 
 This validates branching and workflow wiring, not scientific correctness.
 

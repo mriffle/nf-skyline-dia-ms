@@ -35,6 +35,10 @@ Install Nextflow
 ================
 Follow the instructions at: https://www.nextflow.io/docs/latest/getstarted.html.
 
+The workflow needs Nextflow 25.10 or newer. With an older version the run stops when it starts
+and says which version is needed. ``nextflow -version`` shows the version you have, and
+``nextflow self-update`` gets the newest.
+
 Optional: Set up AWS CLI on local system
 ========================================
 This step needs to be performed if AWS Batch or S3 are going to be used.

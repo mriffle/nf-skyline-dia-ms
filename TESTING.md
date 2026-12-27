@@ -122,8 +122,7 @@ service. UniProt asks automated clients to identify themselves with a contact ad
 download here is one small request and deliberately sends none.
 
 ```bash
-# Java: Nextflow 24.10 (the oldest version CI tests) does not run on Java newer than 22.
-# CI pins Java 21, which every version in the matrix supports. Use the same.
+# Java: CI pins Java 21, which every Nextflow version in the matrix supports. Use the same.
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64     # wherever a JDK 21 is installed
 
 # Nextflow: any launcher will do; NXF_VER picks the version a command runs.
@@ -134,8 +133,10 @@ export NFDIA_TEST_HOME="$HOME/nf-skyline-dia-ms-test"
 R=test-resources/real-runs
 ```
 
-With Java 25, `NXF_VER=24.10.5 nextflow run ...` stops with `Project config file is
-malformed`, and `.nextflow.log` shows `Unsupported class file major version 69`. Commands in this guide are run from the root of
+The workflow needs Nextflow 25.10 or newer (`nextflowVersion` in `nextflow.config`); CI tests
+25.10.4 and 26.04.6. Nextflow 24 was supported until 2026-12-27 and was dropped then, by the
+maintainer's decision: an older Nextflow now stops at startup with a message that names the
+version needed. Records below of runs on 24.10.5 are from before that. Commands in this guide are run from the root of
 the repository unless they say otherwise.
 
 ## 4. Stub tests
@@ -169,15 +170,22 @@ cases that must fail with a given message (fifteen of them must print a second g
 it as well, two must also *not* print or log a given
 text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
 warning, and two checks that are scripts (the [resource-caps check](#the-resource-caps-check)
-and the [join check](#the-join-check)), all on Nextflow 24.10.5,
-25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test, the
+and the [join check](#the-join-check)), all on Nextflow 25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test, the
 template-modifications test and the check of the Carafe defaults
 (`test-resources/check-carafe-defaults.py`: the default of `carafe.cli_options` in the schema,
-`main.nf` and the example configuration is the one of `nextflow.config`). That is 574 jobs
-(counted 2026-12-24).
+`main.nf` and the example configuration is the one of `nextflow.config`). That is 388 jobs
+(counted 2026-12-27; 580 while Nextflow 24.10.5 was a third version).
+
+**GitHub starts at most 256 jobs from one matrix, and none of them when a matrix has more.**
+The positive job's matrix is every config on every Nextflow version: 216 jobs today, so there
+is room for 20 more configs. On 2026-12-27 it had 324 (108 configs on three versions), the job
+never started, and the run was marked failed although all 256 jobs that did run had passed
+(pull request 49, the first run of CI on that work, because CI runs only for `main` and for
+pull requests). `run-stub-suite.py` now refuses a matrix that is too large, so it shows
+before a push. When the positive matrix fills up again, split the job.
 
 ```bash
-test-resources/run-stub-suite.py                      # everything: all three versions
+test-resources/run-stub-suite.py                      # everything: both versions
 test-resources/run-stub-suite.py --versions 25.10.4   # one version, while iterating
 test-resources/run-stub-suite.py --only pdc --only batch --keep-failed
 ```
@@ -201,7 +209,7 @@ two real workflows were running beside it; 21.7 minutes for the 275 jobs of 2026
 one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow; 22.2 minutes for the 305 jobs of 2026-12-07 with nothing else running. 42.6 minutes for the 504 jobs of 2026-12-22 at 10 jobs at a time, beside three or four real workflows, and 26.5 minutes at 14 at a time beside one (another machine than the earlier figures: 64 threads); 49.6 minutes for the 531 jobs of 2026-12-23 at 8 at a time beside three or four real workflows (one job failed with `Index 16 out of bounds for length 15`, audit item R80, and passed when run again). The 564 jobs of the same evening: 41.3 minutes at 10 at a time beside four real workflows, and 30.3 minutes at 12 at a time with nothing else running (one job of the first run and two of the second failed with the same `Index 16 out of bounds`, and passed when run again). 34.8 minutes for the 574 jobs of 2026-12-24 at 16 at a time beside four real workflows, 0 failed. One version alone takes about a third of that. A job that produces no result in
 15 minutes is counted as failed.
 
-**Before committing a tier 1 change or higher, run the whole suite, all three versions.**
+**Before committing a tier 1 change or higher, run the whole suite, both versions.**
 The versions do differ (which handlers fire on a startup error, for one), so a pass on one
 is not evidence for the others.
 
@@ -1333,7 +1341,7 @@ What cannot be tested with this guide, and what each would take:
 | Carafe, or Osprey's prediction and tuning, on a GPU under SLURM or AWS Batch; Osprey on a GPU under Apptainer | `carafe.use_gpu` chooses the image and the container options; it does not ask the executor for a GPU (no `accelerator`, no `clusterOptions`). Whether AWS Batch does anything with `--gpus all` in `containerOptions` is not known. Neither was run. | A GPU queue on each, and a `withName` selector for `CARAFE` or the three Osprey steps that requests the GPU. |
 | `skyline.use_hardlinks = true` | Refused under Docker here (`fs.protected_hardlinks = 1`, outputs owned by root). | A host where task outputs belong to the user, such as Apptainer. |
 | `MSCONVERT` (the process of that name) | It runs only for a `.raw` file given as `carafe.spectra_file`, or for an Osprey training file that is not also quantified. Every other path converts with `MSCONVERT_MULTI_BATCH`, `carafe.spectra_dir` included (run for real with `local carafe-raw` on 2026-12-16, the conversion itself taken from the cache). | One `local carafe` run with `carafe.spectra_file` set to a raw file in `data/raw`, and an empty mzML cache (about 25 minutes). |
-| Real runs on Nextflow 24.10 and 26.04 beyond the `local` scenario | `local` matched on all three versions; nothing else was run on the other two. | `NXF_VER=… run-case.sh …` for the scenario in question. |
+| Real runs on Nextflow 26.04 beyond the `local` scenario | `local` gave the same result on 25.10.4 and 26.04.0 (and on 24.10.5, which is no longer supported); nothing else was run on 26.04. | `NXF_VER=… run-case.sh …` for the scenario in question. |
 | Scale | Three files per run. Run time, scratch use and the memory directives (several are capped by `resourceLimits` here) are untested at hundreds of files. | A real project run by the maintainer. |
 | Full-length Cascadia files | 44 minutes each with a GPU. | Time. |
 | An EncyclopeDIA search of a Carafe phospho library at scale | Run once, on 2026-12-22 (`phospho carafe-phospho carafe-gpu modifications-oxphos-1` with `search_engine = 'encyclopedia'`, caps of 16 CPUs and 32 GB per task, of which a search took 8 threads and 16 GB): the conversion took 5 min and 15 GB for 2,461,459 entries, each of the three searches 76 to 85 min and 17 GB, the combined library 8 min and 23 GB. The result had 6,273 precursors, 6,011 of them phosphorylated, and 5,705 were in the document; the 568 others are Carafe's charge 4, cuts before proline and protein starts. Not run: a whole proteome, where the library would be four times the size, and the default caps of 12 GB. | A run with the full FASTA on a machine with the memory. |
