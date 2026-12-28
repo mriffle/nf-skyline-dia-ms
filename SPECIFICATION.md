@@ -1487,8 +1487,12 @@ Known gaps:
 - on a GPU, writing the library sets the pace (Osprey does it on the CPU): a GPU took
   predictions of the human proteome from 20 to 10 min and from 10 to 7, although the models ran about
   5 times as fast
-- the config GUI does not know Osprey yet (2026-12-13); it will also have to say that the `carafe.*`
-  file parameters mean training files with Osprey, and which of the others stop the run
+- the config GUI offers Osprey on its branch `osprey` since 2026-12-28 (`8e19188` there; not on its
+  `main` and not released): the `carafe.*` file parameters are shown as training files there, the parameters of the
+  Carafe step are not written for an Osprey run, and its rules restate the startup checks above.
+  They are a hand copy, as are its lists of Osprey's options: a change to
+  `check_osprey_params()`, `check_osprey_training_params()` or `check_osprey_option_syntax()` is a
+  change there too (section 14 of that repository's `CLAUDE.md`)
 - the tuned models are published, but no parameter takes them back in: a `--model` in
   `osprey.library_params` names a file that is not staged into the task
 - training files given as a Panorama URL have neither a stub config nor a real run
