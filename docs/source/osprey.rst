@@ -11,11 +11,19 @@ the Skyline document from that library.
 This page says what the workflow does with Osprey, why, and what that means for you. The
 parameters themselves are listed in :doc:`workflow_parameters`. Unless a section says otherwise,
 what was measured was measured on 2026-12-13 with Osprey 26.1.1.346, and the tests were run
-again on 2026-12-14 with Osprey 26.1.1.348, the default image now, on
+again on 2026-12-14 with Osprey 26.1.1.348 and on 2026-12-28 with Osprey 26.1.2.361, the
+default image now, on
 three Thermo Orbitrap ``.raw`` files of human pancreas tissue from PDC study PDC000504 and a
 FASTA of 5,108 human proteins (a quarter of the human proteome). Some sections also report tests on
 Orbitrap Astral data and say so. No other Osprey version, and no timsTOF, Sciex or unit-resolution
 (ion trap) data, was tested.
+
+**Osprey 26.1.2.361 integrates some peaks over a wider window than the versions before it.** Where
+a peak's boundaries in one run were narrower than that peptide's usual peak width over the runs,
+it widens them. With the three test files it found 8,158 precursors, all of them among the
+8,183 that 26.1.1.348 found; of their peak areas in the Skyline document 78% were the same, 20%
+larger and 2% smaller. Do not compare the areas of a search made with one of these versions
+with those of a search made with the other.
 
 .. contents:: On this page
    :local:
@@ -328,7 +336,7 @@ precursors for the FASTA of these tests, the workflow's 1.2 million (targets and
 
 * With a Skyline template of your own (``skyline.template_file``), set ``osprey.library_params``
   to match its digestion and charges. The enzymes are given by number;
-  ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them.
+  ``docker run --rm quay.io/protio/osprey:26.1.2.361 osprey --help`` lists them.
 * Modifications are set with the ``modifications.*`` parameters, for Osprey and Skyline
   together. Osprey can predict a library with carbamidomethylated cysteine, oxidized methionine,
   phosphorylation of S, T and Y, GlyGly on lysine, deamidated N and Q, acetylation of the
@@ -478,7 +486,9 @@ settings can report slightly different results. With Osprey 26.1.1.348, three se
 three test files from mzML gave documents of 8,183, 8,229 and 8,183 precursors, and two from
 ``.raw`` 8,229 and 8,183; searches on a single thread differed too. The difference starts
 where Osprey removes candidate peaks that a stronger candidate in the same isolation window
-already claimed, and it has been reported to Osprey's authors (ProteoWizard issue 5147).
+already claimed, and it has been reported to Osprey's authors (ProteoWizard issue 5147), where
+it is still open. With Osprey 26.1.2.361 one search from mzML and one from ``.raw`` gave the
+same precursors and areas; that is two searches, not evidence that the variation is gone.
 Compare two runs with a tolerance, not exactly: the totals of two runs differ by 1 to 2%, and about 3% of
 the precursors each run reports are not in the other.
 
@@ -490,10 +500,11 @@ cases leave the file out of the files to be quantified, or in the second set ``o
 again with ``-resume``.
 
 **Thermo** ``.raw`` **files are read through a workaround.** Nextflow hands each step its input
-files as symbolic links, and Thermo's reader cannot open a ``.raw`` file through one. The
-workflow therefore gives Osprey the file the link points to, or a hard link or copy of it. This
-is invisible in a run that works; the fix in Osprey (ProteoWizard pull request 5143) is not
-merged yet. Osprey 26.1.1.346 also could not use the library or its own intermediate files
+files as symbolic links, and until Osprey 26.1.2.361 Thermo's reader could not open a ``.raw``
+file through one. The workflow therefore gives Osprey the file the link points to, or a hard
+link or copy of it. This is invisible in a run that works. Osprey 26.1.2.361, the default
+image, has the fix (ProteoWizard pull request 5143) and no longer needs this; the workflow
+still does it, which works with either version. Osprey 26.1.1.346 also could not use the library or its own intermediate files
 through a link, and could crash while predicting a large library; both are fixed in 26.1.1.348,
 and the workarounds the workflow had for them are gone.
 
@@ -555,6 +566,12 @@ whole human proteome.** The re-scoring step runs out of memory. Set ``max_memory
 ``16.GB``. The workflow warns at startup when an Osprey search will run under less. In a test
 with three smaller Orbitrap files and a library predicted from a quarter of the human proteome,
 no step used more than 4.5 GB with Osprey 26.1.1.348.
+
+With Osprey 26.1.2.361 (2026-12-28) the four Astral files below, searched against the library
+below under a 16 GB cap, peaked at 13.4 to 13.6 GB while scoring and 12.8 to 13.0 GB while
+re-scoring (16.5 and about 15 GB in the list that follows, which has the figures of the earlier
+versions), and found 139,100 precursors where 26.1.1.346 found 139,383. Times were not
+compared: other work was running beside it.
 
 *Measured* on 2026-12-13, on one machine with 64 cores, with four HeLa runs from an Orbitrap
 Astral (6.3 GB ``.raw`` files, 2 m/z windows, 20 minute gradient; PRIDE PXD056793) read

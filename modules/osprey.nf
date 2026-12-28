@@ -29,9 +29,9 @@ include { gpu_container_options } from './utils.nf'
 //   intermediate file was "missing or unreadable"), so they are given to it as staged.
 //   --cache-dir . keeps what Osprey derives from the library (a .tsv library is converted to a
 //   .blib in each step) in the task directory, never beside the file the link resolves to.
-//   Thermo's reader still fails on a symlinked .raw file (pwiz #5143, not merged), so a .raw
-//   file is given as the file the link resolves to (osprey_ms_file_path_script()). Osprey
-//   never writes to its inputs;
+//   Thermo's reader failed on a symlinked .raw file until 26.1.2.361 (pwiz #5143), so a .raw
+//   file is given as the file the link resolves to (osprey_ms_file_path_script()); that is no
+//   longer needed with the default image and is kept for now. Osprey never writes to its inputs;
 // - .NET sizes its thread pool and garbage collector by the processors it can see, which under
 //   Docker's CPU shares are all of the machine's: DOTNET_PROCESSOR_COUNT is set to the task's;
 // - the steps that predict or tune run libtorch, whose threads (OpenMP) --threads does not
@@ -117,7 +117,8 @@ def osprey_failed_script(String log_file) {
 /**
  * Shell text that sets `ms_file_path` to the path Osprey is given for the staged MS file. An
  * mzML file is given as staged. A Thermo .raw file is given as the file the link resolves to,
- * because Thermo's reader cannot open it through a link (pwiz #5143, not merged): the file
+ * because Thermo's reader could not open it through a link before Osprey 26.1.2.361 (pwiz
+ * #5143; 26.1.2.361 reads a linked .raw file, checked on 2026-12-28, and this is kept for now): the file
  * itself when it has the same name (Osprey names the run after it), else a hard link (or a
  * copy) with the staged name in a directory of its own.
  */
@@ -233,7 +234,7 @@ def osprey_run_list_script(List ms_file_names) {
 
 // The Osprey version and the ProteoWizard commit it was built from, as `osprey_version=<version>`
 // and `osprey_source_commit=<commit>`, for the run details. Osprey prints
-// `Osprey v26.1.1.348 (2e9fd50b81)`. The version is the day of the commit, so two builds of one
+// `Osprey v26.1.2.361 (289621bb99)`. The version is the day of the commit, so two builds of one
 // day share it and only the commit tells them apart.
 def osprey_version_script() {
     return """osprey_version_line=\$(osprey --version 2>&1 | grep -E 'v[0-9][0-9.]+' | head -1 || true)

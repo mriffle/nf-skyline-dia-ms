@@ -803,6 +803,8 @@ def check_osprey_params() {
         '--training-export', '--training-export-xics', '--training-search', '--decoy-pairing-manifest', '--culture',
         '--export-library', '--log-file', '--precursors', '--training-input',
         '--training-input-list', '--device', '--torch-runtimes', '--install-cuda-runtime', '-h', '--help', '-v', '--version',
+        // Osprey 26.1.2.361: the three make Osprey look for a newer version of itself and exit.
+        '--check-for-updates', '--update', '--update-notice',
     ]
     def library_only = [
         '--enzyme', '--miss-c', '--min-length', '--max-length', '--clip-n-m',
@@ -1018,7 +1020,7 @@ def check_osprey_training_params(library_tokens) {
  *
  * @param name    The parameter, for the message.
  * @param value   Its value, or null.
- * @param allowed The option names it may hold (Osprey 26.1.1.348; add those of a newer version).
+ * @param allowed The option names it may hold (Osprey 26.1.2.361; add those of a newer version).
  */
 def check_osprey_option_syntax(String name, value, allowed) {
     def flags = ['--clip-n-m', '--i2l', '--ccs', '--valid', '--no-masking', '--no-prefilter', '--decoys-in-library',

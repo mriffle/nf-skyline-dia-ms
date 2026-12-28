@@ -1183,7 +1183,13 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
 - an option that is in none of the lists, a word that belongs to no option and an option without
   its value stop the run too (`check_osprey_option_syntax()`): Osprey would stop at the first
   only after the library was predicted, and ignores the second. The lists are those of Osprey
-  26.1.1.348; a newer version's options have to be added. `--keep-scores-parquet` and
+  26.1.2.361; a newer version's options have to be added. That version added four to those of
+  26.1.1.348: `--check-for-updates`, `--update` and `--update-notice`, which make Osprey look for
+  a newer version of itself and exit and are refused with the inputs and outputs, and
+  `--decoy-method`, which is in no list yet and so is refused as an option that cannot be set
+  there (it applies where Osprey makes the decoys, at prediction or in the search of a library
+  without them, and Osprey refuses it beside `--decoys-in-library`, which the workflow gives the
+  search steps of a predicted library: where it may go is not decided). `--keep-scores-parquet` and
   `--training-export` are refused (re-scoring would need a file scoring does not hand on), as are
   `--training-search`, `--decoy-pairing-manifest` (a file no step is given) and `--culture` (the
   workflow reads Osprey's messages). `--model-diagnostics` and `--fdrbench` get a warning: their
@@ -1337,8 +1343,10 @@ Rules every script keeps (the header of `modules/osprey.nf` says the same):
   with every intermediate file a link). `osprey_library_path_script()` stops on a missing
   or empty library (and gives a copy a fixed time, see below), and `--cache-dir .` keeps what Osprey derives from the library (a `.tsv`
   library is converted to `<name>.tsv.blib` in every step) in the task directory, never beside
-  the file the link resolves to. Thermo's reader still fails on a symlinked `.raw` file
-  ("Thermo RAW file reports IsError"; pwiz #5143, not merged), so `osprey_ms_file_path_script()`
+  the file the link resolves to. Thermo's reader failed on a symlinked `.raw` file
+  ("Thermo RAW file reports IsError") until 26.1.2.361, which has the fix (pwiz #5143; a linked
+  `.raw` file was read under the link's name on 2026-12-28, where 26.1.1.348 stopped).
+  `osprey_ms_file_path_script()` still
   gives a `.raw` file as the path the link resolves to, or, when that file has another name
   (which would change the run's name), as a hard link or copy under `osprey-input/`; an mzML
   file is given as staged. Osprey never writes to its inputs. `vendor_raw_copy` and
@@ -1404,7 +1412,7 @@ File checksums: `OSPREY_RESCORE` records each MS file's name, md5 and size, as
 `subworkflows/combine_file_hashes.nf` gives `osprey` its directory.
 
 Run details: `osprey_version.txt` holds `osprey_version=<version>`, taken from
-`osprey --version` (`Osprey v26.1.1.348 (2e9fd50b81)`) by the second-pass step.
+`osprey --version` (`Osprey v26.1.2.361 (289621bb99)`) by the second-pass step.
 
 Task names: `dia_search:osprey:OSPREY_PREDICT_TRAINING_LIBRARY`,
 `dia_search:osprey:OSPREY_TUNE_MODEL`, `dia_search:osprey:OSPREY_PREDICT_LIBRARY`, `dia_search:osprey:OSPREY_SCORE`,
@@ -1501,7 +1509,8 @@ Known gaps:
   three mzML runs of `local + osprey` gave 8,183, 8,229 and 8,183, and runs on one thread
   differed too. Each time the first difference is in which candidate peaks are removed as
   "already claimed by a stronger candidate in the same isolation window" (pwiz #5147, open).
-  Compare Osprey runs with a tolerance
+  With 26.1.2.361 the mzML run and the `.raw` run of 2026-12-28 gave the same precursors and
+  areas, which two runs do not settle. Compare Osprey runs with a tolerance
 
 With `quay.io/protio/osprey:26.1.1.348` (2026-12-14, Nextflow 26.04.6, 16 CPUs, 16 GB, four
 runs at once on aduck, so the times are not comparable): `local + osprey` 1,063 proteins, 7,536
@@ -1510,6 +1519,23 @@ peptides, 8,183 precursors (`osprey.blib` 7,847 spectra), prediction peak 3.5 GB
 7,096, 7,659 (as with 26.1.1.346); `+ carafe + carafe-gpu` 1,190, 8,844, 9,554 and, run again from
 scratch with a byte-identical Carafe library, 1,199, 8,971, 9,687 (1.4% apart: see the known gap
 on reproducibility).
+
+With `quay.io/protio/osprey:26.1.2.361` (pwiz `289621b`, the default since 2026-12-28; built
+locally, Nextflow 26.04.6, 16 CPUs, 16 GB, up to four runs at once; cases `o361-*`, notes and
+scripts in `$NFDIA_TEST_HOME/osprey-dev/update-289621b/`), eight runs of this branch at
+`08e0995` with the two images named in a config, no task failed: `local + osprey` 1,063, 7,535,
+8,158 (`+ vendor-raw` the same, with identical quantity tables); `+ one-file` 844, 5,398,
+5,898; `+ library-blib` 1,163, 7,096, 7,653; `+ carafe-raw + carafe-gpu` 1,144, 8,442, 9,144,
+`Predicting on the GPU` in the three steps; `+ carafe-raw + copy-staging` 1,112, 8,200, 8,869
+(Osprey kept the pretrained spectrum model there and the tuned one in the GPU run); `phospho + osprey +
+carafe-gpu + modifications-oxphos-1` the same 4,541,219 predicted entries and 2,993 precursors,
+2,793 phosphorylated (26.1.1.348: 2,987 and 2,785); the four Astral files with the predicted
+library given back, without Skyline, 139,100 precursors (139,383 with 26.1.1.346), scoring at a
+peak of 13.4 to 13.6 GB and re-scoring at 12.8 to 13.0. What changed against 26.1.1.348, whose
+two runs of `local + osprey` on this branch were identical to each other: the 8,158 precursors
+are all among its 8,183, and of the areas of the quantity table 78% are the same, 20% larger and
+2% smaller (pwiz #5099 widens a peak that is narrower than the peptide's consensus width). The
+help of the two versions differs by the four options named above and nothing else.
 
 Training files, as seen in real runs (2026-12-15 and 16, Nextflow 26.04.6,
 `quay.io/protio/osprey:26.1.1.348`, 16 CPUs, 16 GB; configs, queue log and notes in

@@ -800,11 +800,11 @@
         },
         "osprey": {
           "type": "string",
-          "default": "quay.io/protio/osprey:26.1.1.348"
+          "default": "quay.io/protio/osprey:26.1.2.361"
         },
         "osprey_gpu": {
           "type": "string",
-          "default": "quay.io/protio/osprey:26.1.1.348-gpu"
+          "default": "quay.io/protio/osprey:26.1.2.361-gpu"
         }
       },
       "additionalProperties": false,

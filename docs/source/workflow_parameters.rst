@@ -404,7 +404,7 @@ The options that have a parameter below may not be repeated in ``osprey.search_p
        Osprey predicts for an instrument and a collision energy, by default an Eclipse at NCE 27. Name a training file to have it read both from your data, which is the recommended way (see ``carafe.spectra_file`` and :doc:`osprey`).
        Without training files, set them here with ``--ms-instrument`` and ``--nce``; the workflow prints a warning when either is left at the default.
        With training files neither should be given here: a given ``--ms-instrument`` would be used in place of theirs, and a given ``--nce`` would be used for the final library only if the files record no normalized collision energy.
-       Only prediction options may be given here (digestion, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections, the modification options excepted); ``docker run --rm quay.io/protio/osprey:26.1.1.348 osprey --help`` lists them, with the numbers of the enzymes.
+       Only prediction options may be given here (digestion, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections, the modification options excepted); ``docker run --rm quay.io/protio/osprey:26.1.2.361 osprey --help`` lists them, with the numbers of the enzymes.
    * - ``osprey.training_params``
      - The options of tuning the prediction models on the training files, which ``carafe.spectra_file`` or ``carafe.spectra_dir`` names. Not used without training files. Default: ``'--cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid'``
 
