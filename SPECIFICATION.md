@@ -1332,7 +1332,7 @@ Rules every script keeps (the header of `modules/osprey.nf` says the same):
   calibration file only if it existed, and a missing or damaged one changed the result without
   an error; 26.1.1.348 stops (exit 1) on a missing, empty or truncated one (pwiz #5149,
   verified)
-- **inputs as Nextflow stages them, except a `.raw` file.** Osprey 26.1.1.346 identified the
+- **inputs as Nextflow stages them.** Osprey 26.1.1.346 identified the
   library by the `FileInfo` of the path it was given, which for a symlink is the link's own
   (made when the task starts), so each task saw a different library and the FDR steps refused
   the results ("scored against a different spectral library"); it checked the size of the files
@@ -1343,13 +1343,16 @@ Rules every script keeps (the header of `modules/osprey.nf` says the same):
   with every intermediate file a link). `osprey_library_path_script()` stops on a missing
   or empty library (and gives a copy a fixed time, see below), and `--cache-dir .` keeps what Osprey derives from the library (a `.tsv`
   library is converted to `<name>.tsv.blib` in every step) in the task directory, never beside
-  the file the link resolves to. Thermo's reader failed on a symlinked `.raw` file
-  ("Thermo RAW file reports IsError") until 26.1.2.361, which has the fix (pwiz #5143; a linked
-  `.raw` file was read under the link's name on 2026-12-28, where 26.1.1.348 stopped).
-  `osprey_ms_file_path_script()` still
-  gives a `.raw` file as the path the link resolves to, or, when that file has another name
-  (which would change the run's name), as a hard link or copy under `osprey-input/`; an mzML
-  file is given as staged. Osprey never writes to its inputs. `vendor_raw_copy` and
+  the file the link resolves to. The MS files are given as staged too. Thermo's reader failed on a
+  symlinked `.raw` file ("Thermo RAW file reports IsError") until 26.1.2.361, which has the fix
+  (pwiz #5143) and names the run after the link; until 2026-12-28 a function of
+  `modules/osprey.nf` (`osprey_ms_file_path_script()`) gave a `.raw` file as the path the link
+  resolves to, or as a hard link or copy when that file had another name. It was taken out with
+  the move to that version: an image older than 26.1.2.361 in `images.osprey` cannot read a
+  `.raw` file here. Two pairs of real runs, with it and without (2026-12-28; `local + osprey +
+  vendor-raw`, and the same with `carafe-raw`, whose training file is then a `.raw` file),
+  `MATCH`ed, the task scripts and Osprey's logs showing the link's name in place of the resolved
+  path. Osprey never writes to its inputs. `vendor_raw_copy` and
   `stageInMode` play no part
 - **`DOTNET_PROCESSOR_COUNT=${task.cpus}`.** .NET sizes its thread pool and its server
   garbage collector by the processors it can see, and under Docker's CPU shares (Nextflow's

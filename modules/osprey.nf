@@ -29,9 +29,9 @@ include { gpu_container_options } from './utils.nf'
 //   intermediate file was "missing or unreadable"), so they are given to it as staged.
 //   --cache-dir . keeps what Osprey derives from the library (a .tsv library is converted to a
 //   .blib in each step) in the task directory, never beside the file the link resolves to.
-//   Thermo's reader failed on a symlinked .raw file until 26.1.2.361 (pwiz #5143), so a .raw
-//   file is given as the file the link resolves to (osprey_ms_file_path_script()); that is no
-//   longer needed with the default image and is kept for now. Osprey never writes to its inputs;
+//   MS files are given as staged too, .raw files included: Thermo's reader opens a linked
+//   .raw file since 26.1.2.361 (pwiz #5143), and Osprey names the run after the link. An older
+//   image stops on one ("Thermo RAW file reports IsError"). Osprey never writes to its inputs;
 // - .NET sizes its thread pool and garbage collector by the processors it can see, which under
 //   Docker's CPU shares are all of the machine's: DOTNET_PROCESSOR_COUNT is set to the task's;
 // - the steps that predict or tune run libtorch, whose threads (OpenMP) --threads does not
@@ -115,42 +115,17 @@ def osprey_failed_script(String log_file) {
 }
 
 /**
- * Shell text that sets `ms_file_path` to the path Osprey is given for the staged MS file. An
- * mzML file is given as staged. A Thermo .raw file is given as the file the link resolves to,
- * because Thermo's reader could not open it through a link before Osprey 26.1.2.361 (pwiz
- * #5143; 26.1.2.361 reads a linked .raw file, checked on 2026-12-28, and this is kept for now): the file
- * itself when it has the same name (Osprey names the run after it), else a hard link (or a
- * copy) with the staged name in a directory of its own.
- */
-def osprey_ms_file_path_script(String ms_file_name) {
-    if (!ms_file_name.toLowerCase().endsWith('.raw')) {
-        return 'ms_file_path="' + ms_file_name + '"'
-    }
-    return """ms_file_path=\$(readlink -f "${ms_file_name}")
-if [[ "\$(basename "\$ms_file_path")" != "${ms_file_name}" ]] ; then
-    mkdir -p osprey-input
-    ln "\$ms_file_path" "osprey-input/${ms_file_name}" 2>/dev/null || cp -p "\$ms_file_path" "osprey-input/${ms_file_name}"
-    ms_file_path="osprey-input/${ms_file_name}"
-fi"""
-}
-
-/**
  * Shell text that writes `training-runs.txt`, the --training-input-list of the steps that
  * prepare a tuned library: one training file per line, sorted by name. The order matters:
  * with several training files Osprey takes the collision energy of the last one.
  *
- * The prediction steps need only the names, which Osprey does not look up. The step that
- * reads the files gives `resolve_paths`, so that a .raw file is written as the file its link
- * resolves to (osprey_ms_file_path_script()).
+ * The names are those of the staged files. The prediction steps need only the names, which
+ * Osprey does not look up there; the step that reads the files has them staged in its task
+ * directory.
  */
-def osprey_training_list_script(List training_file_names, boolean resolve_paths) {
+def osprey_training_list_script(List training_file_names) {
     def names = training_file_names.collect { it.toString() }.sort()
-    if (!resolve_paths) {
-        return "cat > training-runs.txt <<'OSPREY_RUNS_EOF'\n" + names.join('\n') + "\nOSPREY_RUNS_EOF"
-    }
-    return ': > training-runs.txt\n' + names.collect { name ->
-        osprey_ms_file_path_script(name) + '\nprintf \'%s\\n\' "$ms_file_path" >> training-runs.txt'
-    }.join('\n')
+    return "cat > training-runs.txt <<'OSPREY_RUNS_EOF'\n" + names.join('\n') + "\nOSPREY_RUNS_EOF"
 }
 
 /**
@@ -292,7 +267,7 @@ process OSPREY_PREDICT_LIBRARY {
         export CUDA_CACHE_DISABLE=1
         export TMPDIR="\$PWD/osprey-tmp"
         mkdir -p "\$TMPDIR"
-        ${training_file_names ? osprey_training_list_script(training_file_names, false) : ''}
+        ${training_file_names ? osprey_training_list_script(training_file_names) : ''}
 
         osprey --task PredictLibrary \
             --fasta ${fasta} \
@@ -312,7 +287,7 @@ process OSPREY_PREDICT_LIBRARY {
 
     stub:
         """
-        ${training_file_names ? osprey_training_list_script(training_file_names, false) : ''}
+        ${training_file_names ? osprey_training_list_script(training_file_names) : ''}
         if [[ -n "${training_file_names ? 'tuned' : ''}" ]] ; then
             [[ -e osprey.model.zip && -d osprey.predicted/model ]] || { echo "No tuned model." >&2; exit 1; }
         fi
@@ -357,7 +332,7 @@ process OSPREY_PREDICT_TRAINING_LIBRARY {
         export CUDA_CACHE_DISABLE=1
         export TMPDIR="\$PWD/osprey-tmp"
         mkdir -p "\$TMPDIR"
-        ${osprey_training_list_script(training_file_names, false)}
+        ${osprey_training_list_script(training_file_names)}
 
         osprey --task PredictTrainingLibrary \
             --fasta ${fasta} \
@@ -377,7 +352,7 @@ process OSPREY_PREDICT_TRAINING_LIBRARY {
 
     stub:
         """
-        ${osprey_training_list_script(training_file_names, false)}
+        ${osprey_training_list_script(training_file_names)}
         echo "library_params: ${library_params}" > osprey-predict-training-library.stdout
         echo "osprey_image: ${osprey_prediction_image()}" >> osprey-predict-training-library.stdout
         echo "device_flags: ${osprey_device_flags()}" >> osprey-predict-training-library.stdout
@@ -434,7 +409,7 @@ process OSPREY_TUNE_MODEL {
         export CUDA_CACHE_DISABLE=1
         export TMPDIR="\$PWD/osprey-tmp"
         mkdir -p "\$TMPDIR"
-        ${osprey_training_list_script(training_file_names, true)}
+        ${osprey_training_list_script(training_file_names)}
 
         run_osprey() {
             osprey "\$@" \
@@ -465,7 +440,7 @@ process OSPREY_TUNE_MODEL {
     stub:
         training_file_names = osprey_file_list(training_files).collect { it.name }
         """
-        ${osprey_training_list_script(training_file_names, true)}
+        ${osprey_training_list_script(training_file_names)}
         echo "library_params: ${library_params}" > osprey-tune-model.stdout
         echo "osprey_image: ${osprey_prediction_image()}" >> osprey-tune-model.stdout
         echo "device_flags: ${osprey_device_flags()}" >> osprey-tune-model.stdout
@@ -517,10 +492,9 @@ process OSPREY_SCORE {
         """
         export DOTNET_PROCESSOR_COUNT=${task.cpus}
         ${osprey_library_path_script(spectral_library.name)}
-        ${osprey_ms_file_path_script(ms_file.name)}
 
         osprey --task PerFileScoring \
-            -i "\$ms_file_path" \
+            -i ${ms_file} \
             -l "\$library_path" ${library_flags} \
             -o osprey.blib \
             --output-dir . \
@@ -663,10 +637,9 @@ process OSPREY_RESCORE {
         """
         export DOTNET_PROCESSOR_COUNT=${task.cpus}
         ${osprey_library_path_script(spectral_library.name)}
-        ${osprey_ms_file_path_script(ms_file.name)}
 
         osprey --task PerFileRescoring \
-            -i "\$ms_file_path" \
+            -i ${ms_file} \
             -l "\$library_path" ${library_flags} \
             -o osprey.blib \
             --output-dir . \

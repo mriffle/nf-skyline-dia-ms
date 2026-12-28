@@ -499,14 +499,14 @@ The first-pass FDR then stops, because the files were "scored with different sea
 cases leave the file out of the files to be quantified, or in the second set ``osprey.resolution``, and run
 again with ``-resume``.
 
-**Thermo** ``.raw`` **files are read through a workaround.** Nextflow hands each step its input
-files as symbolic links, and until Osprey 26.1.2.361 Thermo's reader could not open a ``.raw``
-file through one. The workflow therefore gives Osprey the file the link points to, or a hard
-link or copy of it. This is invisible in a run that works. Osprey 26.1.2.361, the default
-image, has the fix (ProteoWizard pull request 5143) and no longer needs this; the workflow
-still does it, which works with either version. Osprey 26.1.1.346 also could not use the library or its own intermediate files
-through a link, and could crash while predicting a large library; both are fixed in 26.1.1.348,
-and the workarounds the workflow had for them are gone.
+**Reading Thermo** ``.raw`` **files needs Osprey 26.1.2.361 or newer.** Nextflow hands each step
+its input files as symbolic links, and an older Osprey cannot open a ``.raw`` file through one
+("Thermo RAW file reports IsError"). The default image can (ProteoWizard pull request 5143), and
+the workflow gives Osprey the files as they are; until 2026-12-28 it gave the file the link
+points to instead. This matters only if you set ``images.osprey`` to an older image and use
+``use_vendor_raw`` or a ``.raw`` training file. Osprey 26.1.1.346 also could not use the library
+or its own intermediate files through a link, and could crash while predicting a large library;
+both are fixed since 26.1.1.348, and the workarounds the workflow had for them are gone.
 
 **Fewer identifications than DIA-NN on the test data.** On the three files of these tests the
 document had 8,183 precursors with Osprey and 11,266 with DIA-NN 2.3.0 (1,063 and 1,326
