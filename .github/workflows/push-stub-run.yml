@@ -8,9 +8,8 @@ on:
 
 jobs:
   # GitHub starts at most 256 jobs from one matrix, and starts none of them when a matrix has
-  # more: configs times versions must stay under that. With three Nextflow versions the 108
-  # configs of 2026-12 were 324 jobs and this job never ran (pull request 49); Nextflow 24 was
-  # dropped then. test-resources/run-stub-suite.py refuses a matrix that is too large.
+  # more: configs times Nextflow versions must stay under that (TESTING.md, section 4).
+  # test-resources/run-stub-suite.py refuses a matrix that is too large.
   stub-run:
     runs-on: ubuntu-latest
     strategy:

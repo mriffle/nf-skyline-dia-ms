@@ -481,7 +481,7 @@ process DIANN_CALIBRATE {
 //
 // `withName: DIANN_FIRST_PASS` and `withName: DIANN_SECOND_PASS` in a config each select only
 // their own tasks; `withName: DIANN_FILE_SEARCH`, this definition's own name, selects both
-// (Nextflow 24.10.5, 25.10.4 and 26.04.0). One definition, so the two scripts cannot drift
+// (Nextflow 25.10.4 and 26.04.0). One definition, so the two scripts cannot drift
 // apart. Until 2026-12 this process was called DIANN_QUANT.
 //
 // `publish_subdir` is the directory under the DIA-NN results this use publishes to ('' for

@@ -235,7 +235,7 @@ def gpu_container_options(container_engine) {
  * far. If the abort came from an error raised while the workflow was still being built, no
  * channel has emitted anything yet, so every one of them emits an empty result, and a check
  * for "no files" fires although nothing was ever listed. Its error is logged in a race with
- * the real one, and from Nextflow 25 on the console shows only whichever is logged first, so
+ * the real one, and the console shows only whichever is logged first, so
  * a bad config could be reported with the wrong message (audit item R20).
  *
  * The session's flag is set before the operators are terminated, so a check that asks here
@@ -243,7 +243,7 @@ def gpu_container_options(container_engine) {
  * before anything has aborted and is not affected.
  *
  * `nextflow.Global.session` is not part of Nextflow's documented interface. It behaves this
- * way on 24.10, 25.10 and 26.04. Should a later version move it, this warns and returns
+ * way on 25.10 and 26.04. Should a later version move it, this warns and returns
  * false, and the checks speak as they did before R20 was fixed: a bad config may again be
  * reported with the wrong message, but no run fails here.
  *
@@ -350,7 +350,7 @@ def join_mismatch_line(key, List values, String here, String there) {
  * none or when the run is stopping, an error that names them all on a healthy run.
  *
  * A task that fails ends its process, and with it the channels after it, a moment *before*
- * Nextflow flags the run as stopping (in `TaskPollingMonitor.finalizeTask`, Nextflow 24.10 to
+ * Nextflow flags the run as stopping (in `TaskPollingMonitor.finalizeTask`, Nextflow 25.10 to
  * 26.04). A mismatch seen in that moment is therefore given a few seconds for the flag to
  * appear before it is believed. A real mismatch is reported that much later, which costs
  * nothing: it can only be seen once both inputs have ended.

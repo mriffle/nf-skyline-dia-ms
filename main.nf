@@ -68,11 +68,9 @@ params.skyline.skyr_file = check_old_param_name('skyline_skyr_file',
 workflow {
 
     // Slack notifications. Registered before anything that can fail, including parameter
-    // validation: an error raised before a handler exists notifies no one. Both handlers
-    // are needed because Nextflow versions before 25 fire only onError for a failure during
-    // workflow construction. SlackNotifier makes sure one failure sends one message.
+    // validation: an error raised before a handler exists notifies no one. onComplete fires
+    // once at the end of every run, whether it succeeded, failed or never got past its checks.
     workflow.onComplete = { slack_notify('complete') }
-    workflow.onError = { slack_notify('error') }
 
     all_ms_file_ch = null       // hold all mzml files generated
     all_mzml_ch = null
@@ -1202,19 +1200,17 @@ def email() {
 }
 
 //
-// Used for Slack notifications. stage is 'start', 'complete' or 'error'.
+// Used for Slack notifications. stage is 'start' or 'complete'.
 //
 // A Slack problem must never fail the run, so everything is inside the try, including the
-// parameter and secret lookups, and any problem is logged as a warning. The argument is
-// untyped on purpose: Nextflow 24.04 rejects a GString passed to a String-typed parameter of
-// a script function.
+// parameter and secret lookups, and any problem is logged as a warning.
 //
-def slack_notify(stage) {
+def slack_notify(String stage) {
     try {
         if (params.slack?.enabled != true) {
             return
         }
-        def warning = SlackNotifier.notify(stage.toString(), workflow, secrets.SLACK_WEBHOOK_URL?.toString())
+        def warning = SlackNotifier.notify(stage, workflow, secrets.SLACK_WEBHOOK_URL?.toString())
         if (warning) {
             log.warn warning.toString()
         }

@@ -304,8 +304,7 @@ workflow get_ms_files {
 // opaque "input file name collision" from a DIA-NN step, long after input resolution. Duplicates
 // arise when two batches point at the same directory, or when one batch lists several
 // directories holding files of the same name.
-// Group a flat list of (batch, file) pairs and delegate. Kept at the top level so the
-// strict Nextflow 24 parser doesn't have to handle the closures inside a workflow `main:`.
+// Group a flat list of (batch, file) pairs by batch and delegate.
 def check_unique_sampled_file_names(sampled_files, String param_label) {
     def grouped = sampled_files
         .groupBy { it[0] }
@@ -364,9 +363,7 @@ def check_local_only_batches_have_matches(spectra_dirs, spectra_dir_groups, loca
     }
 }
 
-// Validate the caller-supplied allowed_extensions allow-list. Defined at the top level so
-// strict Nextflow 24 parsing of `def x = list.findAll { ... }` inside a workflow `main:`
-// scope is sidestepped (the same pattern works fine in helper functions).
+// Validate the caller-supplied allowed_extensions allow-list.
 def validate_allowed_extensions(allowed_extensions) {
     if (!(allowed_extensions instanceof List) || allowed_extensions.isEmpty()) {
         error "get_ms_files: allowed_extensions must be a non-empty list."

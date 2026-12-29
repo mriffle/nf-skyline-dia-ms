@@ -30,12 +30,6 @@ class SlackNotifier {
 
     private static final int MAX_ERROR_CHARS = 1500
 
-    // Set once the start point is reached, whether or not the start message could be sent.
-    private static final AtomicBoolean started = new AtomicBoolean(false)
-
-    // onComplete and onError can both fire for one failure; only the first sends.
-    private static final AtomicBoolean endClaimed = new AtomicBoolean(false)
-
     // A missing or malformed secret is reported once per run, not once per message.
     private static final AtomicBoolean configProblemReported = new AtomicBoolean(false)
 
@@ -45,13 +39,6 @@ class SlackNotifier {
     // stage is one of:
     //   'start'    - the workflow was constructed without error and is about to run
     //   'complete' - workflow.onComplete fired (success or failure)
-    //   'error'    - workflow.onError fired
-    //
-    // onError fires at the first error, but with the 'finish' error strategy (which a
-    // configuration can set; the default is 'terminate') the run can go on for a long time
-    // afterwards, so the end message normally waits for onComplete. The
-    // exception is a failure before the start point: Nextflow versions before 25 do not fire
-    // onComplete for those, so onError reports them.
     //
     // Returns null when there is nothing to report, otherwise a warning for the caller to log.
     //
@@ -59,16 +46,9 @@ class SlackNotifier {
         try {
             String text
             if (stage == 'start') {
-                started.set(true)
                 text = startText(workflow)
-            } else if (stage == 'complete' || stage == 'error') {
-                if (stage == 'error' && started.get()) {
-                    return null
-                }
-                if (!endClaimed.compareAndSet(false, true)) {
-                    return null
-                }
-                text = endText(workflow, stage == 'error')
+            } else if (stage == 'complete') {
+                text = endText(workflow)
             } else {
                 return null
             }
@@ -154,8 +134,8 @@ class SlackNotifier {
         return ":arrow_forward: *${pipelineName(workflow)} started*\n${runContext(workflow)}".toString()
     }
 
-    static String endText(workflow, boolean forceFailed = false) {
-        boolean success = !forceFailed && field('false') { workflow.success } == 'true'
+    static String endText(workflow) {
+        boolean success = field('false') { workflow.success } == 'true'
         String elapsed = elapsedSince(workflow)
         String name = pipelineName(workflow)
         if (success) {
@@ -196,8 +176,7 @@ class SlackNotifier {
         return escape(detail.replace('```', "'''"))
     }
 
-    // Time since the run started. Computed here rather than read from workflow.duration,
-    // which is not set yet when onError fires.
+    // Time since the run started, as text (`1h 5m`, `3m 2s`).
     private static String elapsedSince(workflow) {
         try {
             def start = workflow.start

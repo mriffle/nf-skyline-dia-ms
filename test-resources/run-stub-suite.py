@@ -160,8 +160,8 @@ def run_job(job, version, base_dir, keep_failed):
             passed = passed and also_found
             note += ' second-fragment-found=%s' % also_found
         if job.get('reject'):
-            # As in CI: neither on the console nor in the log (Nextflow 25 and later print
-            # only the first error they log).
+            # As in CI: neither on the console nor in the log (Nextflow prints only the
+            # first error it logs).
             log_file = os.path.join(repo_copy, '.nextflow.log')
             log = open(log_file, errors='replace').read() if os.path.exists(log_file) else ''
             unwanted = job['reject'] in output or job['reject'] in log

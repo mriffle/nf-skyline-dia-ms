@@ -2,6 +2,7 @@ include { GET_STUDY_METADATA } from "../modules/pdc.nf"
 include { METADATA_TO_SKY_ANNOTATIONS } from "../modules/pdc.nf"
 include { GET_FILE } from "../modules/pdc.nf"
 include { MSCONVERT_MULTI_BATCH as MSCONVERT } from "../modules/msconvert.nf"
+include { sample_list } from "./get_ms_files"
 include { param_to_list } from "../modules/utils.nf"
 include { resolve_user_path } from "../modules/utils.nf"
 include { parse_batch_file } from "../modules/utils.nf"
@@ -34,18 +35,6 @@ workflow get_pdc_study_metadata {
         annotations_csv
         pdc_client_version
         pdc_files           // everything published to <result_dir>/pdc
-}
-
-// Random sample helper. Defined at top-level (not inside workflow `main:`) so the strict
-// Nextflow 24 parser does not reject `def x = list.findAll{}` patterns inside a workflow scope.
-def sample_entries(list, n, long seed) {
-    if (n == null || n >= list.size()) {
-        return list
-    }
-    def random = new Random(seed)
-    def shuffled = list.toList()
-    Collections.shuffle(shuffled, random)
-    return shuffled.take(n)
 }
 
 // Stem of a PDC file_name. Used to match a converted or extracted output (whose name has the
@@ -104,7 +93,7 @@ def partition_pdc_entries(entries) {
     if (params.carafe.pdc_files != null) {
         carafe_names = param_to_list(params.carafe.pdc_files) as Set
     } else if (params.carafe.pdc_n_files != null) {
-        def sampled = sample_entries(quant_entries, params.carafe.pdc_n_files as int, params.random_file_seed as long)
+        def sampled = sample_list(quant_entries, params.carafe.pdc_n_files as int, params.random_file_seed as long)
         carafe_names = sampled.collect { it[1] } as Set
     }
 

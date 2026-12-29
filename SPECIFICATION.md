@@ -174,7 +174,7 @@ The implementation standardizes:
   with `Precursors in database must be grouped by gene!` unless `MERGE_REPORTS` built it
   with `--groupBy=gene`, and it runs last, so the run would otherwise fail only after
   everything else had finished (audit item R72; `test-pdc-gene-data-without-group-by-gene.config`)
-- registers the Slack notification handlers as the first statements of the workflow block,
+- registers the Slack notification handler as the first statement of the workflow block,
   before `validateParameters()`, and sends the Slack "started" message as its last statement
   (see "Slack notifications" under Configuration Model)
 
@@ -231,7 +231,7 @@ input answers as if the input had ended. A cancelled run has a second problem, w
 `finish` is not the default any more (audit item R46): Nextflow then waits for every
 operator to end, and a `concat` whose current input was cut short subscribes to its next
 input with a new operator that nothing terminates. When that input comes from a step that
-will now never run, Nextflow never exits (seen on 24.10.5, 25.10.4, 26.04.6 and 26.10.7).
+will now never run, Nextflow never exits (seen on 25.10.4, 26.04.6 and 26.10.7).
 An aborted run does not wait for its operators. So: keep `terminate`. Going back to `finish`
 needs either a Nextflow in which this is fixed, or a guard that terminates the late
 operators; one was written and tested and not taken (the R46 entry of the audit says where
@@ -242,9 +242,9 @@ The reason: when Nextflow aborts a run it terminates every operator, and a colle
 operator (`toList`, `groupTuple`, `ifEmpty`) answers by emitting what it has gathered so far.
 After an error raised while the workflow was still being built that is nothing at all, so a
 check for missing input fires on a run that never listed anything. Its error is logged in a
-race with the real one, and Nextflow 25 and later print only the first error logged, so a bad
+race with the real one, and Nextflow prints only the first error logged, so a bad
 config could be reported with the wrong message, for example "No spectra files matched" for
-directories that do hold files (audit item R20). Nextflow 24 printed both.
+directories that do hold files (audit item R20).
 
 Relevant files:
 
@@ -840,7 +840,7 @@ The two halves, and what each step is given (`T` is the three tolerance flags, `
 `DIANN_FIRST_PASS` and `DIANN_SECOND_PASS` are one process, `DIANN_FILE_SEARCH`, included
 under the two names (in `build_library.nf` and `search_and_summarise.nf`), so that the two
 scripts cannot drift apart and each pass can be selected on its own with `withName`. A
-selector on `DIANN_FILE_SEARCH` matches both (checked on Nextflow 24.10.5, 25.10.4 and
+selector on `DIANN_FILE_SEARCH` matches both (checked on Nextflow 25.10.4 and
 26.04.0; `test-diann-pass-selectors.config`). The process was called `DIANN_QUANT` until
 2026-12; a user config with `withName: DIANN_QUANT` no longer matches anything.
 
@@ -1785,7 +1785,7 @@ joined on with `concat`: every `concat` creates an operator while the run is goi
 where the Nextflow defect of audit item R80 strikes.) With variable modifications, a DIA-NN search, `diann.site_scoring`
 and DIA-NN 1.x it also logs that site scoring needs a DIA-NN 2 image. All of it is one log
 message that ends with a line break: Nextflow 26.04 prints a second message, and whatever
-line follows, on the end of the last line of the first (24.10 and 25.10 show an empty line
+line follows, on the end of the last line of the first (25.10 shows an empty line
 after it instead).
 
 Each of the programs fails silently or late when it is asked for a modification it does not
@@ -2342,7 +2342,7 @@ Resource caps:
   then ignored without a word and the profile's 8 CPUs and 12 GB stayed in force, although
   the docs and the example config told users to set them there. Moving the `includeConfig`
   or the assignment does not help; only the closure does. The form with lazy values inside
-  a map (`[cpus: { params.max_cpus }, ...]`) is rejected by Nextflow 24.10, 25.10 and 26.04
+  a map (`[cpus: { params.max_cpus }, ...]`) is rejected by Nextflow 25.10 and 26.04
   when a task starts. Audit item R11 (`result_dir` and `report_dir`) has the same cause and
   is not fixed.
 - a config file that sets `process.resourceLimits` itself replaces the closure. The config
@@ -2417,15 +2417,14 @@ Rules that must be preserved:
   config file passed with `-c` is uploaded to Panorama as-is, so a credential in `params`
   would leak. Warnings never include the URL or an exception message (exception messages can
   contain the URL); they carry only an exception class name or an HTTP status.
-- **The handlers are registered before anything that can fail.** An error raised before a
+- **The handler is registered before anything that can fail.** An error raised before a
   handler is registered notifies no one, so registration precedes `validateParameters()`.
-- **Both `onComplete` and `onError` are registered.** Nextflow versions before 25 fire only
-  `onError` for an error during workflow construction; 25 and later fire both.
-  `SlackNotifier` sends the end message once. `onError` sends it only if the start point was
-  never reached, because `onError` fires at the first failed task while the run may continue
-  (for a long time under the `finish` error strategy, which was the default until 2026-12
-  and which a configuration can set); the "failed" message therefore comes from
-  `onComplete`, the real end.
+- **The end message comes from `onComplete` alone.** It fires once at the end of every run,
+  a run that stopped at a startup check or at parameter validation included, and
+  `workflow.success` and the error text are set by then (checked on Nextflow 25.10.4 and
+  26.04.6). `onError` fires as well for a failed run, so a handler on both would send two
+  messages. The completion email has an `onComplete` handler of its own, registered later;
+  the two do not replace each other.
 - **"Started" is sent from the last statement of the workflow block**, after every
   construction-time check in `main.nf` and the subworkflows, so a bad config yields a single
   "failed" message. The `msconvert_only` branch returns early and makes the same call just
@@ -2490,7 +2489,7 @@ What makes this work, and what a change to a process script has to keep:
   block (`${fasta}` renders as `my\ file.fasta`), so that it can be used bare. Nothing else is
   escaped: `${fasta.name}`, `${fasta.baseName}`, `fasta.toString()`, the elements of
   `files.join(' ')`, and any string built in a helper function all render with the space as
-  it is. This is the same on Nextflow 24.10, 25.10 and 26.04.
+  it is. This is the same on Nextflow 25.10 and 26.04.
 - So a `path` input is written bare (`-f ${fasta}`) or by name inside quotes
   (`--import-fasta="${fasta.name}"`), never as `"${fasta}"`: inside quotes the backslash
   survives and the tool is asked for a file that does not exist. The same goes for a line that
@@ -2762,9 +2761,7 @@ checked by hand.
 
 The versions: the workflow needs Nextflow 25.10 or newer (`nextflowVersion = '!>=25.10.0'` in
 `nextflow.config`, so an older one stops at startup with a message), and every job above that
-runs Nextflow runs it on 25.10.4 and on 26.04.6. Nextflow 24 was supported until 2026-12-27
-and dropped then by the maintainer's decision; statements elsewhere in this document that
-something was checked on 24.10 are records of that time. GitHub starts at most 256 jobs from
+runs Nextflow runs it on 25.10.4 and on 26.04.6. GitHub starts at most 256 jobs from
 one matrix and none from a larger one, so the number of positive configs times the number of
 versions has to stay under that (`TESTING.md`, "The stub suite"; audit item R93).
 

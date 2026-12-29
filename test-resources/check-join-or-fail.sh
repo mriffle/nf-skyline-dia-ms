@@ -68,7 +68,7 @@ expect_stop_without_mismatch() {    # <case> <text of the real reason>
         echo "ok   $1: Nextflow's own join logs 'Join mismatch' here, as expected with NEXTFLOW_JOIN=1"
         return
     fi
-    # Nextflow 25 and later print only the first error on the console, so read the log too.
+    # Nextflow prints only the first error on the console, so read the log too.
     if echo "$output" | grep -qF 'Join mismatch' || echo "$log" | grep -qF 'Join mismatch'; then
         fail "$1" "'Join mismatch' was printed or logged on a run that was stopping for another reason"
         return

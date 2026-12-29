@@ -134,10 +134,9 @@ R=test-resources/real-runs
 ```
 
 The workflow needs Nextflow 25.10 or newer (`nextflowVersion` in `nextflow.config`); CI tests
-25.10.4 and 26.04.6. Nextflow 24 was supported until 2026-12-27 and was dropped then, by the
-maintainer's decision: an older Nextflow now stops at startup with a message that names the
-version needed. Records below of runs on 24.10.5 are from before that. Commands in this guide are run from the root of
-the repository unless they say otherwise.
+25.10.4 and 26.04.6. An older Nextflow stops at startup with a message that names the version
+needed. Commands in this guide are run from the root of the repository unless they say
+otherwise.
 
 ## 4. Stub tests
 
@@ -174,7 +173,7 @@ and the [join check](#the-join-check)), all on Nextflow 25.10.4 and 26.04.6, plu
 template-modifications test and the check of the Carafe defaults
 (`test-resources/check-carafe-defaults.py`: the default of `carafe.cli_options` in the schema,
 `main.nf` and the example configuration is the one of `nextflow.config`). That is 388 jobs
-(counted 2026-12-27; 580 while Nextflow 24.10.5 was a third version).
+(counted 2026-12-27).
 
 **GitHub starts at most 256 jobs from one matrix, and none of them when a matrix has more.**
 The positive job's matrix is every config on every Nextflow version: 216 jobs today, so there
@@ -234,8 +233,8 @@ on 2026-11-28): a check inside a channel fired when a run was aborted at startup
 message could replace the real one. It passed on an idle 12-CPU machine and failed on the
 4-CPU CI runners. To see such a race locally, give the job four CPUs and competition for
 them: run eight copies at once under `taskset -c 0-3`, each in its own copy of the tree, and
-look in `.nextflow.log` as well as at the console, because Nextflow 25 and later print only
-the first error they log. SPECIFICATION.md, "Checks inside channels", has the rule that
+look in `.nextflow.log` as well as at the console, because Nextflow prints only
+the first error it logs. SPECIFICATION.md, "Checks inside channels", has the rule that
 prevents it.
 
 ### Adding or changing a stub config
@@ -678,7 +677,7 @@ test-resources/real-runs/run-case.sh b local-230 . local diann-2.3.0 metadata mi
 - **Secrets**: the run uses `$NFDIA_TEST_HOME/secrets.json`, created on first use with
   Panorama's published public key as `PANORAMA_API_KEY`. Your real secrets are not read.
 - **Nextflow version**: whatever `nextflow` resolves to; set `NXF_VER` to pin it. The
-  measurements here are on 25.10.4. The `local` scenario was also run on 24.10.5 and 26.04.0
+  measurements here are on 25.10.4. The `local` scenario was also run on 26.04.0
   and matched the 25.10.4 result exactly, so one version is enough for routine real runs.
   The console output differs between versions (26.04 prints `[PROCESS …]` lines), which is
   why the scripts read task status from the trace file and you should read `tasks.txt`.
@@ -1341,7 +1340,7 @@ What cannot be tested with this guide, and what each would take:
 | Carafe, or Osprey's prediction and tuning, on a GPU under SLURM or AWS Batch; Osprey on a GPU under Apptainer | `carafe.use_gpu` chooses the image and the container options; it does not ask the executor for a GPU (no `accelerator`, no `clusterOptions`). Whether AWS Batch does anything with `--gpus all` in `containerOptions` is not known. Neither was run. | A GPU queue on each, and a `withName` selector for `CARAFE` or the three Osprey steps that requests the GPU. |
 | `skyline.use_hardlinks = true` | Refused under Docker here (`fs.protected_hardlinks = 1`, outputs owned by root). | A host where task outputs belong to the user, such as Apptainer. |
 | `MSCONVERT` (the process of that name) | It runs only for a `.raw` file given as `carafe.spectra_file`, or for an Osprey training file that is not also quantified. Every other path converts with `MSCONVERT_MULTI_BATCH`, `carafe.spectra_dir` included (run for real with `local carafe-raw` on 2026-12-16, the conversion itself taken from the cache). | One `local carafe` run with `carafe.spectra_file` set to a raw file in `data/raw`, and an empty mzML cache (about 25 minutes). |
-| Real runs on Nextflow 26.04 beyond the `local` scenario | `local` gave the same result on 25.10.4 and 26.04.0 (and on 24.10.5, which is no longer supported); nothing else was run on 26.04. | `NXF_VER=… run-case.sh …` for the scenario in question. |
+| Real runs on Nextflow 26.04 beyond the `local` scenario | `local` gave the same result on 25.10.4 and 26.04.0; nothing else was run on 26.04. | `NXF_VER=… run-case.sh …` for the scenario in question. |
 | Scale | Three files per run. Run time, scratch use and the memory directives (several are capped by `resourceLimits` here) are untested at hundreds of files. | A real project run by the maintainer. |
 | Full-length Cascadia files | 44 minutes each with a GPU. | Time. |
 | An EncyclopeDIA search of a Carafe phospho library at scale | Run once, on 2026-12-22 (`phospho carafe-phospho carafe-gpu modifications-oxphos-1` with `search_engine = 'encyclopedia'`, caps of 16 CPUs and 32 GB per task, of which a search took 8 threads and 16 GB): the conversion took 5 min and 15 GB for 2,461,459 entries, each of the three searches 76 to 85 min and 17 GB, the combined library 8 min and 23 GB. The result had 6,273 precursors, 6,011 of them phosphorylated, and 5,705 were in the document; the 568 others are Carafe's charge 4, cuts before proline and protein starts. Not run: a whole proteome, where the library would be four times the size, and the default caps of 12 GB. | A run with the full FASTA on a machine with the memory. |
