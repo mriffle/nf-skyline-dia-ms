@@ -841,7 +841,7 @@ The two halves, and what each step is given (`T` is the three tolerance flags, `
 under the two names (in `build_library.nf` and `search_and_summarise.nf`), so that the two
 scripts cannot drift apart and each pass can be selected on its own with `withName`. A
 selector on `DIANN_FILE_SEARCH` matches both (checked on Nextflow 25.10.4 and
-26.04.0; `test-diann-pass-selectors.config`). The process was called `DIANN_QUANT` until
+26.04.0; `test-diann-narrow-window-tolerances.config`). The process was called `DIANN_QUANT` until
 2026-12; a user config with `withName: DIANN_QUANT` no longer matches anything.
 
 Task names: `dia_search:diann:diann_build_library:DIANN_FIRST_PASS`,
@@ -1227,8 +1227,7 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
 - negative stub configs: `test-osprey-search-params-*.config`,
   `test-osprey-fragment-tolerance-no-unit.config`, `test-osprey-chromatogram-library.config`,
   `test-osprey-library-dlib.config`, `test-osprey-dzip.config`,
-  `test-osprey-vendor-raw-demultiplex.config`, `test-osprey-search-params-unknown-option.config`,
-  `test-osprey-search-params-keep-scores.config`, `test-osprey-library-params-stray-word.config`,
+  `test-osprey-library-params-stray-word.config`,
   `test-osprey-fasta-name.config`
 
 The search is split at Osprey's own stage boundaries (`--task`), one process per stage. `S` is
@@ -1723,7 +1722,7 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   A string is checked when the run has its program, also when the step that would use it does
   not run (`diann.fasta_digest_params` in a DIA-NN search of a library of the user's); a string
   of a program the run does not have is left alone, whatever it holds
-  (`test-modifications-unused-strings.config`).
+  (`test-modifications-encyclopedia-library.config`).
   N-terminal methionine excision
   (`--met-excision`, `-clip_n_m`, `--clip-n-m`) is not a modification and stays in the strings.
   The config GUI writes `diann.fasta_digest_params` into every DIA-NN configuration and
@@ -2668,7 +2667,7 @@ configurations, including:
 A companion `negative-stub-run` job covers configs that must fail fast, asserting both a
 non-zero exit and an expected message fragment. It includes `use_vendor_raw` combined with
 `msconvert.do_demultiplex`, with `msconvert_only`, and with EncyclopeDIA or Cascadia
-(`test-skip-dia-search-vendor-raw.config` is the positive counterpart: no search, where
+(`test-modifications-no-search.config` is the positive counterpart: no search, where
 `use_vendor_raw` stays allowed), the Osprey startup checks (see "Osprey branch"), and document
 names that cannot be used as file names (`test-document-name-invalid.config` and its
 siblings). `test-panorama-no-spectra-match.config` is one of two cases whose error comes from a
@@ -2692,14 +2691,15 @@ stop, `finish` included (TESTING.md).
 FASTA files on Panorama are covered by `test-skyline-fasta-panorama.config` (a local `fasta`
 with a `skyline.fasta` on Panorama) and `test-fasta-both-panorama.config` (both on Panorama).
 
-Names with spaces are covered by `test-document-name-spaces.config` (document name, through
-annotate and minimize, with upload and import) and `test-document-name-spaces-batch.config`
+Names with spaces are covered by `test-document-name-spaces.config` (document name, which also
+ends in an underscore, through annotate and minimize, with upload and import) and `test-document-name-spaces-batch.config`
 (document name and batch name in multi-batch mode).
 
 Input files with spaces in their names are covered by the `test-input-file-spaces*.config`
 family, which uses the files under `test-resources/spaced inputs/`: the DIA-NN path with every
 auxiliary input (`test-input-file-spaces.config`, with an upload manifest), EncyclopeDIA with
-narrow-window data, a `.blib` library on the DIA-NN path, PDC inputs, Carafe and Cascadia.
+narrow-window data, a `.blib` library on the DIA-NN path, PDC inputs and Carafe; Cascadia is in
+`test-cascadia.config`.
 `test-pdc-gene-data-spaces.config` is the negative test for the one input that is rejected.
 A `script-quoting` job runs `test-resources/check-script-quoting.py`, described under
 "Input File Names". As with document names, the stub configs show what Nextflow and the stub
@@ -2730,15 +2730,15 @@ table, a modification each program cannot do, a fixed modification other than ca
 C, one entry as fixed and variable, the acetyl and trimethyl pair, six variable modifications
 for DIA-NN 1.8.1, trimethylation and pyro-Glu from glutamic acid with a `.blib` library (a
 DIA-NN and an EncyclopeDIA search each), every refused option in each of the four option strings (with Carafe's and
-Osprey's other spellings, the digest string once more with an EncyclopeDIA search and a
-Carafe input, and Carafe's string once more with an EncyclopeDIA search), a
-`modifications.fixed` that is null, and each of the three removed Carafe parameters
-(`test-carafe-removed-*.config`). A negative case may pin a second line of its message
-(`also:` in the matrix). Positive configs also cover `Carbamidomethyl@C` as a variable
+Osprey's other spellings, and the digest string once more with an EncyclopeDIA search and a
+Carafe input), a `modifications.fixed` that is null, and the three removed Carafe parameters
+(`test-carafe-removed-*.config`). A check that names every problem in one message has one
+negative case for all of them, which pins the further lines of the message (`also:` in the
+matrix). Positive configs also cover `Carbamidomethyl@C` as a variable
 modification, a `modifications.variable` that is null, no fixed modification with a template of the user's (with a predicted library
 and with a library of the user's), `skyline.skip`, `msconvert_only`, option strings of
-programs the run does not have (`test-modifications-unused-strings.config`,
-`-osprey-training-digest-string.config`), and what the more-than-five check must let
+programs the run does not have (in `test-modifications-encyclopedia-library.config` and
+`test-modifications-osprey.config`), and what the more-than-five check must let
 through: five on DIA-NN 1.8.1, six on DIA-NN 2, six with a library of the user's. A `template-modifications` job runs
 `test-resources/check-template-modifications.sh`, the only automated test of the shell
 functions with which `SKYLINE_ADD_LIB` reads a template; what SkylineCmd, DIA-NN, Carafe and

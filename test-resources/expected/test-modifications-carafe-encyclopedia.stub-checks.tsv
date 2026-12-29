@@ -6,3 +6,10 @@ no-file	diann/*
 # Skyline has one name for deamidated N and Q.
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True --pep-add-mod="Deamidated (NQ)" --pep-add-mod-variable=True
 log-lacks	nextflow_run_details.txt	Modification options of the DIA-NN search steps
+# EncyclopeDIA needs no spectral_library when Carafe makes the library (audit item C5): Carafe's
+# table is converted to a .dlib and that is what is searched.
+tasks	ENCYCLOPEDIA_BLIB_TO_DLIB	0
+tasks	ENCYCLOPEDIA_SEARCH_FILE	2
+file	encyclopedia/convert-carafe/carafe_spectral_library.dlib
+log-contains	encyclopedia/search-file/stub.stdout	library: carafe_spectral_library.dlib
+file	carafe/diann_search/carafe_input.tsv

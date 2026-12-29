@@ -47,3 +47,5 @@ log-contains	osprey/osprey-tune-model.stdout	device_flags: --device cpu
 log-lacks	osprey/osprey-tune-model.stdout	-gpu
 log-contains	osprey/osprey-predict-library.stdout	device_flags: --device cpu
 log-lacks	osprey/osprey-predict-library.stdout	-gpu
+# The default modifications, as the run details give them.
+log-contains	nextflow_run_details.txt	Modification options of Osprey library prediction: --fix-mod 1 --var-mod 0 --max-var 1

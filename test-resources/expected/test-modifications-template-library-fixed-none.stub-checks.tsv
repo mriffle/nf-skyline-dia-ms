@@ -4,3 +4,6 @@ log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_m
 # A library of the user's: a fixed modification of the template is left to decide.
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_predicted_library: false
 log-contains	nextflow_run_details.txt	Fixed modifications: none
+# modifications.variable = null means none.
+log-contains	nextflow_run_details.txt	Variable modifications: none
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_max_variable_mods: 0

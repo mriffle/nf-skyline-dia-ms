@@ -5,3 +5,9 @@ log-lacks	nextflow_run_details.txt	Modification options of DIA-NN
 log-lacks	nextflow_run_details.txt	Modification options of Carafe
 log-contains	nextflow_run_details.txt	Modification options of Skyline: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False --pep-add-mod="Phospho (ST)" --pep-add-mod-variable=True --pep-add-mod="Phospho (Y)" --pep-add-mod-variable=True
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_predicted_library: false
+# The programs whose option strings hold modification options are not in this run.
+tasks	SKYLINE_ADD_LIB	1
+tasks	DIANN_BUILD_LIB	0
+tasks	CARAFE	0
+log-contains	nextflow_run_details.txt	Fixed modifications: Carbamidomethyl@C
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: false

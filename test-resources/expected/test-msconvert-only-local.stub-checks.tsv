@@ -1,4 +1,5 @@
-# The modification parameters are neither checked nor reported: nothing is searched.
+# The narrow- and the wide-window files are converted, and nothing else happens.
+tasks	MSCONVERT	6
 file	nextflow_run_details.txt
 log-lacks	nextflow_run_details.txt	Fixed modifications
 log-lacks	nextflow_run_details.txt	Modification options

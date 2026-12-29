@@ -1,0 +1,4 @@
+# One document per batch, through annotate and minimize.
+file	skyline/final_documents/mydoc__Plate1_annotated_minimized.sky.zip
+file	skyline/final_documents/mydoc__Plate2_annotated_minimized.sky.zip
+tasks	SKYLINE_MINIMIZE_DOCUMENT	2

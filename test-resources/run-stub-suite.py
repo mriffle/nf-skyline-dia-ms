@@ -16,7 +16,7 @@ lands in the working tree and your real Nextflow secrets are never read or chang
   Usage: test-resources/run-stub-suite.py [options]
 
     --versions 25.10.4,26.04.6   Nextflow versions to run (default: the CI matrix)
-    --jobs N                     jobs to run at once (default: half the CPUs, at most 6)
+    --jobs N                     jobs to run at once (default: two thirds of the CPUs, at most 40)
     --only TEXT                  run only jobs whose name contains TEXT (repeatable)
     --keep-failed                keep the repository copy of each failed job
     --out FILE                   also write one line per job to FILE (TSV)
@@ -25,6 +25,14 @@ Needs: nextflow on PATH, PyYAML, and a Java that every requested Nextflow versio
 CI pins Java 21. Point JAVA_HOME at one:
 
     JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 test-resources/run-stub-suite.py
+
+Every job is a short-lived JVM, and most of what one costs is the JIT compiler and the garbage
+collector working on many threads for a process that is about to end. So the jobs are run with
+NXF_JVM_ARGS set to JVM_ARGS below, which takes a job down to about one CPU and changes nothing
+about what it tests, so more of them fit beside each other. One run on its own is slower that
+way, so the script jobs, which make their runs one after another, are not given it; they are
+started first, because they take longest. Set NXF_JVM_ARGS yourself to use other options; CI, where a job has its
+runner to itself and this gains nothing, does not set it.
 
 Exit status is 0 only when every job passed. See TESTING.md.
 """
@@ -46,6 +54,7 @@ except ImportError:
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW_FILE = os.path.join(REPO, '.github', 'workflows', 'push-stub-run.yml')
 JOB_TIMEOUT_SECONDS = 900
+JVM_ARGS = '-XX:TieredStopAtLevel=1 -XX:+UseSerialGC'
 # GitHub starts at most this many jobs from one matrix, and none at all from a larger one.
 GITHUB_MATRIX_LIMIT = 256
 PLACEHOLDER_KEY = {'name': 'PANORAMA_API_KEY', 'value': 'ci-stub-not-a-real-key'}
@@ -109,6 +118,7 @@ def run_job(job, version, base_dir, keep_failed):
     os.chmod(secrets_file, 0o600)
 
     env = dict(os.environ, NXF_VER=version, NXF_SECRETS_FILE=secrets_file, NXF_ANSI_LOG='false')
+    env.setdefault('NXF_JVM_ARGS', JVM_ARGS)
     try:
         run = subprocess.run(
             ['nextflow', 'run', '.', '-stub-run',
@@ -155,10 +165,12 @@ def run_job(job, version, base_dir, keep_failed):
         passed = run.returncode != 0 and found
         note = 'exit=%d expected-message-found=%s' % (run.returncode, found)
         if job.get('also'):
-            # As in CI: a second fragment of the message, on a line of its own.
-            also_found = any(job['also'] in line for line in output.splitlines())
-            passed = passed and also_found
-            note += ' second-fragment-found=%s' % also_found
+            # As in CI: further fragments of the message, one per line of `also`, each to be
+            # found within a line of the output.
+            missing = [fragment for fragment in job['also'].splitlines()
+                       if fragment and not any(fragment in line for line in output.splitlines())]
+            passed = passed and not missing
+            note += ' further-fragments-missing=%s' % (missing or 'none')
         if job.get('reject'):
             # As in CI: neither on the console nor in the log (Nextflow prints only the
             # first error it logs).
@@ -213,7 +225,7 @@ def run_script_job(script, version, base_dir, keep_failed, started):
 def main():
     parser = argparse.ArgumentParser(description='Run the CI stub suite locally.')
     parser.add_argument('--versions')
-    parser.add_argument('--jobs', type=int, default=max(1, min(6, (os.cpu_count() or 2) // 2)))
+    parser.add_argument('--jobs', type=int, default=max(1, min(40, (os.cpu_count() or 2) * 2 // 3)))
     parser.add_argument('--only', action='append', default=[])
     parser.add_argument('--keep-failed', action='store_true')
     parser.add_argument('--out')
@@ -287,6 +299,8 @@ def main():
         if jobs:
             record(version, jobs[0], run_job(jobs[0], version, base_dir, args.keep_failed))
         remaining += [(version, job) for job in jobs[1:]]
+    # The script jobs take minutes: started last, they would run on alone at the end.
+    remaining.sort(key=lambda item: item[1]['kind'] != 'script')
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = {pool.submit(run_job, job, version, base_dir, args.keep_failed): (version, job)

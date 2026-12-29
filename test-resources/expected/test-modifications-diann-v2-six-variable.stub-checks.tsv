@@ -1,3 +1,11 @@
 # Six --var-mod options and no --unimod4.
 log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --var-mod UniMod:4,57.021464,C --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --var-mods 1 --no-cut-after-mod UniMod:121
 log-contains	diann/stub.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:4,57.021464,C --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n'
+# Carbamidomethyl C as a variable modification: no --unimod4, and for Skyline a cleared
+# template and the modification as variable.
+log-lacks	diann/predict_lib_stub.stdout	--unimod4
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_clear_template_modifications: true
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Carbamidomethyl (C) | C |  | true | 57.021464
+log-contains	nextflow_run_details.txt	Fixed modifications: none
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=True --pep-add-mod="Oxidation (M)" --pep-add-mod-variable=True
+log-contains	nextflow_run_details.txt	Variable modifications: Carbamidomethyl@C, Oxidation@M, Phospho@S

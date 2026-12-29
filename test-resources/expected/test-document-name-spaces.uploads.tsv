@@ -1,8 +1,8 @@
 file	destination
 TestReport.report.tsv	<RUN>/results/skyline_reports
 file_checksums.tsv	<RUN>
+my doc__diann_lib.blib	<RUN>/results/diann
 my doc_annotated_minimized.sky.zip	<RUN>/results/skyline
-my doc_diann_lib.blib	<RUN>/results/diann
 nextflow_run_details.txt	<RUN>
 quant.tsv	<RUN>/results/diann
 quant.tsv.speclib	<RUN>/results/diann

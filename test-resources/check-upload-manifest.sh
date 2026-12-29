@@ -5,7 +5,7 @@
 #
 #   Usage: test-resources/check-upload-manifest.sh <config-file-name> [--update]
 #
-# The config name is the bare file name, e.g. 'test-diann-upload-no-metadata.config'. The
+# The config name is the bare file name, e.g. 'test-diann-upload-input-files.config'. The
 # expected manifest lives at test-resources/expected/<config-basename>.uploads.tsv. Configs
 # with no expected file are skipped, so this is safe to run for every config in the matrix.
 #

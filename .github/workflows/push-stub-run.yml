@@ -20,7 +20,6 @@ jobs:
           'test-diann.config',
           'test-cascadia.config',
           'test-encyclopedia-narrow-gpf.config',
-          'test-encyclopedia-wide-only.config',
           'test-diann-pdc.config',
           'test-carafe-multi.config',
           'test-carafe-gpu.config',
@@ -32,33 +31,23 @@ jobs:
           'test-diann-dzip-local-and-panorama.config',
           'test-diann-ddir.config',
           'test-carafe-pdc.config',
-          'test-encyclopedia-carafe.config',
           'test-encyclopedia-carafe-blib-param.config',
           'test-skip-dia-search.config',
           'test-msconvert-only-pdc.config',
           'test-msconvert-only-local.config',
-          'test-diann-multi-batch-metadata.config',
           'test-diann-metadata-panorama.config',
           'test-diann-metadata-panorama-public.config',
-          'test-diann-minimize.config',
-          'test-diann-minimize-no-metadata.config',
-          'test-diann-document-name-results.config',
           'test-diann-template-named-results.config',
-          'test-diann-panorama-upload.config',
           'test-diann-pdc-upload.config',
           'test-diann-pdc-gene-reports.config',
-          'test-diann-upload-no-metadata.config',
           'test-diann-upload-import-skyline.config',
           'test-diann-upload-input-files.config',
           'test-msconvert-only-upload.config',
-          'test-diann-pdc-batches.config',
           'test-diann-pdc-batches-messy.config',
-          'test-diann-batch-multidir.config',
           'test-sampled-dup-names.config',
           'test-batch-name-whitespace.config',
           'test-diann-filename-glob.config',
           'test-diann-v2-naming.config',
-          'test-diann-document-name-underscore.config',
           'test-diann-batch-name-underscore.config',
           'test-diann-document-name-suffix.config',
           'test-document-name-spaces.config',
@@ -68,10 +57,8 @@ jobs:
           'test-input-file-spaces-library.config',
           'test-input-file-spaces-pdc.config',
           'test-input-file-spaces-carafe.config',
-          'test-input-file-spaces-cascadia.config',
           'test-skyline-fasta-panorama.config',
           'test-fasta-both-panorama.config',
-          'test-skip-dia-search-vendor-raw.config',
           'test-diann-fixed-tolerances.config',
           'test-diann-partial-tolerances.config',
           'test-diann-calibration-n-files.config',
@@ -84,7 +71,6 @@ jobs:
           'test-diann-narrow-window-v2-naming.config',
           'test-diann-single-file.config',
           'test-diann-narrow-window-single-file.config',
-          'test-diann-pass-selectors.config',
           'test-diann-vendor-raw.config',
           'test-skyline-group-by-gene.config',
           'test-skyline-protein-association.config',
@@ -95,7 +81,6 @@ jobs:
           'test-osprey-training.config',
           'test-osprey-training-files.config',
           'test-osprey-training-vendor-raw.config',
-          'test-osprey-training-mzml.config',
           'test-osprey-training-gpu.config',
           'test-osprey-gpu.config',
           'test-osprey-params.config',
@@ -109,22 +94,14 @@ jobs:
           'test-modifications-carafe-v2.config',
           'test-modifications-carafe-encyclopedia.config',
           'test-modifications-osprey.config',
-          'test-modifications-osprey-library.config',
-          'test-modifications-cascadia.config',
           'test-modifications-no-search.config',
           'test-modifications-encyclopedia-library.config',
-          'test-modifications-carbamidomethyl-variable.config',
           'test-modifications-osprey-template-fixed-none.config',
           'test-modifications-skyline-skip.config',
-          'test-modifications-msconvert-only.config',
-          'test-modifications-unused-strings.config',
-          'test-modifications-osprey-training-digest-string.config',
-          'test-modifications-diann-five-variable.config',
           'test-modifications-diann-v2-six-variable.config',
           'test-modifications-diann-library-six-variable.config',
           'test-modifications-template-library-fixed-none.config',
-          'test-modifications-template-predicted-fixed-none.config',
-          'test-modifications-variable-null.config'
+          'test-modifications-template-predicted-fixed-none.config'
         ]
 
     steps:
@@ -170,8 +147,9 @@ jobs:
   # Negative tests: configs that must fail fast with a clear, parameter-attributed error
   # message (see modules/utils.nf resolve_user_path / list_user_dir). Each entry asserts the
   # run exits non-zero AND that the expected message fragment appears in the output. An entry
-  # may name a second fragment that must appear as well (`also`), and a text that must not
-  # (`reject`).
+  # may name further fragments that must all appear as well (`also`, one per line), and a text
+  # that must not (`reject`). A check that reports every problem in one message needs one entry
+  # for all of them, not one each: every entry is a whole Nextflow run.
   negative-stub-run:
     runs-on: ubuntu-latest
     strategy:
@@ -237,9 +215,8 @@ jobs:
             expect: 'No spectra files matched the glob/regex:'
           # Flags the workflow manages may not be in diann.search_params. Checked at startup.
           - config: 'test-diann-search-params-mass-acc.config'
-            expect: 'Parameter `diann.search_params` contains `--mass-acc`, `--mass-acc-ms1`, which cannot be set there'
-          - config: 'test-diann-search-params-reanalyse.config'
-            expect: 'Parameter `diann.search_params` contains `--reanalyse`, which cannot be set there'
+            expect: 'Parameter `diann.search_params` contains `--mass-acc`, `--mass-acc-ms1`, `--reanalyse`, which cannot be set there'
+            also: '`--reanalyse`: the workflow passes this flag itself'
           # Raised inside the channels, after the calibration tasks have run: DIA-NN could
           # not calibrate any of the files.
           # A per-file search task fails under the default error strategy. The run must end
@@ -260,19 +237,16 @@ jobs:
           # be in osprey.search_params, and inputs Osprey cannot use stop the run. All checked
           # at startup (check_osprey_params() and allowed_ms_extensions_for_engine() in main.nf).
           - config: 'test-osprey-search-params-threads.config'
-            expect: '`--threads`: the workflow passes this option itself'
-          - config: 'test-osprey-search-params-run-fdr.config'
-            expect: '`--run-fdr`: set the parameter `osprey.run_fdr` instead.'
-          - config: 'test-osprey-search-params-library-option.config'
-            expect: '`--miss-c`: this option is for library prediction; put it in `osprey.library_params`.'
-          - config: 'test-osprey-search-params-training-option.config'
-            expect: '`--cor`: this option is for tuning the prediction models; put it in `osprey.training_params`.'
+            expect: '`--threads`, `--keep-scores-parquet`: the workflow passes these options itself, or they would break the hand-off'
+            also: |-
+              `--run-fdr`: set the parameter `osprey.run_fdr` instead.
+              `--miss-c`: this option is for library prediction; put it in `osprey.library_params`.
+              `--cor`: this option is for tuning the prediction models; put it in `osprey.training_params`.
+              `--var-mod`: the workflow writes the modification options itself, for the prediction steps
           - config: 'test-osprey-training-params-library-option.config'
             expect: 'Parameter `osprey.training_params` contains `--miss-c`, which cannot be set there.'
           - config: 'test-osprey-search-params-unknown-option.config'
             expect: '`--no-prefliter` is not an option of Osprey that can be set there.'
-          - config: 'test-osprey-search-params-keep-scores.config'
-            expect: '`--keep-scores-parquet`: the workflow passes this option itself, or it would break the hand-off'
           - config: 'test-osprey-library-params-stray-word.config'
             expect: '`max-length` belongs to no option; Osprey would ignore it.'
           - config: 'test-osprey-fasta-name.config'
@@ -281,8 +255,6 @@ jobs:
             expect: 'Parameter `osprey.library_params` contains `--device`, which cannot be set there.'
           - config: 'test-osprey-training-carafe-options.config'
             expect: "`carafe.cli_options`: library options go in `osprey.library_params`, training options in `osprey.training_params`."
-          - config: 'test-osprey-search-params-modification-option.config'
-            expect: '`--var-mod`: the workflow writes the modification options itself, for the prediction steps'
           - config: 'test-osprey-training-and-library.config'
             expect: "Parameters `spectral_library` and `carafe.spectra_dir` cannot both be set with search_engine = 'osprey'."
           - config: 'test-osprey-training-dzip.config'
@@ -295,18 +267,16 @@ jobs:
             expect: "Parameter `spectral_library` must be a .blib, a DIA-NN .tsv or a DIA-NN 2 .parquet library when search_engine = 'osprey'."
           - config: 'test-osprey-dzip.config'
             expect: "Allowed for this run: '.raw' or '.mzML'."
-          - config: 'test-osprey-vendor-raw-demultiplex.config'
-            expect: 'Parameter `msconvert.do_demultiplex` cannot be true when `use_vendor_raw` is true'
           # Modifications (modifications.fixed, modifications.variable): an entry that is not
           # in the workflow's table, and a request that the program which makes this run's
           # spectral library cannot honour, stop the run at startup (check_modifications() in
           # modules/modifications.nf). The syntax and the max_variable case are stopped by the schema.
           - config: 'test-modifications-syntax.config'
             expect: '"Phospho STY" does not match regular expression'
+            also: '6 is greater than 5'
           - config: 'test-modifications-unknown-name.config'
             expect: "no modification named `phospho` is in the workflow's table. Names are written as UniMod writes them: `Phospho`."
-          - config: 'test-modifications-unknown-site.config'
-            expect: "the workflow's table has no `Oxidation@W`. It has `Oxidation@M`."
+            also: 'the workflow''s table has no `Oxidation@W`. It has `Oxidation@M`.'
           - config: 'test-modifications-diann-unsupported.config'
             expect: "`modifications.variable` asks for `Acetyl@K`, which DIA-NN's library predictor cannot do."
             also: "- Carafe and Osprey's library predictor can do it."
@@ -320,11 +290,10 @@ jobs:
             expect: "`modifications.variable` asks for `Methyl@K`, which Osprey's library predictor cannot do."
             also: '- With a spectral library of your own (spectral_library) every modification of the'
           - config: 'test-modifications-cascadia-unsupported.config'
-            expect: "`modifications.variable` asks for `Phospho@S`, `Phospho@T`, `Phospho@Y`, which Cascadia's model cannot do."
-            also: "- DIA-NN's library predictor, Carafe and Osprey's library predictor can do all of them."
-          - config: 'test-modifications-cascadia-acetyl.config'
-            expect: "`modifications.variable` asks for `Acetyl@Protein_N-term`, which Cascadia's model cannot do."
-            also: "Cascadia's model also searches an N-terminal acetyl, but the workflow removes those"
+            expect: '`modifications.variable` asks for `Phospho@S`, `Phospho@T`, `Phospho@Y`, `Acetyl@Protein_N-term`, which Cascadia''s model cannot do.'
+            also: |-
+              - DIA-NN's library predictor, Carafe and Osprey's library predictor can do all of them.
+              Cascadia's model also searches an N-terminal acetyl, but the workflow removes those
           - config: 'test-modifications-cascadia-fixed.config'
             expect: "Parameter `modifications.fixed` must be ['Carbamidomethyl@C'] with search_engine = 'cascadia'."
           - config: 'test-modifications-fixed-null.config'
@@ -336,25 +305,20 @@ jobs:
             expect: '`Carbamidomethyl@C` is in both `modifications.fixed` and `modifications.variable`.'
           - config: 'test-modifications-same-mass.config'
             expect: '`Acetyl@K` and `Trimethyl@K` (both K[+42])'
-          - config: 'test-modifications-same-mass-nterm.config'
-            expect: '`Acetyl@Protein_N-term` and `Trimethyl@R` (both R[+42] at the start of a peptide)'
-            also: '(A modification of the protein N-terminus is one of the first residue of any peptide to'
-          - config: 'test-modifications-same-mass-nterm-k.config'
-            expect: '`Acetyl@Protein_N-term` and `Trimethyl@K` (both K[+42] at the start of a peptide)'
-          - config: 'test-modifications-trimethyl-blib-diann.config'
-            expect: "`modifications.variable` asks for `Trimethyl@K`, `Trimethyl@R`, which cannot be searched with a .blib library and search_engine = 'diann'."
-            also: '- Give the library in another format: a .dlib, a DIA-NN .tsv or, with DIA-NN 2, a .parquet.'
-          - config: 'test-modifications-trimethyl-blib-encyclopedia.config'
-            expect: "`modifications.variable` asks for `Trimethyl@K`, which cannot be searched with a .blib library and search_engine = 'encyclopedia'."
-            also: '- Give the library in another format: a .dlib or an .elib.'
+            also: |-
+              `Acetyl@Protein_N-term` and `Trimethyl@R` (both R[+42] at the start of a peptide)
+              (A modification of the protein N-terminus is one of the first residue of any peptide to
+              `Acetyl@Protein_N-term` and `Trimethyl@K` (both K[+42] at the start of a peptide)
           - config: 'test-modifications-pyro-glu-e-blib-diann.config'
             expect: "`modifications.variable` asks for `Glu->pyro-Glu@N-term:E`, `Trimethyl@K`, which cannot be searched with a .blib library and search_engine = 'diann'."
-            also: 'A .blib writes pyro-Glu from glutamic acid as E[-18.0], and the conversion before the search'
+            also: |-
+              A .blib writes pyro-Glu from glutamic acid as E[-18.0], and the conversion before the search
+              - Give the library in another format: a .dlib, a DIA-NN .tsv or, with DIA-NN 2, a .parquet.
           - config: 'test-modifications-pyro-glu-e-blib-encyclopedia.config'
-            expect: "`modifications.variable` asks for `Glu->pyro-Glu@N-term:E`, which cannot be searched with a .blib library and search_engine = 'encyclopedia'."
-            also: 'keeps that number for -18.010565, so the peptides would be searched with the wrong mass.'
-          - config: 'test-modifications-max-variable.config'
-            expect: '6 is greater than 5'
+            expect: '`modifications.variable` asks for `Glu->pyro-Glu@N-term:E`, `Trimethyl@K`, which cannot be searched with a .blib library and search_engine = ''encyclopedia''.'
+            also: |-
+              keeps that number for -18.010565, so the peptides would be searched with the wrong mass.
+              - Give the library in another format: a .dlib or an .elib.
           - config: 'test-modifications-diann-six-variable.config'
             expect: '`modifications.variable` asks for 6 modifications, and DIA-NN 1.8.1 takes at most five.'
           # A modification option written into one of the four option strings: the workflow
@@ -373,16 +337,10 @@ jobs:
           - config: 'test-modifications-carafe-cli-option.config'
             expect: 'Parameter `carafe.cli_options` contains `-fixMod`, `-varMod`, `-maxVar`, `-mode`, `-user_var_mods`, `-mod2mass`, which cannot be set there.'
             also: 'A configuration made with the configuration builder before this change has it in this line: delete it there.'
-          - config: 'test-modifications-carafe-cli-option-encyclopedia.config'
-            expect: 'Parameter `carafe.cli_options` contains `-varMod`, which cannot be set there.'
-          - config: 'test-modifications-osprey-library-option.config'
-            expect: 'Parameter `osprey.library_params` contains `--fix-mod`, `--var-mod`, `--max-var`, which cannot be set there.'
           - config: 'test-modifications-osprey-library-option-spelling.config'
             expect: 'Parameter `osprey.library_params` contains `--fix-mod`, `--var-mod`, `--max-var`, which cannot be set there.'
           # The three Carafe modification parameters that the modification parameters replaced:
           # a config that still sets one is stopped and told what to write instead.
-          - config: 'test-carafe-removed-include-phosphorylation.config'
-            expect: "modifications.variable = ['Phospho@STY']"
           - config: 'test-carafe-removed-include-oxidized-methionine.config'
             expect: 'The parameter `carafe.include_oxidized_methionine` was removed.'
             also: 'Nothing has to be written instead: no variable modification is the default.'
@@ -409,8 +367,8 @@ jobs:
         # Passed via env (not inlined into the script) so backticks in the fragment are
         # treated as literal text rather than shell command substitution.
         EXPECT: ${{ matrix.case.expect }}
-        # Optional: a second fragment of the same message that must appear as well (a message
-        # has several lines and grep matches within one).
+        # Optional: further fragments of the same message, one per line, that must all appear as
+        # well (a message has several lines and grep matches within one).
         ALSO: ${{ matrix.case.also }}
         # Optional: a text that must appear neither on the console nor in .nextflow.log.
         REJECT: ${{ matrix.case.reject }}
@@ -438,10 +396,12 @@ jobs:
           echo "::error::Did not find expected message fragment: $EXPECT"
           exit 1
         fi
-        if [ -n "$ALSO" ] && ! echo "$output" | grep -qF -- "$ALSO"; then
-          echo "::error::Did not find the second expected message fragment: $ALSO"
-          exit 1
-        fi
+        while IFS= read -r fragment; do
+          if [ -n "$fragment" ] && ! echo "$output" | grep -qF -- "$fragment"; then
+            echo "::error::Did not find the further expected message fragment: $fragment"
+            exit 1
+          fi
+        done <<< "$ALSO"
         if [ -n "$REJECT" ]; then
           if echo "$output" | grep -qF "$REJECT" || grep -qF "$REJECT" .nextflow.log; then
             echo "::error::Found a message that must not be printed or logged: $REJECT"

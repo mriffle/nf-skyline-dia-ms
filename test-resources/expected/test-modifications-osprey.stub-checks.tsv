@@ -14,3 +14,6 @@ log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_arg
 log-contains	nextflow_run_details.txt	Modification options of Osprey library prediction: --fix-mod 1 --var-mod 2,6,7,8,9,28 --max-var 2
 # The line for the check of the template: a residue at the peptide N-terminus, and a negative mass.
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Gln->pyro-Glu (N-term Q) | Q | N | true | -17.026549
+# Neither DIA-NN nor Carafe runs, so the --unimod4 in the DIA-NN string stops nothing.
+tasks	DIANN_BUILD_LIB	0
+tasks	CARAFE	0

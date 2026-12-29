@@ -897,14 +897,14 @@ New configs, each added to the matrix in `.github/workflows/push-stub-run.yml`:
 | `test-diann-calibration-fallback.config` | `calibration_n_files = 1`, one file named with the `nocal` marker and others without: a second-round calibration task runs and the run completes | 1 |
 | `test-diann-calibration-none-usable.config` (negative) | Every file carries the marker: the "no file could be calibrated" message | 1 |
 | `test-diann-search-params-mass-acc.config` (negative) | The startup message for `--mass-acc` in `search_params` | 1 |
-| `test-diann-search-params-reanalyse.config` (negative) | The startup message for `--reanalyse` | 1 |
+| `test-diann-search-params-reanalyse.config` (negative; in `test-diann-search-params-mass-acc.config` since 2026-12-29) | The startup message for `--reanalyse` | 1 |
 | `test-diann-search-params-null.config` | `diann.search_params = null` runs; no literal `null` in the stub logs | 1 |
 | `test-diann-carafe-fixed-tolerances.config` | Carafe's search receives the user's tolerance flags | 1 |
 | `test-diann-narrow-window-tolerances.config` | Both parameter sets given, with different values: the narrow-window steps carry the `chrom_lib_*` values and the wide steps the others; no calibration task | 1 |
 | Resource-cap check (its own script and CI job) | See below | 2 |
 | `test-diann-narrow-window.config` | Narrow-window DIA-NN with plain file names (today only `test-input-file-spaces.config` covers this branch); one `DIANN_FIRST_PASS` task per narrow file and one `DIANN_SECOND_PASS` task per wide file, none the other way round | 3 |
 | `test-diann-narrow-window-v2-naming.config` | The same with a 2.x image tag: parquet library hand-off and summary pairing | 3 |
-| `test-diann-pass-selectors.config` | `withName: DIANN_FIRST_PASS` and `withName: DIANN_SECOND_PASS` with different `cpus`: the trace shows each pass got its own value | 3 |
+| `test-diann-pass-selectors.config` (in `test-diann-narrow-window-tolerances.config` since 2026-12-29) | `withName: DIANN_FIRST_PASS` and `withName: DIANN_SECOND_PASS` with different `cpus`: the trace shows each pass got its own value | 3 |
 | `test-diann-single-file.config` (negative) | The reworded at-least-two-files message | 3 |
 | `test-diann-vendor-raw.config` | Positive DIA-NN run with `use_vendor_raw` (none exists): names-only steps with `.raw` names | 4 |
 

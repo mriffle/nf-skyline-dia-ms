@@ -8,3 +8,6 @@ log-lacks	nextflow_run_details.txt	Modification options of DIA-NN
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: false
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_predicted_library: false
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Trimethyl (K) | K |  | true | 42.046950
+# use_vendor_raw: nothing is converted.
+tasks	MSCONVERT	0
+tasks	SKYLINE_IMPORT_MS_FILE	4

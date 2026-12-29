@@ -1,0 +1,5 @@
+# The trimmed names, and the files of both directories of Plate1.
+file	skyline/final_documents/final_Plate1.sky.zip
+file	skyline/final_documents/final_Plate2.sky.zip
+tasks	SKYLINE_IMPORT_MS_FILE	9
+tasks	SKYLINE_MERGE_RESULTS	2

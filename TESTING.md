@@ -163,21 +163,27 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 108 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 77 negative
-cases that must fail with a given message (fifteen of them must print a second given line of
+`.github/workflows/push-stub-run.yml` is the suite: 85 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 62 negative
+cases that must fail with a given message (18 of them must print further given lines of
 it as well, two must also *not* print or log a given
 text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
 warning, and two checks that are scripts (the [resource-caps check](#the-resource-caps-check)
 and the [join check](#the-join-check)), all on Nextflow 25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test, the
 template-modifications test and the check of the Carafe defaults
 (`test-resources/check-carafe-defaults.py`: the default of `carafe.cli_options` in the schema,
-`main.nf` and the example configuration is the one of `nextflow.config`). That is 388 jobs
-(counted 2026-12-27).
+`main.nf` and the example configuration is the one of `nextflow.config`). That is 308 jobs
+(counted 2026-12-29).
+
+Until that day it was 388. Forty cases were merged into others or removed because another case
+covered them: line and branch coverage of the workflow's Groovy code was measured before and
+after (JaCoCo; the positive cases lost none), and of 157 small defects put into the code at
+random, none was caught by the old suite and missed by the new one. Keep it that way: see
+[Adding or changing a stub config](#adding-or-changing-a-stub-config).
 
 **GitHub starts at most 256 jobs from one matrix, and none of them when a matrix has more.**
-The positive job's matrix is every config on every Nextflow version: 216 jobs today, so there
-is room for 20 more configs. On 2026-12-27 it had 324 (108 configs on three versions), the job
+The positive job's matrix is every config on every Nextflow version: 170 jobs today, so there
+is room for 43 more configs. On 2026-12-27 it had 324 (108 configs on three versions), the job
 never started, and the run was marked failed although all 256 jobs that did run had passed
 (pull request 49, the first run of CI on that work, because CI runs only for `main` and for
 pull requests). `run-stub-suite.py` now refuses a matrix that is too large, so it shows
@@ -193,19 +199,23 @@ The script reads the job list from the CI file, so it cannot drift from CI, and 
 job what CI gives it: the placeholder `PANORAMA_API_KEY` for the positive jobs only, the
 Slack secret for the Slack jobs. Each job runs in its own copy of the working tree with its
 own secrets file, so nothing lands in your working tree and your real secrets are not read.
-`--jobs N` sets how many run at once (default: half the CPUs, at most 6). `--keep-failed`
+`--jobs N` sets how many run at once (default: two thirds of the CPUs,
+at most 40; a job takes about one CPU and 1.3 GB of memory). Lower it beside real workflows. `--keep-failed`
 keeps the copy of a failed job, with `nextflow.out` and `.nextflow.log` in it. The exit
 status is 0 only when every job passed.
 
-Two differences from CI, both deliberate: the copy includes uncommitted and untracked files,
+Three differences from CI, all deliberate: the copy includes uncommitted and untracked files,
 because those are what you are testing (so a file you forgot to `git add` passes here and
-fails in CI: check `git status` before pushing), and Java is whatever `JAVA_HOME` points to.
+fails in CI: check `git status` before pushing), Java is whatever `JAVA_HOME` points to,
+and the jobs are run with `NXF_JVM_ARGS='-XX:TieredStopAtLevel=1 -XX:+UseSerialGC'`, which cuts
+the CPU time of a stub run by a factor of 2.5 (25.10.4) to 3.7 (26.04.6). It does not make one
+run on its own faster, so CI, with a runner per job, does without it, and so do the script jobs.
 
-Measured: 184 jobs, 0 failed, 8.9 minutes at 6 jobs at a time on an otherwise idle
-machine (the suite as it was on 2026-11-27; the 193 jobs of 2026-11-28 took 9.6 minutes
-with a few other stub runs beside them); 16.4 minutes (the suite then had 181 jobs) while
-two real workflows were running beside it; 21.7 minutes for the 275 jobs of 2026-12-04, with
-one or two real workflows beside them for most of that time; 26.0 minutes for the 293 jobs of 2026-12-06 at 4 jobs at a time, beside one real workflow; 22.2 minutes for the 305 jobs of 2026-12-07 with nothing else running. 42.6 minutes for the 504 jobs of 2026-12-22 at 10 jobs at a time, beside three or four real workflows, and 26.5 minutes at 14 at a time beside one (another machine than the earlier figures: 64 threads); 49.6 minutes for the 531 jobs of 2026-12-23 at 8 at a time beside three or four real workflows (one job failed with `Index 16 out of bounds for length 15`, audit item R80, and passed when run again). The 564 jobs of the same evening: 41.3 minutes at 10 at a time beside four real workflows, and 30.3 minutes at 12 at a time with nothing else running (one job of the first run and two of the second failed with the same `Index 16 out of bounds`, and passed when run again). 34.8 minutes for the 574 jobs of 2026-12-24 at 16 at a time beside four real workflows, 0 failed. One version alone takes about a third of that. A job that produces no result in
+Measured: 308 jobs, 0 failed, 9.3 minutes at the default 40 at a time with nothing else running
+(2026-12-29, 64 threads). Eight of those minutes are the resource-caps check on 25.10.4, whose
+runs are made one after another; `--only test-` leaves out the script and Slack jobs. One stub job in a few
+hundred fails with `Index 16 out of bounds for length 15`, a Nextflow defect (audit item R80), and
+passes when it is run again. A job that produces no result in
 15 minutes is counted as failed.
 
 **Before committing a tier 1 change or higher, run the whole suite, both versions.**
@@ -239,12 +249,18 @@ prevents it.
 
 ### Adding or changing a stub config
 
-- A new branch, option or regression case gets a config in `test-resources/` **and** an entry
+- **First look for a config that the new case fits into.** Every config is a whole Nextflow run on
+  each version. A regression case that is one more parameter value, one more file name or one
+  more option can usually go into an existing config, with its own lines in that config's
+  expectations file; and a startup check that reports every problem in one message needs one
+  negative case for all of them. A config of its own is for a branch, a channel shape or a stop
+  that no other config reaches.
+- A new branch, option or regression case that needs one gets a config in `test-resources/` **and** an entry
   in the matrix in `push-stub-run.yml`; the suite script picks it up from there. Negative
   cases go under `negative-stub-run` with the message they must print (`expect`: one line or
-  part of one, because the check is a `grep` within lines). A case may name a second fragment
-  that must be printed as well (`also`), for a message whose first line does not show what
-  the case is about, and a text that must not appear (`reject`).
+  part of one, because the check is a `grep` within lines). A case may name further
+  fragments that must all be printed as well (`also`, one per line), for a message with several
+  lines that matter, and a text that must not appear (`reject`).
 - A config that uploads to Panorama needs an expected manifest. Generate it, then read it:
 
   ```bash
@@ -257,7 +273,8 @@ prevents it.
   if a step renames a file, the stub must do the same renaming, or the suite stops testing
   the names (see `BLIB_BUILD_LIBRARY` and the two Skyline stubs that fail on a collision).
 - A config whose point is *how often* a step runs, or *what reaches* a step's command line,
-  needs an expectations file; see the next section.
+  needs an expectations file; see the next section. Any other positive config should have one too,
+  with at least the document it must publish: without one it shows only that the run exits 0.
 
 ### Stub expectations
 
