@@ -274,11 +274,11 @@ def main():
     print('%-8s %-9s %-4s %s  %s' % ('-', 'template', rows[-1][3], rows[-1][2], last_line),
           flush=True)
 
-    # The CI job `carafe-defaults`.
-    defaults = subprocess.run([sys.executable, 'test-resources/check-carafe-defaults.py'],
+    # The CI job `check-defaults`.
+    defaults = subprocess.run([sys.executable, 'test-resources/check-defaults.py'],
                               cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     last_line = defaults.stdout.strip().splitlines()[-1] if defaults.stdout.strip() else ''
-    rows.append(('-', 'carafe-defaults', 'check-carafe-defaults.py',
+    rows.append(('-', 'defaults', 'check-defaults.py',
                  'PASS' if defaults.returncode == 0 else 'FAIL', last_line, 0.0))
     print('%-8s %-9s %-4s %s  %s' % ('-', 'defaults', rows[-1][3], rows[-1][2], last_line),
           flush=True)

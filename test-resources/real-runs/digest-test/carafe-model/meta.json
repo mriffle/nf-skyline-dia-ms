@@ -1,0 +1,3 @@
+{
+"carafe_input.mzML":{"lf_frag_mz_max":1800.0,"lf_frag_mz_min":200.0,"lf_top_n_fragment_ions":20,"max_fragment_ion_mz":2062.0400390625,"min_fragment_ion_mz":86.251998901367,"ms_file":"carafe_input.mzML","ms_instrument":"Exploris","nce":31.0,"precursor_ion_mz_max":1001.0,"precursor_ion_mz_min":399.0,"rt_max":45.101142169189,"rt_min":0.0}
+}

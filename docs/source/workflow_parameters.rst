@@ -159,6 +159,32 @@ run at startup (:doc:`modifications` lists the options). The two lists are writt
 ``-params-file``; they cannot be given as command-line options. The same entry may not be in both lists.
 
 
+``params.digestion`` and ``params.precursors``
+==============================================
+Which peptides to look for. Stated once, for every program: the one that predicts the spectral library (DIA-NN, Carafe or
+Osprey), EncyclopeDIA and Skyline.
+
+.. list-table:: Parameters for the peptides to look for. All parameters in this section are optional.
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Parameter Name
+     - Description
+   * - ``digestion.enzyme``
+     - The enzyme the proteins were digested with: ``'trypsin'`` (cuts after K and R, not before P), ``'trypsin/p'`` (also before P),
+       ``'lys-c'``, ``'lys-c/p'``, ``'lys-n'``, ``'arg-c'``, ``'asp-n'``, ``'glu-c'`` (after E only) or ``'chymotrypsin'`` (after F, W, Y and
+       L, not before P). Default: ``'trypsin'``.
+   * - ``digestion.missed_cleavages``
+     - The most missed cleavages in one peptide, from 0 to 5. Default: ``1``.
+   * - ``digestion.min_length``
+     - The shortest peptide that is predicted, in residues, from 7 to 50. Default: ``8``.
+   * - ``digestion.max_length``
+     - The longest peptide that is predicted, in residues, from 7 to 50. Default: ``30``.
+   * - ``precursors.min_charge``
+     - The lowest precursor charge, from 1 to 4. Default: ``2``.
+   * - ``precursors.max_charge``
+     - The highest precursor charge, from 1 to 4. Default: ``3``.
+
 ``params.pdc``
 ==============
 

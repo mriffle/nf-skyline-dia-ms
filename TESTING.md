@@ -170,9 +170,10 @@ it as well, two must also *not* print or log a given
 text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
 warning, and two checks that are scripts (the [resource-caps check](#the-resource-caps-check)
 and the [join check](#the-join-check)), all on Nextflow 25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test, the
-template-modifications test and the check of the Carafe defaults
-(`test-resources/check-carafe-defaults.py`: the default of `carafe.cli_options` in the schema,
-`main.nf` and the example configuration is the one of `nextflow.config`). That is 308 jobs
+template-modifications test and the check of the defaults
+(`test-resources/check-defaults.py`: every copy of the defaults that several programs share, `digestion.*`,
+`precursors.*` and `modifications.*`, and of `carafe.cli_options` is the one of `nextflow.config`, and the default Skyline
+template allows what they ask for). That is 308 jobs
 (counted 2026-12-29).
 
 Until that day it was 388. Forty cases were merged into others or removed because another case
@@ -1178,6 +1179,21 @@ Notes on these:
   (before that those two kept using symlinks under this modifier). Under copy staging the
   import tasks keep their `.skyd` outputs, so in a lane that has run the case before they
   are reported as cached; use a new lane to make them run.
+
+#### The digest test
+
+```bash
+test-resources/real-runs/digest-test/digest-test.sh                 # every program
+test-resources/real-runs/digest-test/digest-test.sh carafe skyline   # only these again
+```
+
+It shows that DIA-NN (1.8.1, 2.2.0 and 2.3.0), Carafe, Osprey and Skyline make the same peptides and charges of the same
+settings. The options come from the workflow's own translators (`modules/digestion.nf`), for 44 cases: each of the nine
+enzymes with 0, 1 and 2 missed cleavages and at the widest settings the schema allows, and each other setting on its own.
+What each program lists for the 128 proteins of `digest.fasta` must be exactly the digest that `reference.py` makes from the
+cleavage rules. The one exception is what Osprey leaves out for a reason that is checked: too few predicted fragments, or no
+acceptable decoy. Run it after any change to `modules/digestion.nf` and for every new image of one of these programs. No run of
+the workflow is made and no search. The script's header says more; the results are in `$NFDIA_TEST_HOME/digest-test`.
 
 #### Steps that a cache hides
 

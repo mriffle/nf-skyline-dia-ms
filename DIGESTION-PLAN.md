@@ -2,9 +2,10 @@
 
 Written on 2026-12-30 on branch `central-settings` (made from `osprey` at `865ccea`). It is the plan
 for cases 1 to 5 of `CENTRAL-SETTINGS.md`, which go into the same release as Osprey (maintainer,
-2026-12-30). **No workflow code has been changed yet.** The maintainer accepted the
+2026-12-30). **Step 2 of section 8 is done** (2026-12-30): the table, the translators, the digest test, the parameters
+and the check of the defaults are there, and nothing in the workflow uses them yet. The maintainer accepted the
 suggestions of section 4 the same day. It was then checked again, reviewed by an independent reviewer and made simpler;
-[section 10](#10-evidence) ends with what changed. The work starts at step 2 of section 8.
+[section 10](#10-evidence) ends with what changed. The work goes on at step 3 of section 8.
 
 Contents: [in short](#1-in-short) · [what the programs do](#2-what-the-programs-really-do) ·
 [parameters and defaults](#3-the-parameters-and-their-defaults) · [decisions](#4-decisions-2026-12-30) ·
@@ -494,6 +495,9 @@ The GUI must be ready before the workflow reaches `main`. It needs:
 2. The table and the translators, proved with layer 2 before anything uses them; the six parameters in
    `nextflow.config`, the schema, `resources/pipeline.config` and the parameter table of the docs, with
    layer 1. After this step the parameters exist and do nothing yet, so it is not a state to release or merge.
+   **Done, 2026-12-30.** Digest test: 44 cases in each of the six programs and versions, nothing missing and nothing extra
+   but the 525 of 584,587 that Osprey leaves out for its two known reasons; three mistakes put into the translators were all
+   caught. Defaults: 36 single changes to the copies, all caught. EncyclopeDIA's names were compared with its source only.
 3. The startup check, the wiring into each program and the emptied default strings (in one change, with the
    last check of layer 1), the template check. Layer 3 as it goes.
 4. Layer 4. **Stop here and report**: this is the proof that default results do not change.

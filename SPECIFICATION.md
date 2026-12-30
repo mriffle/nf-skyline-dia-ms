@@ -2744,9 +2744,12 @@ through: five on DIA-NN 1.8.1, six on DIA-NN 2, six with a library of the user's
 functions with which `SKYLINE_ADD_LIB` reads a template; what SkylineCmd, DIA-NN, Carafe and
 Osprey do with the options was established with real runs (TESTING.md, "Modifications").
 
-A `carafe-defaults` job runs `test-resources/check-carafe-defaults.py`: the default of
-`carafe.cli_options` in `nextflow_schema.json` (which the config GUI reads), in `main.nf` and in
-`resources/pipeline.config` must be the one of `nextflow.config`.
+A `check-defaults` job runs `test-resources/check-defaults.py`. Each default that stands in several files must be the one of
+`nextflow.config`: those of `digestion.*`, `precursors.*` and `modifications.*` in the schema (which the config GUI reads), in
+`resources/pipeline.config`, where they are live lines, and in `docs/source/workflow_parameters.rst`; and that of
+`carafe.cli_options` in the schema, `main.nf` and `resources/pipeline.config`. The default Skyline template must have the
+default enzyme, missed cleavages and charges, and let the library pick the peptides, and the schema's list of enzymes must
+be that of `modules/digestion.nf`.
 
 A `resource-caps` job runs `test-resources/check-resource-caps.sh` on each Nextflow version:
 stub runs without `ci.config` that set the caps in every supported way and on every profile,

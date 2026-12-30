@@ -454,17 +454,17 @@ jobs:
     - name: Run the Skyline template modification check on saved templates
       run: test-resources/check-template-modifications.sh
 
-  # The config GUI takes the default of carafe.cli_options from nextflow_schema.json, and
-  # main.nf holds a copy of it as well; they must be the one of nextflow.config.
-  carafe-defaults:
+  # Defaults that stand in several files (schema, example configuration, docs, main.nf) must be those of
+  # nextflow.config, and the default Skyline template must allow what they ask for.
+  check-defaults:
     runs-on: ubuntu-latest
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v2
 
-    - name: Compare the copies of the default Carafe options
-      run: python3 test-resources/check-carafe-defaults.py
+    - name: Compare every copy of the shared defaults, and the default Skyline template
+      run: python3 test-resources/check-defaults.py
 
   # params.max_cpus, max_memory and max_time must cap what a task gets however they are set:
   # in a -c file, inside a profile there, or on the command line. For a long time only the

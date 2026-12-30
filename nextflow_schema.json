@@ -136,6 +136,61 @@
         }
       }
     },
+    "digestion": {
+      "type": "object",
+      "properties": {
+        "enzyme": {
+          "type": "string",
+          "enum": [
+            "trypsin",
+            "trypsin/p",
+            "lys-c",
+            "lys-c/p",
+            "lys-n",
+            "arg-c",
+            "asp-n",
+            "glu-c",
+            "chymotrypsin"
+          ],
+          "default": "trypsin"
+        },
+        "missed_cleavages": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "default": 1
+        },
+        "min_length": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 50,
+          "default": 8
+        },
+        "max_length": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 50,
+          "default": 30
+        }
+      }
+    },
+    "precursors": {
+      "type": "object",
+      "properties": {
+        "min_charge": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 2
+        },
+        "max_charge": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 3
+        }
+      }
+    },
     "search_engine": {
       "type": "string",
       "default": "encyclopedia",
