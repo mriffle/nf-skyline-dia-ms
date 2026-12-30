@@ -143,7 +143,8 @@ Two things follow from the table:
 
 - `diann.fasta_digest_params` and `osprey.library_params` hold nothing by default but settings of
   cases 1 to 4. Once those are central, **both strings are empty by default.**
-- `carafe.cli_options` keeps its training options and loses nine digest, charge and m/z options.
+- `carafe.cli_options` keeps its training options and loses seven digest and charge options (its two m/z options have no effect
+  and stay).
 
 ### Case 1. Precursor charges
 
