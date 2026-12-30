@@ -3,9 +3,8 @@
 Written on 2026-12-30 on branch `central-settings` (made from `osprey` at `865ccea`). It is the plan
 for cases 1 to 5 of `CENTRAL-SETTINGS.md`, which go into the same release as Osprey (maintainer,
 2026-12-30). **No workflow code has been changed yet.** The maintainer accepted the
-suggestions of section 4 the same day, so the work can start at step 2 of section 8. Later that day
-five points were found wrong or unclear, checked with new runs, and corrected here; what they were is at
-the end of [section 10](#10-evidence).
+suggestions of section 4 the same day. It was then checked again, reviewed by an independent reviewer and made simpler;
+[section 10](#10-evidence) ends with what changed. The work starts at step 2 of section 8.
 
 Contents: [in short](#1-in-short) · [what the programs do](#2-what-the-programs-really-do) ·
 [parameters and defaults](#3-the-parameters-and-their-defaults) · [decisions](#4-decisions-2026-12-30) ·
@@ -17,9 +16,10 @@ Contents: [in short](#1-in-short) · [what the programs do](#2-what-the-programs
 - Six parameters say which peptides to look for: enzyme, missed cleavages, shortest and longest
   peptide, lowest and highest precursor charge.
 - The workflow gives them to every program that needs them: DIA-NN's library prediction, Carafe, the
-  DIA-NN search that trains Carafe, Osprey's library prediction, EncyclopeDIA and Skyline.
+  DIA-NN search that trains Carafe, Osprey's library prediction, EncyclopeDIA (the enzyme only) and Skyline (all but the
+  two lengths, which it would not apply).
 - The same options written into a program's option string stop the run, as the modification
-  options do now.
+  options do now. Nothing converts an old configuration: users are told to make a new one.
 - **The defaults are today's.** DIA-NN, Osprey, EncyclopeDIA, Cascadia and no-search runs give the
   same results as before. Only a run with a Carafe library changes, because Carafe's defaults are
   the ones that disagree with the rest.
@@ -70,9 +70,8 @@ A predicted library is therefore never larger than the reference, and may be sma
 
 | Finding | How known | Consequence |
 |---|---|---|
-| DIA-NN never predicts charge 5 or higher. It accepts the option and says nothing | run, all three versions | stop at startup, when DIA-NN predicts |
-| DIA-NN 1.8.1 predicts no peptide shorter than 7. Versions 2.2.0 and 2.3.0 predict 5 and 6 | run | stop at startup, when DIA-NN 1.x predicts |
-| From a library that it is **given**, DIA-NN does search charge 5 and peptides of 5 and 6 residues: from a Carafe library 1.8.1 found 9 and 75 of them, 2.3.0 found 6 and 33 | run, both versions | the two limits are of its prediction, not of its search |
+| DIA-NN never predicts charge 5 or higher. It accepts the option and says nothing | run, all three versions | the highest charge that can be asked for is 4, for every program |
+| DIA-NN 1.8.1 predicts no peptide shorter than 7. Versions 2.2.0 and 2.3.0 predict 5 and 6 | run | the shortest length that can be asked for is 7, for every program |
 | **DIA-NN's search steps ignore every one of these options**: reports byte-identical with right, wrong and no options, for a trypsin and a Lys-C library | run, 1.8.1 and 2.3.0 | the options go to library prediction only; refuse them in `diann.search_params` |
 | **Skyline ignores its length limits when a library picks the peptides**, as in the default template (`pick="library"`; also `either`). It applies them with `filter` and `both`. Charge, enzyme and missed cleavages always remove peptides | source and run | no peptide is lost for its length; and where nothing is predicted, the two length parameters have **no effect** |
 | Skyline takes 0 to 9 missed cleavages, a longest peptide of 5 to 200, charges 1 to 80 | source | wider than the limits of section 3 |
@@ -100,14 +99,15 @@ precursors.max_charge      = 3
 `glu-c` (after E only), `chymotrypsin` (after F, W, Y and L, not before P). `/p` means that it also cuts
 before proline. All nine passed the digest test in all four programs.
 
-**The values that are allowed** (accepted by the maintainer, 2026-12-30) are the ones the digest test covered. The schema holds these; what a program
-of the run cannot do is stopped on top of them (section 5).
+**The values that are allowed** (maintainer, 2026-12-30) are those that every program can do, so that no check has to depend
+on which program predicts. Inside them every program and DIA-NN version gives the reference digest, but for what Osprey
+leaves out (section 2): 9 of 18,579 at the widest charges and lengths. The schema holds them.
 
 | | From | To |
 |---|---|---|
 | `digestion.missed_cleavages` | 0 | 5 |
-| `digestion.min_length`, `digestion.max_length` | 5 | 50 |
-| `precursors.min_charge`, `precursors.max_charge` | 1 | 6 |
+| `digestion.min_length`, `digestion.max_length` | 7 | 50 |
+| `precursors.min_charge`, `precursors.max_charge` | 1 | 4 |
 
 **What each parameter reaches, by what makes the library:**
 
@@ -125,13 +125,15 @@ applies its own length limits, which are then checked to be those of the paramet
 |---|---|---|---|---|
 | Enzyme | trypsin → same | trypsin → same | trypsin/p → **trypsin** | trypsin → same |
 | Missed cleavages | 1 → same | 1 → same | 1 → same | 1 → same |
-| Length | 8 to 30 → same | 8 to 30 → same | 7 to 35 → **8 to 30** | 8 to 40 → 8 to 30, **no effect** |
+| Length | 8 to 30 → same | 8 to 30 → same | 7 to 35 → **8 to 30** | 8 to 40 → not touched, **no effect** |
 | Charge | 2 to 3 → same | 2 to 3 → same | 2 to 4 → **2 to 3** | 2, 3 → same |
 | First methionine removed | no → same | no → same | yes → **no** | cannot |
 
 For DIA-NN and Osprey the workflow will write **the same option string, character for character**, as
-today's default. For Skyline, the defaults were given to SkylineCmd on a real library: the document had
-the same 10,546 peptides and 11,488 precursors as without them.
+today's default. Skyline is given the enzyme, the missed cleavages and the charges, and not the lengths, which
+it would not apply. With the defaults that changes nothing at all: SkylineCmd says "Document unchanged", and
+the document and the number of entries in its audit log are the same as without the options (run on a real library; with the
+lengths there would be one more entry in the audit log of every document).
 
 ### What changes for a Carafe run
 
@@ -170,7 +172,7 @@ modifications (whose three lines become live as well, with their defaults):
     digestion.min_length       = 8           // shortest peptide, in residues
     digestion.max_length       = 30          // longest peptide
     precursors.min_charge      = 2
-    precursors.max_charge      = 3           // DIA-NN can predict up to 4
+    precursors.max_charge      = 3           // up to 4
 ```
 
 `nextflow.config` has the same values, for a run that does not set them. A test compares all copies
@@ -185,10 +187,11 @@ Suggested with this plan and accepted by the maintainer.
 | # | Question | Decision |
 |---|---|---|
 | 1 | The default values, and with them the change for Carafe runs (section 3) | trypsin, 1, 8 to 30, 2 to 3 |
-| 2 | A Skyline template of the user's whose enzyme, missed cleavages or charges are not those of the parameters | **stop in the first minute**, and print the lines that would make the two agree |
+| 2 | A Skyline template of the user's whose enzyme, missed cleavages or charges are not those of the parameters | **stop before the first task** (a template on Panorama: as soon as it is downloaded), and print the lines that would make the two agree. If the template has something the parameters cannot express, see "On 2" |
 | 3 | A spectral library of the user's | nothing is predicted; the parameters go to Skyline, and the enzyme also to EncyclopeDIA when it does the search. (Discussed again and confirmed by the maintainer the same day; the first version said Skyline only) |
 | 4 | Removal of the first methionine | no parameter. Taken out of Carafe's default. Still possible for DIA-NN, Carafe and Osprey, in their option strings (the maintainer wants it kept possible, not least because Skyline can be skipped). When a document will be made there is a warning that Skyline will drop those peptides |
 | 5 | The names | `digestion.*` and `precursors.*` |
+| 6 | Configurations made before this change, by hand or with the GUI | not supported: they are not converted, by the workflow or by the GUI. An option that has become a parameter stops the run with a message; users are told to make a new configuration. A compatibility problem is only worth solving when it is serious, meets many users **and** the solution is simple (maintainer, after the review) |
 
 **On 1.** Why 8 and not 7: only because it is what DIA-NN's and Osprey's prediction and the default
 template have today, so that those runs do not change and layer 4 of the tests can prove it. There is no
@@ -202,6 +205,15 @@ every configuration that is dangerous: someone with a Lys-C template and a libra
 have the template silently changed to trypsin, and lose nearly everything. To let the template win
 would bring back two places for one setting. To stop is safe, and costs the user one edit. A template
 that agrees passes, and is not changed.
+
+A template can have what no value of the parameters expresses: semi-tryptic digestion, one of Skyline's other
+enzymes, `exclude_ragged_ends`, charges with a gap (2 and 4), more than 5 missed cleavages, a charge above 4, or, where it
+picks by filter, lengths outside 7 to 50. Then no edit could make the two agree. **When nothing is predicted** (a library of
+the user's), that setting of the template is used as it is, with a warning (confirmed by the maintainer): the user made
+template and library for each other, and it works today. When a program predicts
+the library, or with Cascadia, the run stops, and the message says that the template cannot be used. Each setting is
+judged by itself: a semi-tryptic template with charges 2 to 4 is still stopped for its charges if
+`precursors.max_charge` is 3.
 
 **On 3.** With the default template and the default values this is exactly today's behaviour. It also
 gives something new: a Lys-C or a charge-4 library no longer needs a template made by hand.
@@ -221,63 +233,94 @@ loses its charge-4 precursors in the document without a message, as today. The d
 - `diann_digestion_options()`, `carafe_digestion_options()`, `osprey_digestion_options()`,
   `encyclopedia_digestion_options()`, `skyline_digestion_args()`.
 - `check_digestion()`: the startup check. `digestion_report()`: the lines for the log and
-  `nextflow_run_details.txt`.
+  `nextflow_run_details.txt`. They give the six values and what each program is told, so a Carafe user who
+  changed nothing sees the new settings there.
+- `check_template_digestion()`: the check of a template of the user's (below).
 - What makes the library is already answered by `modification_library_source()`.
+- **Which file includes which.** `digestion.nf` includes from `modifications.nf`, never the other way round: two
+  modules that include each other end in a `StackOverflowError` (run, 25.10.4 and 26.04.6). So the functions
+  that join a program's whole option string (digestion, the user's string, modifications) live in
+  `digestion.nf`, and `diann_digest_params_with_modifications()` moves there from `modifications.nf`.
 
 ### What each part is given
 
 | Part | Given |
 |---|---|
 | `DIANN_BUILD_LIB` | the generated options, then `diann.fasta_digest_params` (default now empty), then the modification options. With the defaults the string is today's |
-| `DIANN_BUILD_LIB` for Carafe's training | the same settings, narrowed to what DIA-NN can predict: a highest charge above 4 becomes 4, and with DIA-NN 1.x a shortest peptide under 7 becomes 7. It only makes training data. When nothing is left (a lowest charge above 4; with 1.x a longest peptide under 7) the run stops at startup. No training search, and so none of this, with `carafe.peptide_results_file` |
+| `DIANN_BUILD_LIB` for Carafe's training | the same generated options |
 | DIA-NN search steps | nothing: they ignore it |
 | `CARAFE` | the generated options **before** `carafe.cli_options`, which loses `-enzyme`, `-miss_c`, `-clip_n_m`, `-minLength`, `-maxLength`, `-min_pep_charge` and `-max_pep_charge` from its default |
 | Osprey's three prediction steps | the generated options, then `osprey.library_params` (default now empty). With the defaults the string is today's |
-| `ENCYCLOPEDIA_SEARCH_FILE`, whatever made the library | `-enzyme`, only for an enzyme that is not trypsin and that EncyclopeDIA has under the same rule: `trypsin/p`, `lys-c`, `lys-n`, `arg-c`. (Its `Glu-C`, `Asp-N` and `Chymotrypsin` are other rules, and it has no `lys-c/p`: it is told nothing for those, and the startup lines say so.) The command of a trypsin run does not change |
+| `ENCYCLOPEDIA_SEARCH_FILE`, whatever made the library | after the user's string (which `resources/pipeline.config` sets to null: the word "null" must not get in): `-enzyme`, only for an enzyme that is not trypsin and that EncyclopeDIA has under the same rule: `trypsin/p`, `lys-c`, `lys-n`, `arg-c`. (Its `Glu-C`, `Asp-N` and `Chymotrypsin` are other rules, and it has no `lys-c/p`: it is told nothing for those, and the startup lines say so.) The command of a trypsin run does not change |
 | `ENCYCLOPEDIA_CREATE_ELIB`, the EncyclopeDIA conversions | nothing: they do not use it |
 | Cascadia | nothing. Skyline leaves out its predictions with another charge or more missed cleavages, as today, but none for its length. (Its FASTA is made of its own peptides, so the enzyme only decides how many missed cleavages one has) |
-| `SKYLINE_ADD_LIB` | with the default template: enzyme, missed cleavages, lengths and charges, in the call that imports the FASTA. With a template of the user's: nothing, because it was checked to agree |
+| `SKYLINE_ADD_LIB` | with the default template: enzyme, missed cleavages and charges, in the call that imports the FASTA. With a template of the user's: nothing, because it was checked |
 
 ### Startup stops (`check_digestion()`)
 
-One message that lists every problem found. The ranges of section 3 and the names of the enzymes are in the
-schema; the function has what depends on the run:
+The schema holds the ranges of section 3 and the names of the enzymes. The option strings are checked first, by their own
+function (below). `check_digestion()` then lists every problem with the values in one message:
 
 | Stop | When |
 |---|---|
+| one of the six is null (nf-schema lets a null through) | always. The message says to remove the line, which gives the default |
 | a lowest value above its highest | always |
-| a charge above 4 | DIA-NN predicts the library of the search |
-| a lowest charge above 4 | DIA-NN predicts for Carafe's training search |
-| a length under 7 | DIA-NN 1.x predicts the library of the search |
-| a longest peptide under 7 | DIA-NN 1.x predicts for Carafe's training search |
-| a charge outside 2 to 4, a longest peptide above 30 | Cascadia: it asks for peptides that Cascadia can never find. (Any other length that is not the default is only warned about, below: it leaves peptides in, and loses none) |
-| one of these options in an option string of a program the run has | always |
+| a lowest charge of 1, a longest peptide above 30 | Cascadia: it asks for what Cascadia can never find. (Any other length that is not the default is only warned about, below: it leaves peptides in, and loses none) |
 
 The strings are `diann.fasta_digest_params`, `diann.search_params`, `carafe.cli_options`,
 `osprey.library_params`, `encyclopedia.quant.params` and `encyclopedia.chromatogram.params` (only `-enzyme` in
-the last two), in every spelling the program reads. (Osprey's two other strings refuse them already.) The
-message shows the option, its value and **the line to write instead**, for example `--max-pr-charge 4` →
-`precursors.max_charge = 4`.
+the last two). They are checked by the function that refuses the modification options today
+(`check_modification_options_in_strings()`): its table gets the new options and the two EncyclopeDIA strings,
+and its message a text that fits both. It already reads each program's spellings, and Osprey's camel case is refused as an
+unknown option. Osprey's two other strings refuse these options already, but `check_osprey_params()` tells the user to put them
+in `osprey.library_params`: that text changes to name the parameters.
 
-The existing check for modification options moves into the same pass, so that an old configuration gets
-**one** message with everything to change, not one after another.
+The message names the options found and the parameter each has become, for example `--max-pr-charge`:
+`precursors.max_charge`. **It does not work out values.** An option string replaces the whole default, so what an old one
+left out came from the program's own default (DIA-NN: charges 1 to 4, 7 to 30 residues), and lines made from only
+what is written would change the search without a word. Instead the message says that a configuration from before
+this version should be made again, with the GUI or from `resources/pipeline.config`, and that every one of the six
+that is not set has the workflow's default. If several strings hold such options the user meets them one after
+another, as with the modification options now.
 
 Warnings:
 
 - `--met-excision`, `-clip_n_m` or `--clip-n-m` in an option string, only when a document will be made (not with
   `skyline.skip`): Skyline will drop those peptides. They are still in the search program's own results;
 - a length that is not the default in a run where nothing is predicted (a library of the user's, Cascadia):
-  it has no effect.
+  it has no effect. With a template of the user's this warning comes from the check of the template, which knows
+  whether the template applies its lengths.
 
-### A template of the user's: `CHECK_SKYLINE_TEMPLATE` (new process)
+### A template of the user's: `check_template_digestion()`
 
 It runs only when `skyline.template_file` is set and a document will be made. It reads the settings from
-the template and compares the enzyme **by its rule**, the missed cleavages and the charges; and the
-lengths only if the template applies them (`pick` is `filter` or `both`). It starts with the run, so a
-mismatch does not show up after a search of many hours. It uses the ProteoWizard image, which has `unzip`
-and which the run needs anyway (`ubuntu:22.04` has none); on a machine that does not have the image yet,
-"the first minute" starts when it has been pulled. The shell functions go into a file of their
-own, pasted into the script and tested on saved templates, as `skyline_template_modifications.sh` is.
+the template and compares
+
+- the enzyme **by its rule**: Skyline's `cut`, `no_cut`, `sense` (and the pair of them for each terminus, where an enzyme
+  has both) **and `semi`**: `Trypsin (semi)` has trypsin's rule and is not trypsin;
+- the missed cleavages and the charges;
+- `exclude_ragged_ends`, which stands beside the missed cleavages: Skyline applies it in the digest, also when a library picks
+  the peptides, and 7,372 of 10,019 precursors were left in the document with it (run by the reviewer). The parameters cannot
+  express it, so it is treated like `semi`;
+- the lengths, only if the template applies them (`pick` is `filter` or `both`).
+
+**It is not a process.** It is a function, called where the template is resolved (`subworkflows/get_input_files.nf`):
+
+- a local template, or one given as a URL: called while the workflow is being built, like the other startup checks, so
+  before any task can start;
+- a template that a task downloads from Panorama: in a `map` on that task's output, which is how the workflow makes its
+  other checks inside channels (SPECIFICATION.md, "Checks inside channels"; it asks `run_is_aborted()` first).
+
+A process would have to wait its turn: the `standard` profile runs one task at a time (`executor.queueSize = 1`), and in
+the reviewer's four stub runs it was the first task twice, the 7th and the 11th. A prototype of the function was run
+on 25.10.4 and 26.04.6 with 24 raw files and one task at a time: with a template that differs no task was
+submitted, in every run, both ways of calling it; one that agrees passed, a local one and one given as a URL. It needs no image.
+
+It opens the ZIP and reads the block `<settings_summary>`, with which a `.sky` file starts, so the size of the document
+does not matter. (In a template that holds results the `.skyd` may come first in the ZIP and is read through.) If the block
+cannot be read, for whatever reason (not a ZIP, no `.sky`, an exception), the run goes on with a warning: `SKYLINE_ADD_LIB` has its own message for a
+ZIP that is not a template. The function must be written without loops and without `finally`, which 26.04.6
+does not compile. Prototype: `central-settings-dev/template-check/`.
 
 ### Everything that lands with it
 
@@ -285,7 +328,8 @@ own, pasted into the script and tested on saved templates, as `skyline_template_
   default in `main.nf`.
 - Docs: a page "Peptides and charges" (`docs/source/digestion.rst`) with the table of enzymes and of
   what each program can do; `workflow_parameters.rst`; the passages in `diann_design.rst` and
-  `osprey.rst` that tell users to match the template by hand; what to do with an old configuration.
+  `osprey.rst` that tell users to match the template by hand; that configurations from before this version
+  should be made again, and what differs for Carafe; the limits of section 9 that a user can meet.
 - `SPECIFICATION.md`, `TESTING.md`; the audit: R91 closed, the planned enhancement on digest
   parameters done.
 - Stub configs, CI.
@@ -301,8 +345,13 @@ What must be true at the end:
   of the commit before.
 - **B.** For any allowed setting, every program that **predicts** works with the same set of peptides and
   charges, but for the two kinds of precursor that have no usable prediction (section 2).
-- **C.** With a predicted library, everything that is found is in the Skyline document. (Today that is so for
+- **C.** With a predicted library and the default Skyline template, everything that is found is in the document. (A template of
+  the user's can have other limits that leave peptides out, as today: its own `min_ion_count`, the most peptides per protein.) (Today that is so for
   DIA-NN, 10,019 of 10,019, and Osprey, 7,822 of 7,822.)
+  Skyline also leaves out a precursor with fewer than 3 fragments in the library (`min_ion_count` of the default template),
+  and the predictors may give 2. Inside the limits none was lost for it (of 5,185 found at charge 1 to 4 and 7 to 50 residues,
+  the fewest fragments were 3; only peptides of 5 and 6 residues had 2). It is the first thing to look at if layer 5
+  finds a loss.
 - **D.** What a program cannot do stops the run before anything is computed.
 - **E.** Every copy of the defaults is the same.
 
@@ -332,10 +381,8 @@ as well (`'*K'`, `'K*,R*,!*P'`).
 | Carafe | the same, with the rule for X, B and Z in the reference |
 | Osprey | the same rule; nothing extra; a missing precursor must come back with `--lf-min-n-frag 0`, or its peptide must be missing at every charge there too, and those peptides may not be more than its log counts as "no acceptable decoy". Anything else fails |
 
-Cases to add to the ones there are: charge 3 only for every program (only DIA-NN has it), and 50 residues with
-5 missed cleavages, the corner of what section 3 allows. DIA-NN's own limits stay in the test as cases that
-must come out **short** (charge 5 and 6; 5 and 6 residues with 1.8.1), so that a DIA-NN that can do more
-is noticed. About fifteen minutes in all.
+Cases to add to the ones there are: charge 3 only for every program (only DIA-NN has it), and the corners of what section 3
+allows: charge 1 to 4 with 7 to 50 residues, at 1 and at 5 missed cleavages. About fifteen minutes in all.
 
 ### Layer 3. Stub runs (A, D), in CI
 
@@ -347,9 +394,11 @@ New cases go into existing configs where they fit. The expectations check the te
 - all six parameters away from their defaults, once for each library source (DIA-NN 1.8.1 and 2,
   Carafe with DIA-NN and with EncyclopeDIA, Osprey with and without training files, a library of the
   user's, no search, Cascadia), with the value in every command that needs it and in none that must not have it;
-- negative cases: each stop of section 5, every refused option in every spelling, and a configuration
-  written by GUI v0.1.11 for DIA-NN and for Carafe, which must get one message with all the changes to make;
-- the narrowed training search: Carafe with DIA-NN 1.8.1, a highest charge of 5 and a shortest peptide of 6;
+- negative cases: each stop of section 5, a null, every refused option in every spelling;
+- a template of the user's: one that agrees, one that differs (the run must stop with **no task run**, with one task at a
+  time), and one that the parameters cannot express, once with a library of the user's (a warning) and once with a predicted
+  one (a stop). `check_template_digestion()` itself is tested on saved templates by a small pipeline of its own,
+  as `join_or_fail()` is: every enzyme of Skyline's list, `semi`, charges with a gap, each value of `pick`;
 - the warning for a length that has no effect, with a library of the user's and with Cascadia, and that it
   is not printed with the defaults;
 - first methionine removal in each of the three option strings reaches its program; the warning is printed
@@ -386,8 +435,7 @@ A new script, `check-digestion.py <case>`, reads a finished run and checks, prec
 | Defaults | Carafe with DIA-NN 1.8.1, DIA-NN 2.3.0 and EncyclopeDIA. For Carafe also the counts of section 3 |
 | Charge 2 to 4 | DIA-NN 1.8.1 and 2.3.0, Carafe, Osprey |
 | Charge 3 only; missed cleavages 0 and 2; length 7 to 35 | DIA-NN 2.3.0, Osprey |
-| Charge 2 to 5, 8 to 30 residues | Osprey |
-| Charge 2 to 5, 6 to 30 residues | Carafe with DIA-NN 1.8.1, whose training search is narrowed to 2 to 4 and 7 to 30 |
+| The limits: charge 1 to 4, 7 to 50 residues, 2 missed cleavages | Carafe with DIA-NN 1.8.1, Osprey (5 missed cleavages are in layer 2 only: the library would be very large) |
 | `trypsin/p`; `lys-c` | DIA-NN 1.8.1 and 2.3.0, Carafe, Osprey, on the same tryptic files. Lys-C finds fewer (about half here), but whatever it finds must follow the rule and be in the document |
 | `lys-c` with `GG@K`; `Acetyl@Protein_N-term` | DIA-NN, Osprey: digestion together with modifications |
 
@@ -397,8 +445,9 @@ not rise. Bruker (`bruker-pdc + diann-2.3.0`) once with the defaults.
 ### Layer 6. The user's own template and library (C, D)
 
 - Templates: one that agrees (passes, and the document is unchanged); one that differs in the enzyme, in
-  the charges, in the missed cleavages (stops within the first minute, before the search, with lines that
-  work when pasted); an enzyme under another name with the same rule (passes); one that picks by filter;
+  the charges, in the missed cleavages (stops before any task, and the lines it prints, pasted into the
+  configuration, make it pass); an enzyme under another name with the same rule (passes); one that picks by filter;
+  a semi-tryptic one with a library of the user's (warns, and the document is today's); one on Panorama Public;
   `.sky.zip` files from other Skyline versions.
 - Libraries (`.blib`, `.dlib`, `.tsv`, DIA-NN 2 `.parquet`) with charge 4 and long peptides: with the
   defaults exactly today's document, and with `precursors.max_charge = 4` the charge-4 precursors too. With
@@ -423,13 +472,14 @@ The GUI must be ready before the workflow reaches `main`. It needs:
   into the file, as in `pipeline.config`;
 - `diann.fasta_digest_params` and `carafe.cli_options` no longer always written, now that they hold
   only extras;
-- the rules of `check_digestion()`, restated;
-- **conversion of old files and drafts.** v0.1.11 writes both strings into every such file. The options in
-  them become the parameters: `--max-pr-charge 4` is `precursors.max_charge = 4`. If the string is the
-  old default, nothing needs to be said for DIA-NN; for Carafe a note says what is different now. If the
-  DIA-NN and the Carafe string disagree, the user is asked;
+- the rules of `check_digestion()`, restated; the text of the Osprey rule that sends these options to `osprey.library_params`; and
+  no more note about an empty `osprey.library_params` on upload (`osprey-empty-option-string`), because empty is the default now;
+- **no conversion of old files or saved drafts** (decision 6). An option string that holds one of these options is an
+  error on its field, by the same rule as in the workflow, and says that the file is from an older version and
+  should be made again. Nothing is dropped or changed silently, because the string stays in the field as it was. (The
+  conversion of the modification options, which exists already, stays as it is);
 - tests: unit tests, a comparison with stub runs on random settings (as for the modifications and
-  Osprey), files written by v0.1.11, and a review in the browser.
+  Osprey), one file written by v0.1.11, which must show the errors, and a review in the browser.
 
 ## 8. Order of work
 
@@ -454,7 +504,15 @@ Nothing is committed, pushed, merged or released without the maintainer's word.
   away: until now any rule could be written into DIA-NN's `--cut`, and any enzyme number into Carafe's and
   Osprey's strings. Accepted by the maintainer for this version (2026-12-30). One more single enzyme is a row of the table and a
   digest test, if every program has its rule.
-- A list of charges with a gap in it (the predictors take a range).
+- Charge 5 and higher, and peptides of 5 and 6 residues, although Osprey, Carafe and DIA-NN 2 could predict some of them: left
+  out to keep the code simple (maintainer, 2026-12-30). A library of the user's that has them needs a Skyline template of the
+  user's (section 4, "On 2").
+- A list of charges with a gap in it (the predictors take a range). A template of the user's may have one, and any
+  other enzyme of Skyline's, with a library of the user's (section 4, "On 2").
+- Convert configurations made before this change (section 4, decision 6).
+- Make Osprey's decoys right for `lys-n` and `asp-n`. Osprey reverses all but the last residue, whatever the enzyme,
+  so a peptide that starts with K gets a decoy that does not: none of 1,071 did. What that does to the share of false
+  matches is not known; the docs say so where the enzymes are listed.
 - Peptides from a protein start without its methionine in the Skyline document.
 - A limit on peptide length where nothing is predicted (a library of the user's, Cascadia).
 - Bring the programs together next to an X, B or Z in the FASTA: Carafe and Osprey can predict a peptide there
@@ -478,17 +536,16 @@ as in its image, and DIA-NN 1.7.12 for ideas of what to test only.
 
 **Not known yet**: how any of this does on real data from an enzyme other than trypsin; how templates of other
 Skyline versions are written; whether DIA-NN, which with `GG@K` does not cut after a modified lysine
-(`--no-cut-after-mod`), then makes peptides with more missed cleavages than Skyline allows (layer 5 has that
-case); whether DIA-NN finds charge 6 from a library that has it (it found none, among 106,354 in the library,
-and few would be expected).
+(`--no-cut-after-mod`), then makes peptides with more missed cleavages than Skyline allows (layer 5 has that case).
 
-**Corrected on 2026-12-30, after the plan was accepted.** Evidence: `digest/result-ambiguous.txt`,
-`real-libraries/`, `given-library/`.
+**What changed since the plan was accepted** (all on 2026-12-30; the older text is in git, `30bf80a`):
 
-| What the plan said | What is so |
-|---|---|
-| nothing about lengths where nothing is predicted; that Cascadia's predictions outside the settings are left out | the two length parameters have no effect there: a warning, and sections 3, 4 and 9 say it |
-| "Skyline only" for a user's library in section 4, EncyclopeDIA's `-enzyme` in section 5 | section 5 holds; `-enzyme` goes to the search step only, and is refused in the two `encyclopedia.*` strings |
-| no highest length or number of missed cleavages | 50 and 5, the highest tested |
-| Osprey leaves out 5 of 9,143 for want of a decoy | 2 for that, 1 for too few fragments, and 2 were not its to make (they are next to an X). All differences in all runs are explained; Carafe's real library lacks 0.1% for too few fragments, which the first version of layer 5 would have reported as an error |
-| Carafe's training search: the charge "held at 4" | narrowed at the top, and a stop when nothing is left; DIA-NN's limits are of its prediction only, so charge 5 and 6 are allowed with a Carafe library |
+- Checked again: the length parameters have no effect where nothing is predicted; EncyclopeDIA is told the enzyme; every
+  difference between the programs and the reference digest has a named reason (`digest/result-ambiguous.txt`,
+  `real-libraries/`).
+- After the first review: old configurations are not converted (`omitted-options/` shows what a conversion would have changed
+  silently); a template that the parameters cannot express is used with a library of the user's; the check of a template is a
+  function and not a process (`template-check/`); Skyline is not given the lengths (`skyline-defaults/`); which module
+  includes which. The reviewer signed off after a second round.
+- After that, to keep the code simple: charge 1 to 4 and 7 to 50 residues for every program (`digest/result-narrow-limits.txt`).
+  With it went the narrowed settings of Carafe's training search, four stops that depended on the program, and their tests.
