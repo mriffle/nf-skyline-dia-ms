@@ -2,7 +2,8 @@
 
 Written on 2026-12-29 on branch `central-settings`, which was made from `osprey` at `865ccea`.
 This is an exploration: it says what we want, how we mean to get there, and which settings are
-candidates. **No workflow code has been changed.** Parameter names in this document are sketches.
+candidates. Parameter names in this document are sketches, but for those of cases 1 to 5, which are **built** (2026-12-31, on this branch;
+`DIGESTION-PLAN.md`, and "Peptides and charges" in `SPECIFICATION.md`). The text of those cases describes the code before that.
 
 **Decided on 2026-12-30 (maintainer): cases 1 to 5, precursor charges and digestion, come first
 and go into the same release as Osprey.** Their plan is `DIGESTION-PLAN.md`. Reading the programs'
@@ -98,6 +99,7 @@ compared precursor by precursor, then do the GUI.
 | Setting | Parameter | Goes to |
 |---|---|---|
 | Modifications | `modifications.*` | DIA-NN, Carafe and its training search, Osprey, Skyline; a check for Cascadia |
+| Enzyme, missed cleavages, peptide length, precursor charges | `digestion.*`, `precursors.*` | DIA-NN, Carafe and its training search, Osprey, EncyclopeDIA (enzyme), Skyline (not the lengths); a check of a Skyline template of the user's |
 | Protein sequences | `fasta` | every program; `skyline.fasta`, `carafe.carafe_fasta` and `carafe.diann_fasta` can replace it on purpose |
 | Demultiplexing, m/z shift | `msconvert.do_demultiplex`, `msconvert.mz_shift_ppm` | the mzML files, which every program reads |
 | Gene or protein level | `skyline.group_by_gene` | Skyline and the QC report (central in effect, though named for Skyline) |

@@ -23,6 +23,7 @@ Documentation Sections
    how_to_install
    how_to_run
    workflow_parameters
+   digestion
    modifications
    results
    disk_space

@@ -330,7 +330,8 @@ there the run goes on to Carafe; what Carafe makes of so few was not tried).
   startup names the option and the parameter to use.
 * N-terminal methionine excision (DIA-NN's ``--met-excision``, Carafe's ``-clip_n_m``, Osprey's
   ``--clip-n-m``) is not a modification and stays where it was. Skyline cannot follow it; see
-  :doc:`diann_design`.
+  :doc:`digestion`.
+* The options that say which peptides to look for (``--cut``, ``-enzyme`` and the others) stop the run in the same way: :doc:`digestion`.
 
 
 Skyline and your template
@@ -569,8 +570,8 @@ Limits
   ``Acetyl (N-term)`` applies to the first residue of any peptide, which is harmless here,
   because only forms that are in the library are kept. A peptide with both the acetyl and an
   oxidized first methionine is lost in Skyline (two variable modifications cannot share a
-  residue there). **With a Carafe library most of them are lost:** Carafe's default options
-  remove the first methionine (``-clip_n_m`` in ``carafe.cli_options``), so it predicts and
+  residue there). If you put Carafe's option that removes the first methionine (``-clip_n_m``, a default until December 2026) into
+  ``carafe.cli_options``, it predicts and
   DIA-NN finds the acetylated second residues, and Skyline then leaves them out. *Measured*
   (Carafe 2.2.0, DIA-NN 1.8.1, three files that are not enriched): of 31 N-terminally acetylated
   precursors in the search result, the 26 without their methionine were not in the document
@@ -624,10 +625,9 @@ is affected in these ways.
   ``-fixMod 1``, that of ``osprey.library_params`` no ``--fix-mod 1 --var-mod 0``; the workflow
   adds them. **A configuration that sets one of these strings with such an option stops at
   startup.** That includes every DIA-NN configuration made with the configuration builder
-  before this change, which writes ``diann.fasta_digest_params`` into the file: delete
-  ``--unimod4`` from that line. It also includes every configuration with Carafe made with
+  before this change, which writes ``diann.fasta_digest_params`` into the file: make it again (:doc:`digestion`), because that line holds digestion options that stop the run too. It also includes every configuration with Carafe made with
   the builder, for a DIA-NN or an EncyclopeDIA search, because the builder writes
-  ``carafe.cli_options`` into the file as well: delete ``-fixMod 1`` from that line. The same
+  ``carafe.cli_options`` into the file as well. The same
   goes for a modification option in ``diann.search_params``, where ``--var-mod`` was the way
   to have DIA-NN 2 score sites: that is ``diann.site_scoring`` now, and on by default.
 * **A** ``diann.fasta_digest_params`` **that was written without** ``--unimod4`` **is given

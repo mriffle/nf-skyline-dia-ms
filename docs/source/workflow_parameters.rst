@@ -162,7 +162,7 @@ run at startup (:doc:`modifications` lists the options). The two lists are writt
 ``params.digestion`` and ``params.precursors``
 ==============================================
 Which peptides to look for. Stated once, for every program: the one that predicts the spectral library (DIA-NN, Carafe or
-Osprey), EncyclopeDIA and Skyline.
+Osprey), EncyclopeDIA and Skyline. :doc:`digestion` describes them.
 
 .. list-table:: Parameters for the peptides to look for. All parameters in this section are optional.
    :widths: 20 80
@@ -177,13 +177,18 @@ Osprey), EncyclopeDIA and Skyline.
    * - ``digestion.missed_cleavages``
      - The most missed cleavages in one peptide, from 0 to 5. Default: ``1``.
    * - ``digestion.min_length``
-     - The shortest peptide that is predicted, in residues, from 7 to 50. Default: ``8``.
+     - The shortest peptide that is predicted, in residues, from 7 to 50. Has no effect with a spectral library of your own or with Cascadia, where nothing is predicted. Default: ``8``.
    * - ``digestion.max_length``
-     - The longest peptide that is predicted, in residues, from 7 to 50. Default: ``30``.
+     - The longest peptide that is predicted, in residues, from 7 to 50. The same applies. Default: ``30``.
    * - ``precursors.min_charge``
      - The lowest precursor charge, from 1 to 4. Default: ``2``.
    * - ``precursors.max_charge``
      - The highest precursor charge, from 1 to 4. Default: ``3``.
+
+The workflow writes each program's options from these parameters. The same option written into one of the option strings of DIA-NN, Carafe, Osprey or
+EncyclopeDIA stops the run at startup, and a Skyline template of your own (``skyline.template_file``) that takes other peptides does too. Write the numbers in a
+configuration file: on the command line Nextflow 26.04 passes them as text, which the workflow refuses.
+
 
 ``params.pdc``
 ==============
@@ -250,7 +255,7 @@ lines to write instead. Since then a Carafe library has no oxidized methionine u
    * - ``carafe.carafe_fasta``
      - FASTA file used by Carafe to generate final spectral library. If ``null``, ``params.fasta`` is used. With ``search_engine = 'encyclopedia'`` the library is then converted for EncyclopeDIA using ``params.fasta``, and a peptide that is not in ``params.fasta`` is left out of the converted library.
    * - ``carafe.cli_options``
-     - Command line options to pass to Carafe. Note: Do not set the ``-ms``, ``-db``, ``-i``, ``-se``, ``-lf_type``, ``-device`` parameters, these are handled by the workflow. Do not set ``-fixMod``, ``-varMod``, ``-maxVar`` or ``-mode`` either: the workflow writes them from the ``modifications.*`` parameters, and the run stops at startup when one of them is found here (``-fixMod 1`` is in every configuration with Carafe that the configuration builder made before this change: delete it). ``-user_var_mods`` and ``-mod2mass``, Carafe's options for a modification of your own, stop the run as well. The default is ``-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -enzyme 2 -miss_c 1 -clip_n_m -minLength 7 -maxLength 35 -min_pep_mz 300 -max_pep_mz 1800 -min_pep_charge 2 -max_pep_charge 4 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast``
+     - Command line options to pass to Carafe. Note: Do not set the ``-ms``, ``-db``, ``-i``, ``-se``, ``-lf_type``, ``-device`` parameters, these are handled by the workflow. Do not set ``-fixMod``, ``-varMod``, ``-maxVar`` or ``-mode`` either: the workflow writes them from the ``modifications.*`` parameters, and the run stops at startup when one of them is found here (``-fixMod 1`` is in every configuration with Carafe that the configuration builder made before this change: delete it). ``-user_var_mods`` and ``-mod2mass``, Carafe's options for a modification of your own, stop the run as well. So do ``-enzyme``, ``-miss_c``, ``-minLength``, ``-maxLength``, ``-min_pep_charge`` and ``-max_pep_charge``, which the workflow writes from the ``digestion.*`` and ``precursors.*`` parameters (:doc:`digestion`); they go before these options. ``-clip_n_m`` (peptides without a protein's first methionine) may be given, but Skyline cannot make those peptides. The default is ``-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -min_pep_mz 300 -max_pep_mz 1800 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast``
        See the `Carafe GitHub page <https://github.com/Noble-Lab/Carafe>`_ for details on available parameters.
    * - ``carafe.use_gpu``
      - Set to ``true`` to run Carafe on an NVIDIA GPU, which is several times faster than running it on CPUs. The workflow then runs Carafe in its GPU image (``images.carafe_gpu``; a download of about 3.5 GB, where the CPU image is 0.85 GB) and starts the container with access to the GPU: ``--gpus all`` under Docker, ``--nv`` under Apptainer or Singularity. Under Apptainer on Windows Subsystem for Linux (WSL2) the workflow also makes the Windows driver libraries in ``/usr/lib/wsl`` available to the container, which ``--nv`` alone does not. The machine that runs Carafe needs an NVIDIA GPU, an NVIDIA driver for CUDA 12.1 (530.30.02 or newer is recommended), and for Docker the NVIDIA Container Toolkit; the CUDA libraries themselves are in the image. Carafe 2.2.0 cannot use the RTX 50 series or newer cards. If Carafe finds no GPU it can use, it does not fail: it runs on the CPU, and the workflow prints a warning when Carafe has finished (``carafe.stdout`` then has ``GPU is not available! Use CPU instead.`` where a GPU run has ``GPU is enabled!``). A library computed on a GPU agrees closely with one computed on CPUs but is not identical to it. On SLURM or AWS Batch this parameter does not send the Carafe task to a machine with a GPU; do that with a ``withName: 'CARAFE'`` process selector in your configuration (``clusterOptions``, ``queue`` or ``accelerator``). With ``search_engine = 'osprey'`` this parameter does the same for the steps in which Osprey predicts a library or tunes its models, in an image of their own (``images.osprey_gpu``), and needs a newer driver (CUDA 12.8, release 570 or later); see :doc:`osprey`. Default: ``false``.
@@ -343,7 +348,7 @@ They depend on the library that is searched and on the DIA-NN version as well as
 
 Two things to know when resuming a run with ``-resume``:
 
-* A run that was started with a version of the workflow from before these parameters existed repeats every DIA-NN search step, because the tolerance flags are new on every DIA-NN command. Library prediction is repeated as well unless the configuration sets ``diann.fasta_digest_params`` itself, because that parameter's default changed at the same time.
+* A run that was started with a version of the workflow from before these parameters existed repeats every DIA-NN search step, because the tolerance flags are new on every DIA-NN command. Library prediction is repeated as well, because its options changed at the same time.
 * If files are added to a run whose values were calibrated, a new file can be among the largest and move a median. The whole search then runs again, not only the new file. This is always possible when the run has no more files than ``diann.calibration_n_files``. To prevent it, copy the values from ``calibration.tsv`` into the parameters of that search before resuming.
 
 .. list-table:: Parameters for DIA-NN. All parameters in this section are optional.
@@ -387,17 +392,15 @@ Two things to know when resuming a run with ``-resume``:
      - How many files each calibration uses. The largest files of the search are taken; all of them when the search has fewer.
        A file DIA-NN could not calibrate is skipped and the next-largest is tried in its place. Default: ``5``.
    * - ``diann.fasta_digest_params``
-     - Parameters used when generating the predicted spectral library with DIA-NN.
+     - Further options for DIA-NN when it predicts the spectral library. Default: ``null`` (none).
        Note: Do not set the ``--fasta``, ``--predictor``, ``--gen-spec-lib``, ``--fasta-search``, or ``--out-lib`` parameters.
        These parameters are handled by the ``DIANN_BUILD_LIB`` process.
 
-       Default is: ``'--cut \'K*,R*,!*P\' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30'``
+       Do not set ``--cut``, ``--missed-cleavages``, ``--min-pep-len``, ``--max-pep-len``, ``--min-pr-charge`` or ``--max-pr-charge`` here: the workflow writes them from the ``digestion.*`` and ``precursors.*`` parameters, before this string, and stops at startup when it finds one in it or in ``diann.search_params`` (:doc:`digestion`). Until December 2026 they were the default of this parameter.
 
        Do not set a modification option here (``--unimod4``, ``--var-mod``, ``--var-mods``, ``--fixed-mod``, ``--unimod35``, ``--mod``, ``--monitor-mod``, ``--unimod1-var``, ``--unimod1-fixed``, ``--lib-fixed-mod``, ``--peptidoforms``, ``--no-peptidoforms``, ``--proteoforms``, ``--mod-no-scoring``): the workflow writes them from the ``modifications.*`` parameters and stops at startup when it finds one in this string. Until December 2026 the default held ``--unimod4``; a configuration that copied it must drop that option. A string that was written without ``--unimod4`` is now given it, because carbamidomethylated cysteine is the default of ``modifications.fixed``: for samples that are not alkylated set ``modifications.fixed = []``.
 
-       The defaults assume the default Skyline template (precursor charges 2 and 3, peptide length 8 to 40, one missed cleavage).
-       Skyline keeps a library precursor only if its own settings allow it, so with a template of your own these parameters should match it; otherwise precursors are dropped from the document, or never searched, without a message.
-       ``--max-pr-charge 3`` was added in December 2026 for this reason. ``--met-excision`` is deliberately not included.
+       ``--met-excision`` is deliberately not given by default: Skyline cannot make those peptides. It may be written here.
        See :doc:`diann_design`.
 
 
@@ -421,16 +424,14 @@ The options that have a parameter below may not be repeated in ``osprey.search_p
    * - Parameter Name
      - Description
    * - ``osprey.library_params``
-     - The options of library prediction, used only when Osprey predicts the library. Default: ``'--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3'``
+     - Further options for library prediction, used only when Osprey predicts the library. Default: ``null`` (none).
 
-       That is trypsin, one missed cleavage, peptides of 8 to 30 residues, precursor charges 2 and 3.
-       The defaults match the default Skyline template, which keeps a library precursor only if its own settings allow it; with a template of your own, set these to match it.
-       Osprey's own defaults differ (two missed cleavages, 7 to 35 residues).
+       The options that say which peptides to predict (``--enzyme``, ``--miss-c``, ``--min-length``, ``--max-length``, ``--min-pep-charge``, ``--max-pep-charge``) may not be given here: the workflow writes them from the ``digestion.*`` and ``precursors.*`` parameters, before this string, and stops at startup when it finds one in it (:doc:`digestion`). Until December 2026 they were the default of this parameter.
        The modification options (``--fix-mod``, ``--var-mod``, ``--max-var``) may not be given here: the workflow writes them from the ``modifications.*`` parameters, after this string, and stops at startup when it finds one in it. Until December 2026 the default held ``--fix-mod 1 --var-mod 0``.
        Osprey predicts for an instrument and a collision energy, by default an Eclipse at NCE 27. Name a training file to have it read both from your data, which is the recommended way (see ``carafe.spectra_file`` and :doc:`osprey`).
        Without training files, set them here with ``--ms-instrument`` and ``--nce``; the workflow prints a warning when either is left at the default.
        With training files neither should be given here: a given ``--ms-instrument`` would be used in place of theirs, and a given ``--nce`` would be used for the final library only if the files record no normalized collision energy.
-       Only prediction options may be given here (digestion, charges, m/z range, instrument and the other options of Osprey's "Library Digest" and "Library Prediction" help sections, the modification options excepted); ``docker run --rm quay.io/protio/osprey:26.1.2.361 osprey --help`` lists them, with the numbers of the enzymes.
+       Only prediction options may be given here (m/z range, instrument, fragments and the other options of Osprey's "Library Digest" and "Library Prediction" help sections, the ones named above excepted); ``docker run --rm quay.io/protio/osprey:26.1.2.361 osprey --help`` lists them.
    * - ``osprey.training_params``
      - The options of tuning the prediction models on the training files, which ``carafe.spectra_file`` or ``carafe.spectra_dir`` names. Not used without training files. Default: ``'--cor 0.8 --n-ion-min 2 --c-ion-min 2 --valid'``
 
@@ -469,9 +470,9 @@ The options that have a parameter below may not be repeated in ``osprey.search_p
    * - Parameter Name
      - Description
    * - ``encyclopedia.chromatogram.params``
-     - If you are generating a chromatogram library for quantification, this is the command line options passed to EncyclopeDIA during the chromatogram generation step. Default: ``'-enableAdvancedOptions -v2scoring'`` If you do not wish to pass any options to EncyclopeDIA, this must be set to ``''``.
+     - If you are generating a chromatogram library for quantification, this is the command line options passed to EncyclopeDIA during the chromatogram generation step. Default: ``'-enableAdvancedOptions -v2scoring'``. For no options set it to ``''`` or ``null``. ``-enzyme`` may not be given here: the workflow writes it from ``digestion.enzyme`` (:doc:`digestion`).
    * - ``encyclopedia.quant.params``
-     - The command line options passed to EncyclopeDIA during the quantification step. Default: ``'-enableAdvancedOptions -v2scoring'`` If you do not wish to pass any options to EncyclopeDIA, this must be set to ``''``.
+     - The command line options passed to EncyclopeDIA during the quantification step. Default: ``'-enableAdvancedOptions -v2scoring'``. The same applies.
    * - ``encyclopedia.save_output``
      - EncyclopeDIA generates many intermediate files that are subsequently processed by the workflow to generate the final results. These intermediate files may be large. If set to ``true``, all intermediate files are saved in your ``results`` directory; if ``false``, only ``stdout``/``stderr`` logs are saved (the final ``.elib`` is always saved regardless). Default: ``true``.
    * - ``cascadia.use_gpu``
@@ -509,6 +510,7 @@ Cascadia has additional behavioral constraints worth knowing:
        pre-made Skyline template file suitable for EncyclopeDIA or DIA-NN will be used. Specify a file
        location here to use your own template. Note: The filenames in the .zip file must match
        the name of the zip file, itself. E.g., ``my-skyline-template.zip`` must contain ``my-skyline-template.sky``.
+       The enzyme, missed cleavages and charges of the template must be those of ``digestion.*`` and ``precursors.*``, or the run stops before it starts any step (:doc:`digestion`).
        The modifications of ``modifications.fixed`` and ``modifications.variable`` are added to those of the template;
        a template that already has one of them under another name stops the run in the step that makes the document. See :doc:`modifications`.
    * - ``skyline.group_proteins``

@@ -99,7 +99,7 @@ Osprey searches a spectral library. Where it comes from:
   target itself. Osprey does not read EncyclopeDIA libraries (``.dlib``, ``.elib``) or DIA-NN
   ``.speclib`` files, and the run stops at startup if it is given one.
 
-With a library of yours, ``osprey.library_params`` plays no part.
+With a library of yours, ``osprey.library_params`` plays no part, and ``digestion.*`` and ``precursors.*`` tell Skyline only (:doc:`digestion`).
 
 **A library without decoys gives too many false matches.** Osprey then makes the decoys itself,
 by reversing the peptides and copying the retention times of the targets. *Measured* on the three
@@ -307,15 +307,18 @@ as 1 to 2% too.
 Prediction settings match the Skyline template
 ==============================================
 
-**What the workflow does.** The default ``osprey.library_params`` is::
+**What the workflow does.** It writes the options that say which peptides Osprey predicts from the
+``digestion.*`` and ``precursors.*`` parameters (:doc:`digestion`), and gives Skyline the same enzyme, missed cleavages and
+charges. With the defaults Osprey is given::
 
     --enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3
 
 That is trypsin, one missed cleavage, peptides of 8 to 30 residues, precursor charges 2 and 3.
-Osprey's own defaults differ: two missed cleavages and 7 to 35 residues.
+Osprey's own defaults differ: two missed cleavages and 7 to 35 residues. ``osprey.library_params`` comes after these options. It is
+empty by default, and one of these options in it stops the run at startup.
 
-The modifications are not part of this string. The workflow writes Osprey's ``--fix-mod``,
-``--var-mod`` and ``--max-var`` after it, from ``modifications.fixed``, ``modifications.variable``
+The modifications are written in the same way: Osprey's ``--fix-mod``,
+``--var-mod`` and ``--max-var`` come last, from ``modifications.fixed``, ``modifications.variable``
 and ``modifications.max_variable`` (:doc:`modifications`): with the defaults,
 ``--fix-mod 1 --var-mod 0 --max-var 1``, which is carbamidomethylated cysteine and no variable
 modification. All three are always written, because Osprey's own defaults are
@@ -325,18 +328,15 @@ held ``--fix-mod 1 --var-mod 0`` itself; a configuration that still has a modifi
 in ``osprey.library_params`` stops at startup.
 
 **Why.** Skyline keeps a precursor of the library only if the settings of the Skyline document
-allow it. The defaults match the default Skyline template (trypsin, one missed cleavage,
-carbamidomethylated cysteine, no variable modification, charges 2 and 3) and the length range of
-DIA-NN's default prediction (``diann.fasta_digest_params``). A precursor that is predicted
+allow it. A precursor that is predicted
 beyond those settings is searched, takes time and memory, and is then dropped from the document
-without a message. They also keep the library smaller: Osprey's defaults predicted 4.1 million
+without a message. The defaults also keep the library smaller than Osprey's own would: Osprey's defaults predicted 4.1 million
 precursors for the FASTA of these tests, the workflow's 1.2 million (targets and decoys).
 
 **What it means for you.**
 
-* With a Skyline template of your own (``skyline.template_file``), set ``osprey.library_params``
-  to match its digestion and charges. The enzymes are given by number;
-  ``docker run --rm quay.io/protio/osprey:26.1.2.361 osprey --help`` lists them.
+* For another enzyme, more missed cleavages or other charges set the ``digestion.*`` and ``precursors.*`` parameters. A
+  Skyline template of your own (``skyline.template_file``) must agree with them, or the run stops.
 * Modifications are set with the ``modifications.*`` parameters, for Osprey and Skyline
   together. Osprey can predict a library with carbamidomethylated cysteine, oxidized methionine,
   phosphorylation of S, T and Y, GlyGly on lysine, deamidated N and Q, acetylation of the
@@ -472,7 +472,7 @@ predicted library, the tuned models and the logs of the tuning, prediction and s
 is large: 1.65 GB for the FASTA of these tests.
 
 The predicted library can be given back to the workflow as ``spectral_library`` to skip
-prediction in a later run with the same FASTA and ``osprey.library_params``. It holds Osprey's
+prediction in a later run with the same FASTA, ``digestion.*``, ``precursors.*``, ``modifications.*`` and ``osprey.library_params``. It holds Osprey's
 decoys beside the targets, and Osprey refuses a library with decoys unless it is told about
 them, so add ``--decoys-in-library`` to ``osprey.search_params`` then. Searched that way, the
 library of the Astral test below gave exactly the same result as in the run that predicted it.
@@ -576,7 +576,7 @@ compared: other work was running beside it.
 *Measured* on 2026-12-13, on one machine with 64 cores, with four HeLa runs from an Orbitrap
 Astral (6.3 GB ``.raw`` files, 2 m/z windows, 20 minute gradient; PRIDE PXD056793) read
 directly (``use_vendor_raw``), and the human Swiss-Prot FASTA (20,429 proteins) with the
-default ``osprey.library_params``:
+default settings:
 
 * prediction: 4,488,454 precursors (targets and decoys; a 6.4 GB library) in 16.6 minutes with
   16 CPUs, peak 21.4 GB. With 8 CPUs and a 12 GB cap it took 21 minutes and peaked at 10 GB.

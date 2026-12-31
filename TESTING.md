@@ -93,6 +93,7 @@ passed. They are described in [section 6](#6-real-runs).
 | `CARAFE`, `CARAFE_DIANN_SEARCH` (shown in logs as `carafe:DIANN_SEARCH`) | `local + carafe` for the CPU image; `+ carafe-gpu` for the GPU image and the container's GPU options (minutes instead of 20 to 30, so use it when the machine has a GPU and the change is not about the CPU image); `+ carafe-gpu + skip-skyline + apptainer` for the Apptainer options. See [Carafe and GPUs](#carafe-and-gpus) |
 | `SKYLINE_ADD_LIB`, `SKYLINE_IMPORT_MS_FILE`, `SKYLINE_MERGE_RESULTS`, `SKYLINE_RUN_REPORTS` | `local` |
 | The modification options of any step (`modifications.fixed`, `modifications.variable`, `modifications.max_variable`, `diann.site_scoring`; `modules/modifications.nf`) | Run the default scenario of the branch as well, which must match the commit before: the options of a default run are the same as before, written by the workflow. (A default Carafe run is the exception by design: its library lost its oxidized methionine, audit item R82.) Then, by what the change reaches: **Skyline** (`SKYLINE_ADD_LIB`): `modification-probe + modification-probe-all`, a minute, and the quantity table lists the modified peptides that reached the document. **DIA-NN prediction and search**: `phospho + modifications-oxphos`, once as it is and once `+ diann-2.3.0` (site scoring; `+ no-site-scoring` for the other half). **Carafe**: `phospho + carafe-phospho + carafe-gpu + modifications-oxphos-1`. **Osprey**: `phospho + osprey + carafe-gpu + modifications-oxphos-1`. A modification other than these two: a config of your own on `local`, with a small FASTA. The stub configs `test-modifications-*.config` check which options reach which command, not what the programs do with them. See [Modifications](#modifications) |
+| The options for the peptides to look for (`digestion.*`, `precursors.*`; `modules/digestion.nf`) | Any change to the translators: [the digest test](#the-digest-test), 15 minutes. Then the default scenario of each branch it reaches, which must match the commit before (a predicting Osprey run does not repeat itself: [see below](#peptides-and-charges)), and one run with other settings, which `check-digestion.py` must pass |
 | `SKYLINE_EXPORT_QUANT_REPORT`, `WRITE_QUANT_TABLES` (the quantity tables) | Every scenario that makes a document; `local no-search` is the quickest. `local-batches no-search` gives the second step two reports |
 | The options `SKYLINE_MERGE_RESULTS` gives Skyline for associating peptides with proteins or genes (`skyline.group_by_gene`, `skyline.protein_parsimony`, `skyline.group_proteins`) | `local + no-search + group-by-gene` for the gene option on its own; add `qc-report` to see that the QC step reads the document it is given. For any other combination, set the three parameters in a config of your own on top of `local + no-search` and keep `skyline.fasta` from `group-by-gene.config`: only that FASTA has proteins that share a gene name. The stub configs `test-skyline-group-by-gene.config` and `test-skyline-protein-association.config` check which options reach the command, not what Skyline does with them |
 | `SKYLINE_ANNOTATE_DOCUMENT`, `ANNOTATION_TSV_TO_CSV` | `local + metadata`, or `pdc` |
@@ -517,6 +518,7 @@ Everything for real runs is in `test-resources/real-runs/`:
 | `run-case.sh` | runs one case in a "lane" and files its results |
 | `summarize-run.sh` | reduces a run to small text files (called by `run-case.sh`) |
 | `compare-runs.sh` | compares two summaries |
+| `check-digestion.py` | checks a finished run, precursor by precursor, against its enzyme, missed cleavages, lengths and charges ([Peptides and charges](#peptides-and-charges)) |
 | `modified-precursors.py` | counts the modified precursors of a run in the library handed to Skyline and in the document, or compares two runs by their precursors ([Modifications](#modifications)). It finds the library of a DIA-NN, Osprey or Cascadia run; for an EncyclopeDIA run or one without a search it reads the document only |
 
 ### The test cache
@@ -1208,6 +1210,23 @@ What each program lists for the 128 proteins of `digest.fasta` must be exactly t
 cleavage rules. The one exception is what Osprey leaves out for a reason that is checked: too few predicted fragments, or no
 acceptable decoy. Run it after any change to `modules/digestion.nf` and for every new image of one of these programs. No run of
 the workflow is made and no search. The script's header says more; the results are in `$NFDIA_TEST_HOME/digest-test`.
+
+#### Peptides and charges
+
+```bash
+test-resources/real-runs/run-case.sh a my-z24 . local my-settings.config       # precursors.max_charge = 4, for example
+test-resources/real-runs/check-digestion.py my-z24
+```
+
+It reads the settings from the run's `nextflow_run_details.txt` and makes the peptides they allow with the reference digest of the digest test. Then:
+the predicted library holds nothing else, and nothing is missing from it without a reason that is checked; every precursor in the library that went
+to Skyline is in the document; the document holds nothing that the settings do not allow; the quantity table has the precursors of the
+document. It needs the run's work directory for a Carafe or an Osprey library (Osprey's is predicted once more, which takes as long as the
+first time). For a run without a search give the library: `--library <file>.blib`. A default DIA-NN case takes under a minute.
+
+**Osprey does not repeat its scoring**, so two runs of `local osprey` can differ although nothing changed (one scoring step run ten times gave
+three results, 2026-12-31). To show that a change did not touch Osprey, do not compare two runs: run the commit before, then the change in the same lane.
+Every Osprey task must be `CACHED` in `tasks.txt`, and `compare-runs.sh` must say `MATCH`.
 
 #### Steps that a cache hides
 

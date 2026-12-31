@@ -218,8 +218,7 @@ Setting the three parameters avoids all of this.
   parameters.
 * *Resuming a run started with an earlier version of the workflow.* The tolerance flags are
   new on every DIA-NN command, so a resumed run repeats every DIA-NN search step. Library
-  prediction is repeated as well, unless your configuration sets ``diann.fasta_digest_params``
-  itself: its default changed at the same time (see `The default digest: charge 2 and 3, and
+  prediction is repeated as well: its default options changed at the same time (see `The default digest: charge 2 and 3, and
   no methionine excision`_). *Our measurement* (three files, DIA-NN 1.8.1, default digest): a
   run made with the earlier version and resumed with this one repeated library prediction and
   every DIA-NN, BlibBuild and Skyline step. Only the converted mzML files, which are kept in
@@ -685,9 +684,11 @@ The default digest: charge 2 and 3, and no methionine excision
 ===============================================================
 
 **What the workflow does.** When DIA-NN predicts the starting library from the FASTA, the
-default ``diann.fasta_digest_params`` now limits precursors to charges 2 and 3
-(``--max-pr-charge 3``). It does not ask for N-terminal methionine excision
-(``--met-excision``).
+defaults limit precursors to charges 2 and 3
+(``--max-pr-charge 3``). They do not ask for N-terminal methionine excision
+(``--met-excision``). The charges, the enzyme, the missed cleavages and the lengths are set with the ``digestion.*`` and ``precursors.*``
+parameters, for DIA-NN, the other programs and Skyline together (:doc:`digestion`); until December 2026 they
+were options in ``diann.fasta_digest_params``.
 
 **Why charge 3.** This one is **ours**. The default Skyline template accepts precursor charges 2
 and 3 only, and Skyline keeps a library precursor only if its own settings allow it. Without the
@@ -712,27 +713,21 @@ enhancements.
 
 **What it means for you.**
 
-* The defaults assume the default Skyline template: precursor charges 2 and 3, peptide length 8
-  to 40, one missed cleavage. **If you use a template of your own with other settings, change**
-  ``diann.fasta_digest_params`` **to match**, or precursors will be dropped from the document
-  (or never searched) without a message.
+* For charge 4 set ``precursors.max_charge = 4``: DIA-NN then predicts it and Skyline takes it.
+* A Skyline template of your own must have the same enzyme, missed cleavages and charges as the parameters, or the run stops before it starts any step.
 * If you want methionine-excised peptides in DIA-NN's own report, add ``--met-excision`` to
   ``diann.fasta_digest_params``. They will not reach the Skyline document.
-* **With a Carafe library the charge limit does not apply.** These parameters shape only the
-  library DIA-NN predicts. Carafe's own defaults still produce charge-4 precursors (600 of the
+* **The charge limit holds for a Carafe library too.** Until December 2026 it did not: Carafe's own defaults produced charge-4 precursors (600 of the
   13,362 precursors of the final library in *our* one test, three files on DIA-NN 2.3.0), and
-  the default Skyline template drops them as before.
-* **A configuration made with the configuration builder keeps the old digest string.** The
-  builder writes ``diann.fasta_digest_params`` into every DIA-NN configuration, so an existing
-  file pins the value it was made with, and loading it into the new builder keeps it. To get
-  the new default, add ``--max-pr-charge 3`` to that line yourself, or delete the line.
+  the default Skyline template dropped them.
+* **A configuration made with the configuration builder before that has the old digest string**, and stops at startup.
+  Make it again (:doc:`digestion`).
 * **The modification options are not part of this string any more** (December 2026). The
   default used to hold ``--unimod4`` (carbamidomethylated cysteine); the workflow now writes
   that option, and the options for variable modifications, itself, from the ``modifications.*``
   parameters (:doc:`modifications`). A ``diann.fasta_digest_params`` that holds a modification
   option stops the run at startup, with a message that names the option. That is the case for
-  every DIA-NN configuration made with the configuration builder before this change: delete
-  ``--unimod4`` from that line, or delete the line. A string that was written without
+  every DIA-NN configuration made with the configuration builder before this change. A string that was written without
   ``--unimod4`` is given it now: for samples that are not alkylated, set
   ``modifications.fixed = []``.
 * Resuming a run that was started before this change repeats library prediction and everything

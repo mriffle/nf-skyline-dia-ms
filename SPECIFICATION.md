@@ -60,9 +60,10 @@ The implementation standardizes:
 
 - `modules/`
   Individual process wrappers for DIA-NN, EncyclopeDIA, Osprey, Skyline, msconvert, Panorama,
-  PDC, Cascadia, Carafe, the quantity tables, QC tooling, and file statistics. Two files hold
-  functions and no process: `modules/utils.nf`, and `modules/modifications.nf`, the table of
-  modifications and everything derived from it (see "Modifications").
+  PDC, Cascadia, Carafe, the quantity tables, QC tooling, and file statistics. Three files hold
+  functions and no process: `modules/utils.nf`; `modules/modifications.nf`, the table of
+  modifications and everything derived from it (see "Modifications"); and `modules/digestion.nf`, the same for the enzyme, the
+  missed cleavages, the peptide length and the precursor charges (see "Peptides and charges").
 
 - `conf/`
   Base resource labels and output-directory configuration.
@@ -126,8 +127,11 @@ The implementation standardizes:
   below), for a `modifications.fixed` that is null, and for one of the three Carafe
   modification parameters that were removed in 2026-12. See "Modifications". It runs before
   the engine checks below, so a modification option in `osprey.library_params` gets the
-  message that names the modification parameters. The config GUI has none of these rules yet
-  (2026-12-23)
+  message that names the modification parameters
+- checks `digestion.*` and `precursors.*` and logs what each program will be given for them (`check_digestion()`). Their options in
+  an option string are refused by the same function as the modification options, `check_shared_options_in_strings()`; a Skyline
+  template of the user's is compared with them where it is resolved (section 7). See "Peptides and charges". The config GUI has none of these rules yet
+  (2026-12-31)
 - rejects, for DIA-NN searches (`search_engine` is `diann`, not `msconvert_only`), a
   `diann.search_params` that holds a DIA-NN flag the workflow manages
   (`check_diann_search_params` in `main.nf`). The three tolerance flags (`--mass-acc`,
@@ -476,6 +480,9 @@ Current behavior:
 - Panorama Public is not implemented for these auxiliary inputs
 - if no Skyline template is provided, the default template is fetched from the GitHub raw URL
   in `params.default_skyline_template_file`
+- a Skyline template of the user's is compared with `digestion.*` and `precursors.*` here (`check_template_digestion()`): while the workflow is
+  being built when it is local or a URL, so before any task starts, and in a `map` on the download task when it is on Panorama and
+  needs a login
 
 Important implementation quirks:
 
@@ -620,6 +627,8 @@ Carafe's modifications:
   default, oxidized methionine (audit item R82)
 - `CARAFE_DIANN_SEARCH` stops when DIA-NN identified no precursor in the training files
   (audit item R83)
+- the peptides and charges to predict come from `digestion.*` and `precursors.*`, before `carafe.cli_options`, and the library of the
+  training search is predicted for the same ones; see "Peptides and charges"
 
 Carafe's image and device (`modules/carafe.nf`):
 
@@ -736,6 +745,8 @@ Behavior:
 - otherwise converts a `.blib` to `.dlib` when needed
 - if narrow-window data exists, searches narrow mzMLs and builds a chromatogram `.elib`
 - runs wide-window quantification using the chosen library
+- gives each per-file search the user's option string and, when `digestion.enzyme` needs one, `-enzyme`; a null string is an empty one
+  (until 2026-12-31 it stopped the run: `A process input channel evaluates to null`, which `resources/pipeline.config` ran into)
 - emits:
   - the final combined `.elib`
   - peptide quant output
@@ -975,16 +986,14 @@ comment at the place each is made in the source says the same in a few lines.
   again, which is what makes DIA-NN 2 score sites. `--monitor-mod` is never written. See
   "Modifications" and `docs/source/diann_design.rst`, "Modifications: which DIA-NN step is
   told, and site scoring"
-- **`--max-pr-charge 3` in the default `diann.fasta_digest_params`, and no
+- **Charge 3 as the highest by default (`precursors.max_charge`), and no
   `--met-excision`.** Ours: the default Skyline template takes charges 2 and 3 only, so
   charge-4 precursors were predicted, searched and then dropped (2,315 of 53,843 on six
   files, exactly the difference between the `.blib` and the document). `--met-excision` is
   what DIA-NN's README recommends for protein databases, but Skyline's FASTA digest cannot
-  produce those peptides, so they would be dropped the same way. The defaults assume the
-  default template; a comment beside the default in `nextflow.config` says so. The
-  `DIANN_BUILD_LIB` script text is unchanged; its input string changes, so a resumed run
-  repeats prediction and everything after it, Carafe's library, search and training
-  included (`workflows/carafe.nf` passes the same digest string).
+  produce those peptides, so they would be dropped the same way. The digest options are written by the workflow
+  (`diann_library_options()` in `modules/digestion.nf`), and `diann.fasta_digest_params` is empty by default; with the default parameters
+  `DIANN_BUILD_LIB` is given the string it was given before, character for character.
 - **`CARAFE_DIANN_SEARCH` is never calibrated.** It is one job, so its files already share
   one value. It gets the wide-window flags only when the user set all three, appended to its
   parameter string in `workflows/carafe.nf`; its script is untouched.
@@ -1178,7 +1187,8 @@ Startup checks (`check_osprey_params()`, called from `main.nf` when `search_engi
   input, output or step option or one the workflow passes itself (`-i`, `-l`, `-o`,
   `--fasta`, `--task`, `--threads`, `--output-dir`, `--cache-dir`, `--parallel-files*`,
   `--spectra-cache`, `--demux` and the rest of the list in the
-  function), a library-prediction option (the message says to move it to
+  function), an option that says which peptides to predict (the message names the `digestion.*` or `precursors.*` parameter), another
+  library-prediction option (the message says to move it to
   `osprey.library_params`) or a tuning option (to `osprey.training_params`)
 - an option that is in none of the lists, a word that belongs to no option and an option without
   its value stop the run too (`check_osprey_option_syntax()`): Osprey would stop at the first
@@ -1455,15 +1465,12 @@ Design decisions and their reasons:
   0 --max-var 1` with the defaults; see "Modifications"), for the three prediction steps, and
   are refused in all three option strings. Until 2026-12 the default of `osprey.library_params`
   held `--fix-mod 1 --var-mod 0` itself
-- **The default `osprey.library_params` matches the default Skyline template** (trypsin, one
-  missed cleavage, charges 2 and 3; with the default modifications, carbamidomethyl C and no
-  variable modification) and the
-  length range of `diann.fasta_digest_params` (8 to 30), for the reason given for the DIA-NN
-  digest: a precursor the template does not allow is searched and then dropped from the
-  document. Osprey's own defaults (two missed cleavages, 7 to 35, oxidized M) predicted
+- **What is predicted is what Skyline takes.** The digest and charge options are written from `digestion.*` and `precursors.*`, before
+  `osprey.library_params`, which is empty by default and may not hold one: a precursor the document does not allow is searched and then
+  dropped from it. Osprey's own defaults (two missed cleavages, 7 to 35, oxidized M) predicted
   4,121,980 precursors for `human_sp_q4.fasta`; the workflow's predict 1,163,900 (targets and
-  decoys). The instrument is left at Osprey's default (Eclipse, NCE 27); a comment beside the
-  default in `nextflow.config` says to add `--ms-instrument` and `--nce`
+  decoys). The instrument is left at Osprey's default (Eclipse, NCE 27); a comment beside
+  `osprey.library_params` in `nextflow.config` says to add `--ms-instrument` and `--nce`
 - **The search parameters' defaults are Osprey's own.** `osprey.resolution = 'auto'`: each
   per-file step measures its own file, and the FDR steps read the resolution "from the search
   settings recorded in" a run's scores file (their logs, 2026-12-13)
@@ -1611,6 +1618,64 @@ PXD056793, 6.3 GB each, 2 m/z windows, 20 min gradient; `use_vendor_raw`; `human
   as `spectral_library` with `--decoys-in-library`, wrote the same 139,383 spectra with 557,203
   peaks
 
+## Peptides and charges
+
+Implemented in `modules/digestion.nf` (functions, no process), called from `main.nf`, `subworkflows/diann/main.nf`, `workflows/carafe.nf`,
+`subworkflows/osprey/main.nf`, `subworkflows/encyclopedia/encyclopedia_search.nf`, `subworkflows/skyline_import.nf` and
+`subworkflows/get_input_files.nf`. It includes from `modules/modifications.nf`, never the other way round: two modules that include each
+other end in a `StackOverflowError`. The user-facing description is `docs/source/digestion.rst`; the plan, with what each program really
+does and why the values and limits are what they are, is `DIGESTION-PLAN.md`; the principle is `CENTRAL-SETTINGS.md`; the evidence is in
+`$NFDIA_TEST_HOME/central-settings-dev/`.
+
+Six parameters: `digestion.enzyme`, `digestion.missed_cleavages`, `digestion.min_length`, `digestion.max_length`, `precursors.min_charge`,
+`precursors.max_charge`. The schema holds the names of the enzymes and the limits (0 to 5 missed cleavages, 7 to 50 residues, charge 1 to 4),
+which are what every program and DIA-NN version can do.
+
+**One table.** `enzyme_table()` has a row per enzyme: its rule and each program's spelling. Translate by the rule and never by the name:
+Skyline's `GluC` cuts after D and E, and the enzyme that Carafe and Osprey call Glu-C is its `Staph protease`. To add an enzyme, add a row, its
+rule in `test-resources/real-runs/digest-test/reference.py`, its name in the schema and the docs, and run the digest test.
+
+**What each part is given**, by what makes the library (`modification_library_source()`):
+
+| Part | Given |
+|---|---|
+| `DIANN_BUILD_LIB`, also for Carafe's training search | `diann_library_options()`: the digestion options, `diann.fasta_digest_params`, the modification options |
+| `CARAFE` | `carafe_library_options()`: the digestion options, then `carafe.cli_options` (of an option given twice Carafe uses the first) |
+| Osprey's three prediction steps | `osprey_library_options()`: the digestion options, `osprey.library_params`, the modification options |
+| `ENCYCLOPEDIA_SEARCH_FILE` | `encyclopedia_search_options()`: the user's string, then `-enzyme` for an enzyme that is not trypsin and that EncyclopeDIA has under the same rule |
+| `SKYLINE_ADD_LIB`, default template | `skyline_digestion_settings()`: enzyme, missed cleavages and charges. Not the lengths, which Skyline ignores when a library picks the peptides; they would only add an entry to the audit log |
+| `SKYLINE_ADD_LIB`, a template of the user's | nothing: the template was compared |
+| DIA-NN's and Osprey's search steps, `ENCYCLOPEDIA_CREATE_ELIB`, the conversions, Cascadia | nothing. **Never give Cascadia `-c`**: `fix_scan_numbers.py` divides by the three charges it tries, and its peptides would get the wrong spectra |
+
+DIA-NN's `--cut` value is in single quotes, because `*` is the shell's wildcard; the quotes are left out of the run details, which are written
+through single quotes.
+
+**Startup.** `check_digestion()` runs after `check_modifications()`, not in `msconvert_only` mode. It stops the run for a null (nf-schema lets one
+through) and for a lowest value above its highest, all in one message; logs what each program is given (`digestion_report()`) and returns those
+lines for the run details; and warns when a length that is not the default has no effect (a library of the user's, Cascadia) and when an option
+string asks for first-methionine removal while a document will be made. The same options in an option string are refused by
+`check_shared_options_in_strings()` in `modules/modifications.nf`, for `diann.fasta_digest_params`, `diann.search_params`, `carafe.cli_options`,
+`osprey.library_params` and both EncyclopeDIA strings; `check_osprey_params()` refuses them in Osprey's two others. Old configurations are not
+converted (maintainer, 2026-12-30): the message names the parameters and works out no values, because an option string replaced the whole
+default, and what it left out came from the program's own defaults.
+
+**A template of the user's.** `check_template_digestion()` reads the block `<settings_summary>` of the `.sky` file and compares the enzyme by its
+rule, the missed cleavages, the charges, and the lengths when the template applies them (peptides picked by `filter` or `both`). A difference
+stops the run with the lines that make the two agree. What no value of the parameters expresses (semi-specific, another enzyme, ragged ends
+excluded, charges with a gap or above 4, ...) is used as it is with a warning when the library is the user's, and stops the run otherwise. A file that
+cannot be read gives a warning. It is a function and not a process, because on the `standard` profile, which runs one task at a time, a process
+would wait its turn behind the conversions. It is written without loops and without `finally`, which Nextflow 26.04 does not compile.
+
+**Copies to keep the same**, all compared by `test-resources/check-defaults.py`: the defaults (`nextflow.config`, the schema,
+`resources/pipeline.config`, the docs, the default Skyline template, and the two lengths in `default_peptide_lengths()`), the limits
+(schema, `digestion_limits()`) and the names of the enzymes. A running workflow does not know which of its values are defaults, which is why the
+lengths are there twice.
+
+**Tests**: `test-resources/real-runs/digest-test/` (every program makes exactly the peptides of the reference digest; after any change to
+`modules/digestion.nf` and for every new image), `test-resources/check-template-digestion.py`, the stub configs `test-digestion-*`,
+`test-template-*`, `test-example-config` and the `test-modifications-*` configs that set the six parameters, and
+`test-resources/real-runs/check-digestion.py` for finished real runs (TESTING.md).
+
 ## Modifications
 
 Implemented in `modules/modifications.nf` (a file of functions, no process), called from
@@ -1687,8 +1752,7 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   instead. They are no longer in `nextflow.config`, so one that is in `params.carafe` was set
   by the user; nf-schema alone would only warn
 - a modification option in an option string of a program the run has
-  (`check_shared_options_in_strings()`, which also refuses the options that say which peptides to look for, `--cut` and the
-  rest: `digestion_option_parameters()`; `DIGESTION-PLAN.md`): `--unimod4`, `--fixed-mod`, `--var-mod`,
+  (`check_shared_options_in_strings()`, which also refuses the options of "Peptides and charges"): `--unimod4`, `--fixed-mod`, `--var-mod`,
   `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`,
   `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`,
   `--mod-no-scoring`, `--mod` in
@@ -1729,7 +1793,7 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   The config GUI writes `diann.fasta_digest_params` into every DIA-NN configuration and
   `carafe.cli_options` into every configuration with Carafe, so every such file made before
   this change holds `--unimod4` or `-fixMod 1` and is stopped here; the message for each of
-  the two says so, and to delete the option. A `diann.fasta_digest_params` that was written
+  the two says so. (Such a file is stopped for its digestion options as well, and the message then says to make the configuration again.) A `diann.fasta_digest_params` that was written
   without `--unimod4` is given it, without a message, unless `modifications.fixed = []`
 - a `modifications.fixed` that is null (`requested_modifications()`): null is "not set" for
   most parameters of the workflow and would be "none" here, so it is refused and the message
@@ -1800,7 +1864,7 @@ The translators return strings, and the processes take them as `val` inputs or a
 option string, so a changed request changes the task hash of exactly the steps it reaches.
 The rows are always taken in the order of the table, whatever the order in the config.
 
-**DIA-NN.** `diann_digest_params_with_modifications()` is what `DIANN_BUILD_LIB` gets:
+**DIA-NN.** `diann_library_options()` (`modules/digestion.nf`) is what `DIANN_BUILD_LIB` gets: the digestion options,
 `diann.fasta_digest_params`, then `--unimod4` (carbamidomethyl C), one
 `--var-mod UniMod:<id>,<mass>,<sites>` per modification, `--var-mods N`, and with `GG@K`
 `--no-cut-after-mod UniMod:121`. The sites of one modification are joined in one option
@@ -2207,6 +2271,7 @@ PDC gene-report behavior:
 - command line
 - the modifications that were asked for and the modification options each program was given
   (the lines `check_modifications()` logs at startup; see "Modifications")
+- the same for the enzyme, the missed cleavages, the peptide length and the charges (`check_digestion()`; see "Peptides and charges")
 - input-file names gathered by `main.nf`
 - parsed tool versions, from every version channel: search engine, Skyline / msconvert,
   DIA-QC, Carafe, and PDC_client

@@ -2,10 +2,10 @@
 
 Written on 2026-12-30 on branch `central-settings` (made from `osprey` at `865ccea`). It is the plan
 for cases 1 to 5 of `CENTRAL-SETTINGS.md`, which go into the same release as Osprey (maintainer,
-2026-12-30). **Steps 2, 3 and 4 of section 8 are done** (2026-12-30 and 31): the parameters reach every program, what cannot be done
-stops the run, and default results have not changed. The user docs, the specification and the audit are step 5. The maintainer accepted the
+2026-12-30). **Steps 2 to 5 of section 8 are done** (2026-12-30 and 31): the parameters reach every program, what cannot be done
+stops the run, default results have not changed, and with other settings every program and the document agree. The review is step 6. The maintainer accepted the
 suggestions of section 4 the same day. It was then checked again, reviewed by an independent reviewer and made simpler;
-[section 10](#10-evidence) ends with what changed. The work goes on at step 5 of section 8.
+[section 10](#10-evidence) ends with what changed. The work goes on at step 6 of section 8.
 
 Contents: [in short](#1-in-short) · [what the programs do](#2-what-the-programs-really-do) ·
 [parameters and defaults](#3-the-parameters-and-their-defaults) · [decisions](#4-decisions-2026-12-30) ·
@@ -514,6 +514,14 @@ The GUI must be ready before the workflow reaches `main`. It needs:
    of the precursors, because Osprey does not repeat its scoring (pwiz #5147): one scoring step of the old run, repeated ten times, gave three
    different results. The old runs resumed with the new code take every Osprey task from the cache and are then a `MATCH` as well.
 5. Layers 5 and 6. Docs, specification, audit.
+   **Done, 2026-12-31** (`central-settings-dev/layer5/` and `layer6/`). Layer 5: 30 runs with a predicted library, and one with a `.blib` and EncyclopeDIA for its option, checked with `check-digestion.py`; in none is there a precursor that the
+   settings do not allow, a missing one without a checked reason, or one that was found and is not in the document. A default Carafe run gives the
+   numbers of section 3 exactly (10,754 found, none lost). Entrapment with Carafe: 1.43% before, 1.18% after, and 1.11% against 1.18% in the
+   same range of peptides (83, 60 and 59 false ones counted, so no difference). Bruker with the defaults: `MATCH`. Layer 6: a template that agrees, one with its
+   enzyme under another name, one that picks by library and filter, a semi-tryptic one with a library of the user's (`MATCH` with the commit before), one on
+   Panorama Public; libraries as `.blib` (with the defaults and with another length a `MATCH` with the commit before), `.dlib`, `.tsv` and `.parquet`,
+   with charge 4 and 7 to 35 residues. Templates of 30 Skyline versions, 2.5 to 25.1, are read as an XML parser of its own reads them. Not run: a template on
+   Panorama that needs a login. One run had to be repeated because GitHub could not be reached (R19); one Skyline import hung and was retried (R111).
 6. Independent review.
 7. The GUI, and its review.
 8. Merge `central-settings` into `osprey`; pull request; CI. Then the release as planned: the Osprey image,
@@ -557,9 +565,9 @@ Source read: Skyline at `bb3c999` (`Enzyme.cs`, `PeptideGroup.cs`, `SrmSettings.
 (`CarafeSharp.Proteome`: `Digester.cs`, `Enzyme.cs`, `EnzymeTable.cs`), EncyclopeDIA 2.12.30, Cascadia
 as in its image, and DIA-NN 1.7.12 for ideas of what to test only.
 
-**Not known yet**: how any of this does on real data from an enzyme other than trypsin; how templates of other
-Skyline versions are written; whether DIA-NN, which with `GG@K` does not cut after a modified lysine
-(`--no-cut-after-mod`), then makes peptides with more missed cleavages than Skyline allows (layer 5 has that case).
+**Not known yet**: how any of this does on real data from an enzyme other than trypsin. Known since layers 5 and 6: templates of other Skyline
+versions are written in the same way; and DIA-NN, which with `GG@K` does not cut after a modified lysine (`--no-cut-after-mod`), counts that
+lysine as a missed cleavage (none of 166,858 GG precursors of a Lys-C library had more than allowed), so Skyline takes them.
 
 **What changed since the plan was accepted** (all on 2026-12-30; the older text is in git, `30bf80a`):
 
