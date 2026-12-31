@@ -115,7 +115,7 @@ compared precursor by precursor, then do the GUI.
 | 3 | Missed cleavages | DIA-NN, Carafe, Osprey, Skyline | they agree (1), kept so by hand | **strong** |
 | 4 | Peptide length | DIA-NN, Carafe, Osprey, Skyline | four settings, three different ranges; nothing is dropped for it | **strong** (stated once), no loss today |
 | 5 | Removal of the first methionine | DIA-NN, Carafe, Osprey; Skyline cannot | Carafe does it, Skyline drops the peptides | **strong**, with a limit |
-| 6 | Precursor m/z range | DIA-NN, Carafe, Osprey, Skyline | a third of Osprey's library cannot be found | good |
+| 6 | Precursor m/z range | DIA-NN, Carafe, Osprey, Skyline | a third of what DIA-NN and untuned Osprey predict cannot be found | **low; measured 2026-12-31, no parameter for now** |
 | 7 | Ion mobility | DIA-NN, Skyline | Skyline ignores it for Bruker data | good; may be a defect |
 | 8 | FDR threshold | DIA-NN, BlibBuild, EncyclopeDIA, Osprey, Carafe | all 1%; changing one does not change the others | good |
 | 9 | Mass tolerance and MS2 resolution | DIA-NN, EncyclopeDIA, Osprey, Carafe, Skyline | agree for Orbitrap data; other instruments need several changes | needs thought |
@@ -240,6 +240,31 @@ Two things follow from the table:
   must **not** be given to it. Only DIA-NN and Osprey would get it.
 - This one saves time. It does not lose anything today.
 
+**Measured on 2026-12-31** (`central-settings-dev/mz-range/`; three Exploris files with windows from m/z 399 to 1001, a quarter of the human
+proteome, default settings, and the range 398 to 1002 given in the option strings):
+
+| | Range not given | 398 to 1002 |
+|---|---|---|
+| DIA-NN, precursors predicted | 581,528 | 399,805 |
+| DIA-NN, prediction (1.8.1, 2.3.0) | 46 s, 45 s | 33 s, 32 s |
+| DIA-NN, search of one file (1.8.1, 2.3.0) | 29 s, 40 s | 27 s, 38 s |
+| DIA-NN 1.8.1, precursors found | 4,543 | the same 4,543 |
+| DIA-NN 2.3.0, precursors found | 4,645 | 4,643 (4,527 in both) |
+| Osprey without training files, whole run (two runs each) | 13.3 and 13.2 min | 10.4 and 10.4 min |
+| Osprey, prediction | 5.9 and 5.6 min | 3.8 and 3.8 min |
+| Osprey, precursors found | 7,822 and 7,873 | 8,026 and 8,026 |
+
+- DIA-NN's `--min-pr-mz` and `--max-pr-mz` work in both versions. The range saves DIA-NN only prediction time: its search sets aside what a file did
+  not measure by itself (398,827 precursors "in range" either way). So the first point above, that it costs time in every search step, does not hold for DIA-NN.
+- Osprey without training files gains about a fifth of the run time and finds 2 to 3% more, which is more than its runs differ by themselves.
+  Whether the additional ones are as reliable is not known (no entrapment run was made).
+- Osprey with training files, the recommended way, and Carafe gain nothing: they have the range already.
+
+**Conclusion (maintainer, 2026-12-31): low priority, no parameter for now.** Who runs Osprey without training files can write `--min-pep-mz` and
+`--max-pep-mz` into `osprey.library_params` today. Look at it again if many people run Osprey in that way, or if an entrapment run shows that the
+additional precursors are good. A parameter that the user has to set would be a new way to lose peptides without a message (a range that is too
+narrow), so a solution should read the range from the MS files; the prediction would then have to wait for them.
+
 ### Case 7. Ion mobility
 
 - For Bruker data DIA-NN uses ion mobility and writes it into the library. The default Skyline
@@ -351,7 +376,7 @@ The other cases have no open question that needs an answer now.
    audit ("One set of digest parameters for every program").
 2. **Case 7**: first measure what the missing mobility filter does to the areas in the Bruker run.
 3. **Case 8**, after a test of BlibBuild's `-c`. Closes R33.
-4. **Case 6.**
+4. **Case 6** was measured on 2026-12-31 and is of low priority (no parameter for now).
 5. **Cases 10 to 12** with whichever release breaks configurations anyway.
 6. **Case 9** only when there is low-resolution test data.
 
@@ -386,8 +411,7 @@ from Osprey's log of a tuned run on the same files; ion mobility from the librar
 of `bruker-pdc-230`; Cascadia from `ptm-dev/cascadia/README.md`.
 
 **Not checked**: real data from another enzyme than trypsin; the effect of the mobility filter on the
-areas; BlibBuild's `-c`; whether DIA-NN's `--max-pr-mz` works as expected (the option is in both
-binaries, 1.8.1 and 2.3.0); how good predictions are for charge 4 or for other enzymes. (The digests of the other enzymes were
+areas; BlibBuild's `-c`; how good predictions are for charge 4 or for other enzymes. (The digests of the other enzymes were
 checked on 2026-12-30.)
 
 **Found on the way, not fixed**
