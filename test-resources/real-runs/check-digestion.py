@@ -10,11 +10,13 @@ nextflow_run_details.txt; the peptides they allow come from the reference digest
 
   1. predicted library: nothing in it that the settings do not allow, and nothing missing without a reason that is checked.
      DIA-NN: none may be missing. Carafe: a missing one has fewer than two usable fragments in Carafe's own prediction.
-     Osprey: a missing one comes back when the library is predicted again with `--lf-min-n-frag 0`, or its peptide has no
-     acceptable decoy (missing at every charge then too, and no more of them than Osprey's log counts).
+     Osprey: a missing one comes back when the library is predicted again with `--lf-min-n-frag 0`, and it or its decoy then has
+     fewer than two fragments; or its peptide has no acceptable decoy (missing at every charge then too, and no more of them than Osprey's log counts).
   2. everything in the library that was handed to Skyline is in the document.
   3. nothing is in the document that the settings do not allow (the lengths only when the library was predicted).
   4. the quantity table lists the precursors of the document.
+
+The documents of a run with batches are taken together: that one of them lacks a precursor is not seen.
 
 A library of the user's (no prediction): checks 2 to 4. With --library FILE (.blib) that file is the library of check 2, for a
 run without a search. In check 2 only what the settings allow can be asked for then; the rest is counted.
@@ -205,11 +207,16 @@ open('few.txt', 'w').write(''.join('%%s\\t%%d\\n' %% x for x in few))
         docker(self.image('osprey_gpu' if '--device gpu' in command else 'osprey'), self.work,
                "ln -s '%s' '%s'; export DOTNET_PROCESSOR_COUNT=16 OMP_NUM_THREADS=16; %s --lf-min-n-frag 0 > log 2>&1"
                % (fasta, self.details['Fasta file'], command))
-        everything = self.osprey_targets(os.path.join(self.work, 'osprey.predicted.blib'))
+        library = os.path.join(self.work, 'osprey.predicted.blib')
+        everything = self.osprey_targets(library)
+        # Coming back is not enough: every precursor that was lost for another reason would come back too
+        few = {(normalized(s), z) for s, z in sqlite3.connect('file:%s?mode=ro' % library, uri=True).execute(
+            'select r.peptideModSeq, r.precursorCharge from RefSpectra r left join DecoyPairs d on d.RefSpectraID = r.id '
+            'where r.numPeaks < 2 or d.PairingID in (select p.PairingID from DecoyPairs p join RefSpectra x on x.id = p.RefSpectraID where x.numPeaks < 2)')}
         with open(os.path.join(self.work, 'log')) as handle:
             counted = re.search(r'([\d,]+) with no acceptable decoy', handle.read())
         counted = int(counted.group(1).replace(',', '')) if counted else 0
-        back = missing & everything
+        back = missing & everything & few
         peptides = {s for s, _ in everything}
         gone = {x for x in missing if x[0] not in peptides}
         no_decoy = len({s for s, _ in gone})

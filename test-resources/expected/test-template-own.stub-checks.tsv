@@ -3,7 +3,7 @@ log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args:
 log-lacks	skyline/add-lib/skyline_add_library.stdout	--pep-digest-enzyme
 log-lacks	skyline/add-lib/skyline_add_library.stdout	--tran-precursor-ion-charges
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: true
-log-contains	nextflow_run_details.txt	Digestion options of Skyline: none (skyline.template_file has its own settings, which are compared with these)
+log-contains	nextflow_run_details.txt	Digestion options of Skyline: none (Skyline uses those of skyline.template_file; a warning in the log says if they differ from the ones above or were not compared)
 run-log-lacks	cannot express
 run-log-lacks	could not be read
 file	skyline/final_documents/final.sky.zip

@@ -627,7 +627,7 @@ is affected in these ways.
   startup.** That includes every DIA-NN configuration made with the configuration builder
   before this change, which writes ``diann.fasta_digest_params`` into the file: make it again (:doc:`digestion`), because that line holds digestion options that stop the run too. It also includes every configuration with Carafe made with
   the builder, for a DIA-NN or an EncyclopeDIA search, because the builder writes
-  ``carafe.cli_options`` into the file as well. The same
+  ``carafe.cli_options`` into the file as well: make that one again too. The same
   goes for a modification option in ``diann.search_params``, where ``--var-mod`` was the way
   to have DIA-NN 2 score sites: that is ``diann.site_scoring`` now, and on by default.
 * **A** ``diann.fasta_digest_params`` **that was written without** ``--unimod4`` **is given

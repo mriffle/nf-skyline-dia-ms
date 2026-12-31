@@ -122,6 +122,7 @@ compared precursor by precursor, then do the GUI.
 | 10 | GPU | `carafe.use_gpu`, `cascadia.use_gpu` | one fact about the machine, two parameters | easy |
 | 11 | Hard links or copies | `vendor_raw_copy`, `skyline.use_hardlinks` | one fact about the storage, two parameters with opposite meaning | easy |
 | 12 | Training files and filters | `carafe.*`, `osprey.training_params` | parameters named for a program that does not run | naming |
+| 13 | Semi-specific digestion | DIA-NN 2.3.0; Skyline | not offered; `--semi` for DIA-NN stops the run, because Skyline would drop 37% (measured) | **good; explore after the release with Osprey** (maintainer, 2026-12-31) |
 
 Cases 1 to 5 belong together: they say which peptides exist. They are the best place to start.
 
@@ -296,6 +297,35 @@ Two things follow from the table:
 - By rule 1 the files would be `library.training_files` or similar. This is only naming, and it
   changes many configurations, so it should wait for a release that breaks them anyway.
 
+### Case 13. Semi-specific digestion
+
+Added on 2026-12-31, when the review of cases 1 to 5 found it. **The maintainer wants it explored after the release that brings Osprey**, as one
+parameter for the whole workflow, not as an option of one program.
+
+- A peptide is semi-specific when only one of its ends was cut by the enzyme. Such peptides come from degradation and from other proteases in the sample.
+- What each part can do:
+
+  | Part | Semi-specific | Known from |
+  |---|---|---|
+  | DIA-NN 2.3.0, prediction | yes, `--semi` | run |
+  | DIA-NN 1.8.1 and 2.2.0, prediction | no: "--semi will have no effect when digesting a FASTA, disabled" | run (reviewer) |
+  | Carafe 2.2.0 | no option for it; `-enzyme 0` is no enzyme at all | help |
+  | Osprey 26.1.2.361 | no option for it; `--enzyme 0` is no enzyme at all | help, source |
+  | Skyline | `--pep-digest-enzyme="Trypsin (semi)"`. No other enzyme has a semi form in SkylineCmd's list; a template can have one | run |
+  | EncyclopeDIA, Cascadia | not looked at | |
+
+- **It works in Skyline**: a library of 8,339 precursors that DIA-NN 2.3.0 found with `--semi`, 3,059 of them semi-specific. Given `Trypsin`
+  Skyline takes 5,280; given `Trypsin (semi)` it takes all 8,339 (`central-settings-dev/skyline-semi/`).
+- Sketch: `digestion.semi = false`. True: DIA-NN 2.3.0 gets `--semi`, Skyline gets `Trypsin (semi)`, a semi-specific template of the user's agrees; any
+  other program that predicts stops the run. With a library of the user's it would only tell Skyline, so it would help every search engine.
+- To find out first:
+  - the size: the digest FASTA (128 proteins) gives 9,148 precursors, and 173,641 with `--semi`. How long does a human proteome take, and is it usable?
+  - the share of false matches with a library that much larger, with an entrapment FASTA;
+  - whether newer DIA-NN versions behave like 2.3.0, and whether Carafe or Osprey can be asked for it upstream;
+  - whether an allowed setting that only some programs can do is wanted. Cases 1 to 5 were limited to what every program can do, on purpose.
+- Until then `--semi` in `diann.fasta_digest_params` stops the run when DIA-NN predicts and a document will be made (`check_digestion()`).
+- The config GUI needs the field, and today's stop.
+
 ## 6. Looked at and not proposed
 
 | Setting | Why not |
@@ -324,6 +354,8 @@ The other cases have no open question that needs an answer now.
 4. **Case 6.**
 5. **Cases 10 to 12** with whichever release breaks configurations anyway.
 6. **Case 9** only when there is low-resolution test data.
+
+**Case 13** is to be explored after the release that brings Osprey (maintainer, 2026-12-31). Its place among cases 6 to 12 is not decided.
 
 ## 9. Evidence, and what was not checked
 

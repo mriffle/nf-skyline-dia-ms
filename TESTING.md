@@ -164,18 +164,18 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 88 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 69 negative
-cases that must fail with a given message (24 of them must print further given lines of
-it as well, four must also *not* print or log a given
+`.github/workflows/push-stub-run.yml` is the suite: 89 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 72 negative
+cases that must fail with a given message (25 of them must print further given lines of
+it as well, seven must also *not* print or log a given
 text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
 warning, and three checks that are scripts (the [resource-caps check](#the-resource-caps-check),
 the [join check](#the-join-check) and the [template comparison](#the-template-comparison)), all on Nextflow 25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test, the
 template-modifications test and the check of the defaults
 (`test-resources/check-defaults.py`: every copy of the defaults that several programs share, `digestion.*`,
 `precursors.*` and `modifications.*`, and of `carafe.cli_options` is the one of `nextflow.config`, and the default Skyline
-template allows what they ask for). That is 330 jobs
-(counted 2026-12-30).
+template allows what they ask for). That is 338 jobs
+(counted 2026-12-31).
 
 Until 2026-12-29 it was 388. Forty cases were merged into others or removed because another case
 covered them: line and branch coverage of the workflow's Groovy code was measured before and
@@ -184,8 +184,8 @@ random, none was caught by the old suite and missed by the new one. Keep it that
 [Adding or changing a stub config](#adding-or-changing-a-stub-config).
 
 **GitHub starts at most 256 jobs from one matrix, and none of them when a matrix has more.**
-The positive job's matrix is every config on every Nextflow version: 176 jobs today, so there
-is room for 40 more configs. On 2026-12-27 it had 324 (108 configs on three versions), the job
+The positive job's matrix is every config on every Nextflow version: 178 jobs today, so there
+is room for 39 more configs. On 2026-12-27 it had 324 (108 configs on three versions), the job
 never started, and the run was marked failed although all 256 jobs that did run had passed
 (pull request 49, the first run of CI on that work, because CI runs only for `main` and for
 pull requests). `run-stub-suite.py` now refuses a matrix that is too large, so it shows
@@ -1227,6 +1227,12 @@ first time). For a run without a search give the library: `--library <file>.blib
 **Osprey does not repeat its scoring**, so two runs of `local osprey` can differ although nothing changed (one scoring step run ten times gave
 three results, 2026-12-31). To show that a change did not touch Osprey, do not compare two runs: run the commit before, then the change in the same lane.
 Every Osprey task must be `CACHED` in `tasks.txt`, and `compare-runs.sh` must say `MATCH`.
+
+**Carafe does repeat itself**: two runs in different lanes, with the same settings, CPUs and memory, gave a byte-identical library
+(whether other CPUs or memory change it was not tried). So a change that should not touch Carafe can be held to a `MATCH`.
+
+With a template that picks its peptides by filter, `check-digestion.py` counts what is longer or shorter than the template allows
+as missing from the document (check 2): it does not read the template. That is right for such a run if every one of them has such a length.
 
 #### Steps that a cache hides
 

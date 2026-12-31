@@ -1,6 +1,6 @@
 # The library of the training search: oxidation and phospho, not GG@K and not Acetyl@K.
 tasks	carafe:DIANN_BUILD_LIB	1
-log-contains	carafe/diann_search/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*' --missed-cleavages 2 --min-pep-len 7 --min-pr-charge 2 --max-pr-charge 4 --max-pep-len 35 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mods 2
+log-contains	carafe/diann_search/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*' --missed-cleavages 2 --min-pep-len 7 --min-pr-charge 2 --max-pr-charge 4 --max-pep-len 35 --semi --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mods 2
 log-lacks	carafe/diann_search/predict_lib_stub.stdout	UniMod:121
 log-lacks	carafe/diann_search/predict_lib_stub.stdout	UniMod:1,
 # DIA-NN 1.8.1: the training search is given no modification option.

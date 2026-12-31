@@ -145,13 +145,14 @@ Which program is given what
 only if its enzyme, missed cleavages and charges allow it, and leaves out the rest without a message. When each program
 had its own setting they did not agree: *measured* (Carafe 2.2.0, DIA-NN 1.8.1, three Exploris files, a quarter of the
 human proteome), 993 of 12,153 precursors that were found with a default Carafe library were not in the Skyline
-document. With these parameters none is missing.
+document. With these parameters none is missing, unless an option string asks for more (the first methionine, below).
 
 The settings are translated by what the enzyme cuts, not by its name. For all nine enzymes and up to the limits above, the peptides and charges
 that DIA-NN, Carafe, Osprey and Skyline make were compared with a digest written from the
 cleavage rules alone. They are the same, with one exception: Osprey leaves out a few precursors for which it can make no usable decoy, or
 of which it predicts fewer than two fragments (3 of 9,141 with the default settings). In a real library Carafe leaves
-out the second kind as well (432 of 399,382).
+out the second kind as well (432 of 399,382). Beside an X, B or Z in the FASTA the programs differ too: Carafe and Osprey take such a letter
+for every residue it can stand for, and may predict a peptide there that Skyline does not make. (There was none in the human FASTA files of our tests.)
 
 **What it means for you.**
 
@@ -194,7 +195,7 @@ is, if its peptides are picked by filter (*Pick peptides matching: Filter*, or *
 Skyline's enzymes, *Exclude potential ragged ends*, charges with a gap (2 and 4), charges above 4, more than 5 missed cleavages.
 
 * With a library of your own they are used as they are, with a warning: you made the library and the template for each other.
-* When a program predicts the library, or with Cascadia, the run stops, because the program cannot be given the same settings.
+* When a program predicts the library, or with Cascadia, the run stops, because the workflow cannot give the program the same settings.
 
 **Why.** To let the parameters win would change your template silently: a Lys-C template would become a trypsin one, because trypsin
 is the default, and nearly every peptide would be lost. To let the template win would mean two places for one setting.
@@ -203,7 +204,7 @@ is the default, and nearly every peptide would be lost. To let the template win 
 
 * If the run stops, decide which of the two is right, and change the other.
 * If the file cannot be read, a warning says that it was not compared, and the run goes on.
-* The other limits of a template are yours: its fewest fragments, or the most peptides per protein, can leave peptides out as before.
+* The other limits of a template are yours: its fewest fragments, the most peptides per protein or *Exclude N-terminal AAs*, for example, can leave peptides out as before.
 
 
 What may not be written into an option string
@@ -236,6 +237,15 @@ message (*measured*, DIA-NN 1.8.1 and 2.3.0).
 it, and you can still ask for it in the program's option string. The peptides are then in the results of the search
 program and not in the Skyline document; a warning says so when a document is made.
 
+**Semi-specific digestion** (peptides of which only one end was cut by the enzyme) is not supported yet for a library that the workflow predicts. DIA-NN 2.3.0
+does it with ``--semi`` (1.8.1 and 2.2.0 ignore the option), but Skyline is given the enzyme as fully specific: *measured*, 3,059 of 8,339 precursors were not in the document. So
+``--semi`` in ``diann.fasta_digest_params`` stops the run when DIA-NN predicts the library and a document will be made. With ``skyline.skip = true`` you can use it. A
+semi-specific library of your own works with a Skyline template that is semi-specific too (above).
+
+**Isoleucine as leucine.** Carafe's ``-I2L`` and Osprey's ``--i2l`` turn every isoleucine (I) into leucine (L) in the library they predict. Skyline looks for the
+sequences of the FASTA: *measured*, it kept 5,302 of 10,017 precursors of a library changed in this way. In ``carafe.cli_options`` and
+``osprey.library_params`` they stop the run when that program predicts the library and a document will be made.
+
 
 Configurations from before December 2026
 ========================================
@@ -248,7 +258,9 @@ These parameters were added in December 2026.
   options that now stop the run. The workflow does not convert them. If you only delete the options, know that every parameter you do not
   set has the default above, whatever the string held.
 * **Results with the defaults are the same as before**, except with a Carafe library. *Measured*: thirteen runs with DIA-NN, Osprey,
-  EncyclopeDIA, Cascadia and no search, each compared with the version before.
+  EncyclopeDIA, Cascadia and no search, each compared with the version before. (Osprey's scoring does not give exactly the same result
+  twice, whatever the version. The three runs in which it predicts the library differed by 0.4 to 1.7% of the precursors for that reason; with
+  the same Osprey results the documents were the same.)
 * **A Carafe library has other peptides than before**, because Carafe's old defaults were the ones that did not agree with Skyline:
 
   .. list-table::
@@ -285,7 +297,8 @@ What this does not do
 * Charges above 4 and peptides of 5 or 6 residues.
 * A list of charges with a gap: the programs that predict take a range.
 * The m/z range of the precursors. Carafe takes it from its training files, and so does Osprey when it has any; DIA-NN
-  and Osprey have defaults of their own.
+  and Osprey have defaults of their own. The default Skyline template takes m/z 50 to 1500, and DIA-NN predicts up to 1800: with isolation windows
+  above 1500, precursors there would be missing from the document (not tested).
 
 
 How the digest was tested

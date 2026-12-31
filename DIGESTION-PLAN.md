@@ -2,10 +2,10 @@
 
 Written on 2026-12-30 on branch `central-settings` (made from `osprey` at `865ccea`). It is the plan
 for cases 1 to 5 of `CENTRAL-SETTINGS.md`, which go into the same release as Osprey (maintainer,
-2026-12-30). **Steps 2 to 5 of section 8 are done** (2026-12-30 and 31): the parameters reach every program, what cannot be done
-stops the run, default results have not changed, and with other settings every program and the document agree. The review is step 6. The maintainer accepted the
+2026-12-30). **Steps 2 to 6 of section 8 are done** (2026-12-30 and 31): the parameters reach every program, what cannot be done
+stops the run, default results have not changed, and with other settings every program and the document agree. The config GUI is step 7. The maintainer accepted the
 suggestions of section 4 the same day. It was then checked again, reviewed by an independent reviewer and made simpler;
-[section 10](#10-evidence) ends with what changed. The work goes on at step 6 of section 8.
+[section 10](#10-evidence) ends with what changed. The work goes on at step 7 of section 8.
 
 Contents: [in short](#1-in-short) · [what the programs do](#2-what-the-programs-really-do) ·
 [parameters and defaults](#3-the-parameters-and-their-defaults) · [decisions](#4-decisions-2026-12-30) ·
@@ -156,8 +156,9 @@ quarter human FASTA, DIA-NN 1.8.1):
 - Making 7 the common default would spare Carafe users that, and would change **every** DIA-NN and
   Osprey run instead (3.6% more precursors here). That is further from today.
 - Whoever wants them sets `digestion.min_length = 7`, once, for every program.
-- Two Carafe runs of the same settings differ by 1 to 2% in themselves (11,160 here, 10,972 on
-  2026-12-22), because of the training.
+- Carafe repeats itself: two separate runs of the common defaults, in different lanes, gave a byte-identical library. (This said
+  that two runs differ by 1 to 2% because of the training. The 11,160 here and the 10,972 of 2026-12-22 are not of the same
+  settings: DIA-NN's search for the training data was given fixed mass accuracies and a scan window there, and other CPUs and memory.)
 
 ### In `resources/pipeline.config`
 
@@ -268,8 +269,10 @@ function (below). `check_digestion()` then lists every problem with the values i
 |---|---|
 | one of the six is null (nf-schema lets a null through) | always. The message says to remove the line, which gives the default |
 | a lowest value above its highest | always |
+| `--semi` in `diann.fasta_digest_params` (added after the review, 2026-12-31) | DIA-NN predicts the library and a document will be made |
+| `-I2L` in `carafe.cli_options`, `--i2l` in `osprey.library_params` (added 2026-12-31): every I becomes L, and Skyline kept 5,302 of 10,017 precursors | that program predicts the library and a document will be made |
 
-Neither depends on the search engine. It is not called in `msconvert_only` mode, as `check_modifications()` is not.
+The first two do not depend on the search engine. It is not called in `msconvert_only` mode, as `check_modifications()` is not.
 Cascadia always tries charges 2 to 4 and peptides of up to 30 residues; asking for more finds no more, and the docs say so.
 
 The strings are `diann.fasta_digest_params`, `diann.search_params`, `carafe.cli_options`,
@@ -470,7 +473,7 @@ the modifications. Then a pull request, so that the whole suite runs on GitHub o
 ### When something does not match
 
 It is explained before anything goes on: by which program, for which precursor, and why. "Close enough" is
-accepted only where a program is known not to repeat itself (Osprey, and Carafe's training), and then the
+accepted only where a program is known not to repeat itself (Osprey; Carafe does repeat itself), and then the
 variation is measured with two runs of the same code.
 
 ## 7. The config GUI
@@ -481,7 +484,7 @@ The GUI must be ready before the workflow reaches `main`. It needs:
   into the file, as in `pipeline.config`;
 - `diann.fasta_digest_params` and `carafe.cli_options` no longer always written, now that they hold
   only extras;
-- the rules of `check_digestion()`, restated; the text of the Osprey rule that sends these options to `osprey.library_params`; and
+- the rules of `check_digestion()`, restated, with the stops for `--semi`, `-I2L` and `--i2l`; the text of the Osprey rule that sends these options to `osprey.library_params`; and
   no more note about an empty `osprey.library_params` on upload (`osprey-empty-option-string`), because empty is the default now;
 - **no conversion of old files or saved drafts** (decision 6). An option string that holds one of these options is an
   error on its field, by the same rule as in the workflow, and says that the file is from an older version and
@@ -523,6 +526,12 @@ The GUI must be ready before the workflow reaches `main`. It needs:
    with charge 4 and 7 to 35 residues. Templates of 30 Skyline versions, 2.5 to 25.1, are read as an XML parser of its own reads them. Not run: a template on
    Panorama that needs a login. One run had to be repeated because GitHub could not be reached (R19); one Skyline import hung and was retried (R111).
 6. Independent review.
+   **Done, 2026-12-31** (`central-settings-dev/review-step6/` and `review-step6b/`). The first reviewer found one major issue: with `--semi` DIA-NN 2.3.0
+   predicts semi-specific peptides, which Skyline drops (3,059 of 8,339). It stops the run now, and so do `-I2L` and `--i2l` (section 5). The second, new
+   reviewer found no major issue. The minor findings of both are worked in. Left as they are: a value written `2.0` passes the schema and stops SkylineCmd
+   after the search; no warning about lengths with `skyline.skip` and a template; a few rare options that add peptides (DIA-NN's `--mutate-fasta`, Osprey's
+   `--entrapment`); a wrong EncyclopeDIA name for `trypsin/p`, `lys-n` or `arg-c` would only be seen in a real run. `check-digestion.py` was shown to fail on
+   16 planted mistakes and one real bad run; for Osprey it had to be made stricter first, and the ten Osprey runs of layer 5 pass that too.
 7. The GUI, and its review.
 8. Merge `central-settings` into `osprey`; pull request; CI. Then the release as planned: the Osprey image,
    the workflow, the GUI.
@@ -531,7 +540,9 @@ Nothing is committed, pushed, merged or released without the maintainer's word.
 
 ## 9. What this version will not do
 
-- Enzymes outside the list, semi-specific or non-specific digestion, two enzymes together. This takes something
+- Semi-specific digestion. To be explored after this release as a parameter for the whole workflow (maintainer, 2026-12-31): case 13 of
+  `CENTRAL-SETTINGS.md`. DIA-NN 2.3.0 can do it (`--semi`), and until then that option stops the run when a document will be made.
+- Enzymes outside the list, non-specific digestion, two enzymes together. This takes something
   away: until now any rule could be written into DIA-NN's `--cut`, and any enzyme number into Carafe's and
   Osprey's strings. Accepted by the maintainer for this version (2026-12-30). One more single enzyme is a row of the table and a
   digest test, if every program has its rule.

@@ -1651,7 +1651,9 @@ DIA-NN's `--cut` value is in single quotes, because `*` is the shell's wildcard;
 through single quotes.
 
 **Startup.** `check_digestion()` runs after `check_modifications()`, not in `msconvert_only` mode. It stops the run for a null (nf-schema lets one
-through) and for a lowest value above its highest, all in one message; logs what each program is given (`digestion_report()`) and returns those
+through), for a lowest value above its highest, and for `--semi` in `diann.fasta_digest_params` when DIA-NN predicts the library and a document will be made (DIA-NN 2.3.0
+follows it, and Skyline would drop the semi-specific peptides; `CENTRAL-SETTINGS.md`, case 13), and in the same way for Carafe's `-I2L` and Osprey's `--i2l`, which turn
+every I into L, all in one message; logs what each program is given (`digestion_report()`) and returns those
 lines for the run details; and warns when a length that is not the default has no effect (a library of the user's, Cascadia) and when an option
 string asks for first-methionine removal while a document will be made. The same options in an option string are refused by
 `check_shared_options_in_strings()` in `modules/modifications.nf`, for `diann.fasta_digest_params`, `diann.search_params`, `carafe.cli_options`,
@@ -1667,8 +1669,8 @@ cannot be read gives a warning. It is a function and not a process, because on t
 would wait its turn behind the conversions. It is written without loops and without `finally`, which Nextflow 26.04 does not compile.
 
 **Copies to keep the same**, all compared by `test-resources/check-defaults.py`: the defaults (`nextflow.config`, the schema,
-`resources/pipeline.config`, the docs, the default Skyline template, and the two lengths in `default_peptide_lengths()`), the limits
-(schema, `digestion_limits()`) and the names of the enzymes. A running workflow does not know which of its values are defaults, which is why the
+`resources/pipeline.config`, `workflow_parameters.rst` and `digestion.rst` in the docs, the default Skyline template, and the two lengths in `default_peptide_lengths()`), the limits
+(schema, `digestion_limits()`, the same two pages), the names of the enzymes, and DIA-NN's `--cut` value, which must say the rule of its row. A running workflow does not know which of its values are defaults, which is why the
 lengths are there twice.
 
 **Tests**: `test-resources/real-runs/digest-test/` (every program makes exactly the peptides of the reference digest; after any change to

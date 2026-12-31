@@ -242,10 +242,17 @@ def lengths_have_no_effect() {
  * each program will be given. Runs after check_modifications(), which has checked the option
  * strings. The schema has already held the values to the names and limits, but lets a null through.
  *
+ * It also stops for an option in the string of the program that predicts the library which makes peptides
+ * that Skyline does not, when a Skyline document will be made (measured, 2026-12-31):
+ *   --semi          DIA-NN 2.3.0 predicts semi-specific peptides; 3,059 of 8,339 precursors were not in the
+ *                   document. One parameter for every program is planned (CENTRAL-SETTINGS.md, case 13).
+ *   -I2L, --i2l     Carafe and Osprey turn every I into L; Skyline kept 5,302 of 10,017 precursors.
+ *
  * @return The lines of digestion_report(), for nextflow_run_details.txt.
  */
 def check_digestion() {
     def digestion = requested_digestion()
+    def source = modification_library_source()
     def names = [enzyme: 'digestion.enzyme', missed_cleavages: 'digestion.missed_cleavages',
                  min_length: 'digestion.min_length', max_length: 'digestion.max_length',
                  min_charge: 'precursors.min_charge', max_charge: 'precursors.max_charge']
@@ -258,13 +265,24 @@ def check_digestion() {
                         "${low_text} cannot be above ${high_text}."
         }
     }
+    def isoleucine = "it turns every isoleucine (I) into leucine (L)."
+    def not_in_skyline = [
+        diann:  [param: 'diann.fasta_digest_params', program: 'DIA-NN', option: '--semi', value: params.diann.fasta_digest_params,
+                 text: "semi-specific digestion is not supported for a library that the workflow predicts. (A semi-specific " +
+                       "library of your own can be used with a Skyline template that is semi-specific too.)"],
+        carafe: [param: 'carafe.cli_options',    program: 'Carafe', option: '-I2L',  value: params.carafe.cli_options,    text: isoleucine],
+        osprey: [param: 'osprey.library_params', program: 'Osprey', option: '--i2l', value: params.osprey.library_params, text: isoleucine],
+    ][source]
+    if (not_in_skyline && !params.skyline.skip && not_in_skyline.option in option_string_words(not_in_skyline.program, not_in_skyline.value)) {
+        problems << "`${not_in_skyline.option}` in `${not_in_skyline.param}`: ${not_in_skyline.text} Skyline would leave those peptides out of " +
+                    "the document without a message. Remove the option. It is allowed with skyline.skip = true."
+    }
     if (problems) {
         error "The parameters for the peptides to look for cannot be used:\n" +
               problems.collect { "  - ${it}" }.join('\n') + "\n" +
               "  See the \"Peptides and charges\" page of the workflow documentation."
     }
 
-    def source = modification_library_source()
     // One message, and a line break at its end: see check_modifications().
     def report = digestion_report(digestion, source)
     log.info((["Peptides of this run, and what each program is given for them:"] +
@@ -345,7 +363,7 @@ def digestion_report(Map digestion, String source) {
     }
     if (!params.skyline.skip) {
         lines << ['Digestion options of Skyline', skyline_digestion_settings() ?:
-            'none (skyline.template_file has its own settings, which are compared with these)']
+            'none (Skyline uses those of skyline.template_file; a warning in the log says if they differ from the ones above or were not compared)']
     }
     return lines.collect { [it[0], it[1].toString().replace("'", '')] }
 }

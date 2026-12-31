@@ -4,12 +4,14 @@ Check that every copy of a default is the one in nextflow.config.
 
 1. The parameters that several programs share (digestion.*, precursors.*, modifications.*): the
    schema, the example configuration (where they are live lines, so a copy that lags behind
-   would change every run of a user who starts from it) and docs/source/workflow_parameters.rst.
+   would change every run of a user who starts from it), docs/source/workflow_parameters.rst, and for
+   digestion.* and precursors.* the example and the table of docs/source/digestion.rst.
 2. The default Skyline template: enzyme, missed cleavages and charges must be those defaults, and a
    library must pick the peptides (Skyline then ignores its own length limits). What the
    template does not allow is dropped from the document without a message.
-3. modules/digestion.nf: its table of enzymes is the schema's list, its limits are the schema's, and
-   its copy of the default lengths is right.
+3. modules/digestion.nf: its table of enzymes is the schema's list, its limits are the schema's (and so are
+   those of the two pages of the docs), its copy of the default lengths is right, and DIA-NN's `--cut` value of
+   an enzyme says the rule of its row.
 4. No default option string holds an option that the workflow refuses there (every default run would
    stop), or one that removes the first methionine (Skyline drops those peptides).
 5. carafe.cli_options: the config GUI reads the default from nextflow_schema.json; main.nf compares the
@@ -64,6 +66,7 @@ def compare(where, name, found, default):
 config = text_of('nextflow.config')
 example = text_of('resources/pipeline.config')
 docs = text_of('docs/source/workflow_parameters.rst')
+page = text_of('docs/source/digestion.rst')
 schema = json.loads(text_of('nextflow_schema.json'))['properties']
 defaults = {}
 LITERAL = r"('[^'\n]*'|\[[^\]\n]*\]|\d+)"
@@ -82,11 +85,28 @@ for group, names in SHARED.items():
         row = re.search(r'^   \* - ``%s``\n(.*?)(?=^   \* - |^\S)' % re.escape(full), docs, re.M | re.S)
         compare('docs/source/workflow_parameters.rst', full,
                 value(find(row.group(1), r'Default: ``([^`]+)``')) if row else None, default)
+        if group == 'modifications':
+            continue
+        compare('docs/source/digestion.rst (the example)', full, value(find(page, r'^\s*%s\s*=\s*%s' % (re.escape(full), LITERAL))), default)
+        cells = re.search(r'^   \* - ``%s``\n     - (\S+)\n     - (.*)\n' % re.escape(full), page, re.M)
+        compare('docs/source/digestion.rst (the table)', full, value(cells.group(1).strip('`')) if cells else None, default)
+        entry = schema.get(group, {}).get('properties', {}).get(name, {})
+        if 'minimum' in entry:
+            limits = '%s to %s' % (entry['minimum'], entry.get('maximum'))
+            if not cells or cells.group(2) != limits:
+                problems.append('docs/source/digestion.rst: the limits of %s are not %s' % (full, limits))
+            if not row or 'from %s.' % limits not in row.group(1):
+                problems.append('docs/source/workflow_parameters.rst: the limits of %s are not %s' % (full, limits))
 
 # The table of enzymes: name, after, before, not_before, Skyline's name
 enzymes = {row[0]: row[1:] for row in re.findall(
     r"\[name: '([^']+)',\s*after: '(\w*)',\s*before: '(\w*)',\s*not_before: '(\w*)'.*?skyline: '([^']+)'", text_of('modules/digestion.nf'), re.S)}
 DIGESTION = text_of('modules/digestion.nf')
+cuts = dict(re.findall(r"\[name: '([^']+)',.*?diann: '([^']+)'", DIGESTION, re.S))
+for name, (after, before, not_before, _) in enzymes.items():
+    rule = ','.join([x + '*' for x in after] + ['*' + x for x in before] + ['!*' + x for x in not_before])
+    if cuts.get(name) != rule:
+        problems.append("modules/digestion.nf: DIA-NN's value for %s is %s, and its rule is %s" % (name, cuts.get(name), rule))
 in_schema = schema.get('digestion', {}).get('properties', {}).get('enzyme', {}).get('enum', [])
 if not enzymes or sorted(enzymes) != sorted(in_schema):
     problems.append('nextflow_schema.json has the enzymes %s, and modules/digestion.nf %s' % (sorted(in_schema), sorted(enzymes)))

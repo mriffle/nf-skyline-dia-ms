@@ -103,6 +103,7 @@ jobs:
           'test-modifications-template-library-fixed-none.config',
           'test-modifications-template-predicted-fixed-none.config',
           'test-template-own.config',
+          'test-template-applies-lengths.config',
           'test-template-beyond-library.config',
           'test-example-config.config'
         ]
@@ -380,8 +381,16 @@ jobs:
           - config: 'test-digestion-values.config'
             expect: "- `digestion.enzyme` is null. Remove the line, which gives the workflow's default."
             also: |-
+              - `digestion.missed_cleavages` is null.
               - `digestion.min_length` is 20 and `digestion.max_length` is 9: the shortest peptide cannot be above the longest.
               - `precursors.min_charge` is 4 and `precursors.max_charge` is 2: the lowest charge cannot be above the highest.
+              - `--semi` in `diann.fasta_digest_params`: semi-specific digestion is not supported
+          - config: 'test-digestion-carafe-isoleucine.config'
+            expect: '- `-I2L` in `carafe.cli_options`: it turns every isoleucine (I) into leucine (L).'
+            reject: 'Submitted process >'
+          - config: 'test-digestion-osprey-isoleucine.config'
+            expect: '- `--i2l` in `osprey.library_params`: it turns every isoleucine (I) into leucine (L).'
+            reject: 'Submitted process >'
           - config: 'test-digestion-schema.config'
             expect: '--digestion.enzyme (pepsin)'
             also: |-
@@ -402,11 +411,17 @@ jobs:
               precursors.min_charge = 2
               precursors.max_charge = 4
             reject: 'Submitted process >'
-          - config: 'test-template-beyond-predicted.config'
+          - config: 'test-template-beyond-diann.config'
             expect: '- its enzyme is `Trypsin (semi)` (cuts after K and R, not before P, semi-specific).'
             also: |-
               In the template, and not possible with the parameters:
               In this run DIA-NN predicts the spectral library from the FASTA
+            reject: 'Submitted process >'
+          - config: 'test-template-beyond-cascadia.config'
+            expect: '- its enzyme is `Trypsin (semi)` (cuts after K and R, not before P, semi-specific).'
+            also: |-
+              In the template, and not possible with the parameters:
+              Cascadia cannot be told what to search: its model decides
             reject: 'Submitted process >'
           # The three Carafe modification parameters that the modification parameters replaced:
           # a config that still sets one is stopped and told what to write instead.
