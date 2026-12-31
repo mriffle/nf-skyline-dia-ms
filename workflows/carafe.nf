@@ -17,7 +17,8 @@ include { get_ms_files as get_carafe_ms_files } from "../subworkflows/get_ms_fil
 include { panorama_auth_required_for_url } from "../subworkflows/get_ms_files"
 include { is_panorama_url } from "../subworkflows/get_ms_files"
 include { resolve_user_path } from "../modules/utils.nf"
-include { diann_digest_params_with_modifications } from "../modules/modifications.nf"
+include { carafe_library_options } from "../modules/digestion.nf"
+include { diann_library_options } from "../modules/digestion.nf"
 include { diann_modification_search_options } from "../modules/modifications.nf"
 include { carafe_training_modifications } from "../modules/modifications.nf"
 include { carafe_modification_options } from "../modules/modifications.nf"
@@ -118,10 +119,10 @@ workflow carafe {
             get_peptide_results(params.carafe.peptide_results_file, aws_secret_id, 'carafe.peptide_results_file')
             carafe_psm_file = get_peptide_results.out.file
         } else {
-            // The library of the training search: the digest options and the modification
-            // options, without the modifications this search cannot be given
+            // The library of the training search: the same digestion options, and the modification
+            // options without the modifications this search cannot be given
             // (carafe_training_modifications() in modules/modifications.nf).
-            DIANN_BUILD_LIB(diann_fasta, diann_digest_params_with_modifications(true))
+            DIANN_BUILD_LIB(diann_fasta, diann_library_options(true))
             // Carafe's own DIA-NN search is one job over all of its files, so those files
             // already share one mass accuracy and scan window; it is never calibrated. When
             // the user has set all three wide-window values they are passed on, so that this
@@ -159,7 +160,7 @@ workflow carafe {
                    carafe_fasta,
                    carafe_psm_file,
                    carafe_modification_options(requested_modifications()),
-                   params.carafe.cli_options,
+                   carafe_library_options(),
                    search_engine)
 
         spectral_library = run_carafe.out.speclib_tsv

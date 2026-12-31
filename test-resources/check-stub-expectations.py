@@ -5,12 +5,13 @@ Check what a stub run did against the expectations written down for its config.
 A positive stub job proves only that the run exits 0 and, for upload configs, that the upload
 plan is the expected one. It cannot show that a step ran the expected number of times, that a
 step did not run at all, or that a value reached the command of every step that needs it.
-This script checks those things, from three places a stub run leaves evidence:
+This script checks those things, from four places a stub run leaves evidence:
 
   * the execution trace (reports/nf-skyline-dia-ms/execution_trace_*.txt): which tasks ran;
   * the published results (results/nf-skyline-dia-ms/): every DIA-NN stub writes the
     parameter string it was given into its stub log, so the logs show what a real run would
     have put on the DIA-NN command line;
+  * the run's own log (.nextflow.log): the warnings the workflow printed;
   * each task's work directory (work/<hash>/.command.sh, the rendered stub script, which
     holds that same parameter string): for steps whose published logs cannot be told apart
     because two steps publish a log of the same name to the same directory.
@@ -44,6 +45,8 @@ The third field runs to the end of the line, so a text to look for may contain t
                                      that does contains the text.
   file          <glob>               at least one published file matches the glob.
   no-file       <glob>               no published file matches the glob.
+  run-log-contains  <text>           the run's .nextflow.log contains the text (a warning, for example).
+  run-log-lacks     <text>           it does not.
 
 Globs are relative to results/nf-skyline-dia-ms and may use '**'.
 
@@ -159,6 +162,16 @@ def run_check(fields, rows):
         if kind == 'file':
             return [] if files else ['no published file matches %s' % fields[1]]
         return ['published although it should not be: %s' % ', '.join(files)] if files else []
+
+    if kind in ('run-log-contains', 'run-log-lacks'):
+        if len(fields) != 2:
+            return ['expected 2 fields']
+        if not os.path.exists('.nextflow.log'):
+            return ['there is no .nextflow.log']
+        found = fields[1] in read_text('.nextflow.log')
+        if kind == 'run-log-contains':
+            return [] if found else ['%r is not in .nextflow.log' % fields[1]]
+        return ['%r is in .nextflow.log' % fields[1]] if found else []
 
     return ['unknown kind of check: %r' % kind]
 

@@ -8,8 +8,11 @@ Check that every copy of a default is the one in nextflow.config.
 2. The default Skyline template: enzyme, missed cleavages and charges must be those defaults, and a
    library must pick the peptides (Skyline then ignores its own length limits). What the
    template does not allow is dropped from the document without a message.
-3. The enzymes: the schema's list is that of the table in modules/digestion.nf.
-4. carafe.cli_options: the config GUI reads the default from nextflow_schema.json; main.nf compares the
+3. modules/digestion.nf: its table of enzymes is the schema's list, its limits are the schema's, and
+   its copy of the default lengths is right.
+4. No default option string holds an option that the workflow refuses there (every default run would
+   stop), or one that removes the first methionine (Skyline drops those peptides).
+5. carafe.cli_options: the config GUI reads the default from nextflow_schema.json; main.nf compares the
    parameter with it in an Osprey search with training files; the example configuration shows it.
 
   Usage: test-resources/check-defaults.py
@@ -83,9 +86,51 @@ for group, names in SHARED.items():
 # The table of enzymes: name, after, before, not_before, Skyline's name
 enzymes = {row[0]: row[1:] for row in re.findall(
     r"\[name: '([^']+)',\s*after: '(\w*)',\s*before: '(\w*)',\s*not_before: '(\w*)'.*?skyline: '([^']+)'", text_of('modules/digestion.nf'), re.S)}
+DIGESTION = text_of('modules/digestion.nf')
 in_schema = schema.get('digestion', {}).get('properties', {}).get('enzyme', {}).get('enum', [])
 if not enzymes or sorted(enzymes) != sorted(in_schema):
     problems.append('nextflow_schema.json has the enzymes %s, and modules/digestion.nf %s' % (sorted(in_schema), sorted(enzymes)))
+
+# The limits and the default lengths that modules/digestion.nf has copies of
+for key, names in (('missed_cleavages', ['digestion.missed_cleavages']), ('length', ['digestion.min_length', 'digestion.max_length']),
+                   ('charge', ['precursors.min_charge', 'precursors.max_charge'])):
+    found = value(find(DIGESTION, r'^    return \[missed_cleavages: .*?\b%s: (\[\d+, \d+\])' % key)
+                  or find(DIGESTION, r'^    return \[%s: (\[\d+, \d+\])' % key))
+    for full in names:
+        group, name = full.split('.')
+        entry = schema[group]['properties'][name]
+        if found != [entry.get('minimum'), entry.get('maximum')]:
+            problems.append('modules/digestion.nf: digestion_limits() has %s for %s, and the schema %s to %s'
+                            % (found, full, entry.get('minimum'), entry.get('maximum')))
+lengths = value(find(DIGESTION, r'^def default_peptide_lengths\(\) \{\n    return (\[\d+, \d+\])'))
+if lengths != [defaults.get('digestion.min_length'), defaults.get('digestion.max_length')]:
+    problems.append('modules/digestion.nf: default_peptide_lengths() has %s' % lengths)
+
+# The option strings: every option named in a list of modules/modifications.nf is refused in some string, and the
+# names of different programs do not overlap in a way that matters for the defaults
+refused = set(re.findall(r"'(--?[A-Za-z][\w-]*)':", text_of('modules/modifications.nf')))
+if not {'--cut', '-enzyme', '--enzyme', '--unimod4', '-fixMod', '--fix-mod'} <= refused:
+    problems.append('modules/modifications.nf: the lists of refused options were not found')
+refused |= {'--met-excision', '-clip_n_m', '--clip-n-m'}
+for full, pattern in (('diann.fasta_digest_params', r"^\s*diann\.fasta_digest_params\s*=\s*(.*)$"),
+                      ('diann.search_params', r"^\s*diann\.search_params\s*=\s*(.*)$"),
+                      ('carafe.cli_options', r"^\s*cli_options\s*=\s*(.*)$"),
+                      ('osprey.library_params', r"^\s*osprey\.library_params\s*=\s*(.*)$"),
+                      ('encyclopedia.quant.params', r"^\s*encyclopedia\.quant\.params\s*=\s*(.*)$"),
+                      ('encyclopedia.chromatogram.params', r"^\s*encyclopedia\.chromatogram\.params\s*=\s*(.*)$")):
+    default = find(config, pattern)
+    if default is None:
+        problems.append('nextflow.config: no default of %s found' % full)
+        continue
+    default = None if default.strip() == 'null' else default.strip().strip("'")
+    held = sorted(refused & set((default or '').split()))
+    if held:
+        problems.append('nextflow.config: the default of %s holds %s' % (full, ', '.join(held)))
+    entry = schema
+    for part in full.split('.'):
+        entry = entry[part] if entry is schema else entry['properties'][part]
+    if entry.get('default') != default:
+        problems.append('nextflow_schema.json: the default of %s is %r, and %r in nextflow.config' % (full, entry.get('default'), default))
 
 with zipfile.ZipFile(os.path.join(REPO, 'resources/template.sky.zip')) as archive:
     names = [name for name in archive.namelist() if name.endswith('.sky')]

@@ -1,4 +1,4 @@
-log-contains	carafe/diann_search/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:7,0.984016,N --var-mods 1
+log-contains	carafe/diann_search/predict_lib_stub.stdout	lib_build_params: --cut 'K*,!*P' --missed-cleavages 0 --min-pep-len 10 --min-pr-charge 2 --max-pr-charge 2 --max-pep-len 40 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:7,0.984016,N --var-mods 1
 # No phospho: general mode.
 log-contains	carafe/stub.stdout	carafe_modification_options: -fixMod 1 -varMod 2,3 -maxVar 1 -mode general
 tasks	ENCYCLOPEDIA_CARAFE_TSV_TO_DLIB	1
@@ -13,3 +13,10 @@ tasks	ENCYCLOPEDIA_SEARCH_FILE	2
 file	encyclopedia/convert-carafe/carafe_spectral_library.dlib
 log-contains	encyclopedia/search-file/stub.stdout	library: carafe_spectral_library.dlib
 file	carafe/diann_search/carafe_input.tsv
+# The peptides asked for.
+log-contains	carafe/stub.stdout	carafe_params: -enzyme 7 -miss_c 0 -minLength 10 -maxLength 40 -min_pep_charge 2 -max_pep_charge 2 -fdr
+log-contains	encyclopedia/search-file/stub.stdout	encyclopedia_params: -enzyme Lys-C
+script-contains	ENCYCLOPEDIA_CREATE_ELIB	encyclopedia_params: "
+script-lacks	ENCYCLOPEDIA_CREATE_ELIB	-enzyme
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="LysC" --pep-max-missed-cleavages=0 --tran-precursor-ion-charges=2
+log-contains	nextflow_run_details.txt	Digestion options of the EncyclopeDIA search: -enzyme Lys-C

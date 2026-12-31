@@ -5,3 +5,6 @@ log-contains	nextflow_run_details.txt	Variable modifications: Oxidation@M, Deami
 log-lacks	nextflow_run_details.txt	Modification options of DIA-NN
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_predicted_library: true
 file	skyline/final_documents/final.sky.zip
+# Skyline is told the peptides asked for.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="Trypsin" --pep-max-missed-cleavages=2 --tran-precursor-ion-charges=2,3,4
+run-log-contains	(7 to 30 residues) have no effect in this run: they say which peptides to predict, and Cascadia decides by itself what it looks for.

@@ -1,7 +1,7 @@
 # One --var-mod per modification, in the order of the workflow's table whatever the order in
 # the config, the sites of one modification joined (a second option of the same name is ignored
 # by DIA-NN), the protein N-terminus quoted, and with GG@K the option against cutting after it.
-log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --var-mods 3 --no-cut-after-mod UniMod:121
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'E*' --missed-cleavages 3 --min-pep-len 9 --min-pr-charge 3 --max-pr-charge 3 --max-pep-len 25 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --var-mods 3 --no-cut-after-mod UniMod:121
 # Site scoring: the same --var-mod options in every search step, after diann.search_params.
 log-contains	diann/calibration/*.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n'
 log-contains	diann/first_pass/test_wide*.stdout	diann_params: --qvalue 0.01 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --mass-acc 15 --mass-acc-ms1 4.5 --window 7
@@ -26,3 +26,7 @@ log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: 
 # workflow takes them out: the shell that writes the file would join the quoted pieces to
 # the same text.)
 log-contains	nextflow_run_details.txt	Modification options of the DIA-NN search steps: --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,ST --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod UniMod:1,42.010565,*n
+# The peptides asked for; to Skyline this enzyme is `Staph protease`.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="Staph protease" --pep-max-missed-cleavages=3 --tran-precursor-ion-charges=3
+log-contains	nextflow_run_details.txt	Precursor charge: 3
+run-log-lacks	have no effect in this run

@@ -163,28 +163,28 @@ rm -rf work .nextflow .nextflow.log* results reports .nf-cache      # clean up a
 
 ### The whole suite, as CI runs it
 
-`.github/workflows/push-stub-run.yml` is the suite: 85 positive configs (each followed by the
-upload-manifest check and the [stub-expectations](#stub-expectations) check), 62 negative
-cases that must fail with a given message (18 of them must print further given lines of
-it as well, two must also *not* print or log a given
+`.github/workflows/push-stub-run.yml` is the suite: 88 positive configs (each followed by the
+upload-manifest check and the [stub-expectations](#stub-expectations) check), 69 negative
+cases that must fail with a given message (24 of them must print further given lines of
+it as well, four must also *not* print or log a given
 text, and each has a 15 minute limit), 3 Slack cases that must succeed with a given
-warning, and two checks that are scripts (the [resource-caps check](#the-resource-caps-check)
-and the [join check](#the-join-check)), all on Nextflow 25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test, the
+warning, and three checks that are scripts (the [resource-caps check](#the-resource-caps-check),
+the [join check](#the-join-check) and the [template comparison](#the-template-comparison)), all on Nextflow 25.10.4 and 26.04.6, plus the quoting check, the calibration-parser test, the
 template-modifications test and the check of the defaults
 (`test-resources/check-defaults.py`: every copy of the defaults that several programs share, `digestion.*`,
 `precursors.*` and `modifications.*`, and of `carafe.cli_options` is the one of `nextflow.config`, and the default Skyline
-template allows what they ask for). That is 308 jobs
-(counted 2026-12-29).
+template allows what they ask for). That is 330 jobs
+(counted 2026-12-30).
 
-Until that day it was 388. Forty cases were merged into others or removed because another case
+Until 2026-12-29 it was 388. Forty cases were merged into others or removed because another case
 covered them: line and branch coverage of the workflow's Groovy code was measured before and
 after (JaCoCo; the positive cases lost none), and of 157 small defects put into the code at
 random, none was caught by the old suite and missed by the new one. Keep it that way: see
 [Adding or changing a stub config](#adding-or-changing-a-stub-config).
 
 **GitHub starts at most 256 jobs from one matrix, and none of them when a matrix has more.**
-The positive job's matrix is every config on every Nextflow version: 170 jobs today, so there
-is room for 43 more configs. On 2026-12-27 it had 324 (108 configs on three versions), the job
+The positive job's matrix is every config on every Nextflow version: 176 jobs today, so there
+is room for 40 more configs. On 2026-12-27 it had 324 (108 configs on three versions), the job
 never started, and the run was marked failed although all 256 jobs that did run had passed
 (pull request 49, the first run of CI on that work, because CI runs only for `main` and for
 pull requests). `run-stub-suite.py` now refuses a matrix that is too large, so it shows
@@ -300,10 +300,12 @@ One check per line, tab-separated (the script's header describes each kind):
 | `script-contains` / `script-lacks  <process>  <text>` | the rendered stub script (`work/<hash>/.command.sh`) of every task, or of none, contains the text |
 | `log-contains` / `log-lacks  <glob>  <text>` | every published file matching the glob, or none, contains the text |
 | `file` / `no-file  <glob>` | a published file matches the glob, or none does |
+| `run-log-contains` / `run-log-lacks  <text>` | the run's `.nextflow.log` contains the text, or does not: for a warning the workflow prints |
 
-The modification options have the same kind of stub log: `lib_build_params: …` in the stub
-of `DIANN_BUILD_LIB`, `carafe_modification_options: …` in that of `CARAFE`, `library_params: …`
-in those of Osprey's three prediction steps, and in that of `SKYLINE_ADD_LIB` five lines,
+The modification options, and the options for the peptides to look for (`digestion.*`, `precursors.*`), have the same kind of stub log:
+`lib_build_params: …` in the stub of `DIANN_BUILD_LIB`, `carafe_modification_options: …` and `carafe_params: …` in that of
+`CARAFE`, `encyclopedia_params: …` in those of the EncyclopeDIA search and combine steps, `library_params: …`
+in those of Osprey's three prediction steps, and in that of `SKYLINE_ADD_LIB` six lines, `skyline_digestion_args: …`,
 `skyline_modification_args: …`, `skyline_max_variable_mods: …`,
 `skyline_clear_template_modifications: …`, `skyline_own_template: …` and
 `skyline_predicted_library: …`, and one
@@ -442,6 +444,18 @@ with Nextflow's own `join(failOnMismatch: true)` and expects the mismatch: that 
 test is known to fail on the old behaviour. Run it after touching `join_or_fail()`,
 `run_is_stopping()` or one of the five joins that use them, and when a Nextflow version is
 added to the matrix. No Docker and no stub mode; about a minute.
+
+### The template comparison
+
+```bash
+test-resources/check-template-digestion.py     # NXF_VER picks the Nextflow version; seconds
+```
+
+A template of the user's (`skyline.template_file`) must take the peptides that `digestion.*` and `precursors.*` ask for. The stub configs
+`test-template-*.config` show that one that does not stops the run before any task. This script shows how a template is read and
+compared: every enzyme of Skyline's list, semi-specific and two-ended rules, missed cleavages, ragged ends, charges with a gap, each way in
+which the peptides can be picked, and files that cannot be read. The templates are the default one with other settings; that Skyline
+writes its enzymes in this way was checked with SkylineCmd 26.1.1.120 (`central-settings-dev/skyline-enzymes/` in the test cache).
 
 ### A run that fails must end
 

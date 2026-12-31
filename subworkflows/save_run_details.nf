@@ -32,7 +32,7 @@ workflow save_run_details {
     take:
         input_files
         version_files
-        modification_details    // a list of [name, value] pairs, not a channel (may be empty)
+        setting_details    // a list of [name, value] pairs, not a channel (may be empty)
 
     main:
 
@@ -47,8 +47,9 @@ workflow save_run_details {
                 }
             }
 
-        // Create channel of workflow run metadata. The modifications asked for and the
-        // options each program was given for them (modules/modifications.nf) are in the same
+        // Create channel of workflow run metadata. The modifications and the peptides asked for and
+        // the options each program was given for them (modules/modifications.nf,
+        // modules/digestion.nf) are in the same
         // list, so that they follow the command line without another channel operator.
         def run_metadata = [["Nextflow run at", workflow.start],
                             ["Nextflow version", nextflow.version],
@@ -57,7 +58,7 @@ workflow save_run_details {
                             ["Workflow git commit hash", "${workflow.commitId}"],
                             ["Run session ID", workflow.sessionId],
                             ["Command line", workflow.commandLine]]
-        workflow_vars = Channel.fromList(run_metadata + (modification_details ?: []))
+        workflow_vars = Channel.fromList(run_metadata + (setting_details ?: []))
 
         // Create channel of docker image names and paths
         docker_images = Channel.fromList(params.images.collect{k, v -> ["${k} docker image", v]})

@@ -1,7 +1,7 @@
 # DIA-NN predicts the library with the modifications: carbamidomethyl C from modifications.fixed,
 # one --var-mod per modification with its sites joined, and the maximum per peptide.
 tasks	DIANN_BUILD_LIB	1
-log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --var-mods 2 --no-cut-after-mod UniMod:121
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut '*K' --missed-cleavages 2 --min-pep-len 7 --min-pr-charge 1 --max-pr-charge 4 --max-pep-len 35 --met-excision --unimod4 --var-mod UniMod:35,15.994915,M --var-mod UniMod:21,79.966331,STY --var-mod UniMod:121,114.042927,K --var-mod UniMod:7,0.984016,NQ --var-mod 'UniMod:1,42.010565,*n' --var-mods 2 --no-cut-after-mod UniMod:121
 # DIA-NN 1.8.1: no modification option in any search step, although diann.site_scoring is true.
 log-lacks	diann/calibration/*.stdout	--var-mod
 log-lacks	diann/first_pass/*.stdout	--var-mod
@@ -27,3 +27,13 @@ log-contains	nextflow_run_details.txt	Modification options of Skyline: --pep-add
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Oxidation (M) | M |  | true | 15.994915
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: Phospho (Y) | Y |  | true | 79.966331
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: GG (K) | K |  | true | 114.042927
+# The peptides asked for.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="LysN" --pep-max-missed-cleavages=2 --tran-precursor-ion-charges=1,2,3,4
+script-lacks	DIANN_FIRST_PASS	--cut
+run-log-contains	`--met-excision` in diann.fasta_digest_params makes DIA-NN predict peptides from the start of a protein without its first methionine
+log-contains	nextflow_run_details.txt	Enzyme: lys-n (cuts before K)
+log-contains	nextflow_run_details.txt	Missed cleavages: at most 2
+log-contains	nextflow_run_details.txt	Peptide length: 7 to 35 residues
+log-contains	nextflow_run_details.txt	Precursor charge: 1 to 4
+log-contains	nextflow_run_details.txt	Digestion options of DIA-NN library prediction: --cut *K --missed-cleavages 2 --min-pep-len 7 --min-pr-charge 1 --max-pr-charge 4 --max-pep-len 35
+log-contains	nextflow_run_details.txt	Digestion options of Skyline: --pep-digest-enzyme="LysN" --pep-max-missed-cleavages=2 --tran-precursor-ion-charges=1,2,3,4

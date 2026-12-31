@@ -48,3 +48,4 @@ log-lacks	osprey/osprey-predict-library.stdout	-gpu
 log-contains	nextflow_run_details.txt	osprey_source_commit: stub
 log-contains	nextflow_run_details.txt	Osprey predicted the library on: CPU
 log-lacks	nextflow_run_details.txt	Osprey tuned
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="Trypsin" --pep-max-missed-cleavages=1 --tran-precursor-ion-charges=2,3

@@ -4,10 +4,11 @@ Run every job of .github/workflows/push-stub-run.yml on this machine.
 
 The job list is read from the workflow file, so this cannot drift from CI: every positive
 config (with its upload-manifest check and its stub-expectations check), every negative case,
-every Slack case and the script jobs (the resource-caps check, the join_or_fail() check),
+every Slack case and the script jobs (the resource-caps check, the join_or_fail() check,
+the comparison of Skyline templates with the parameters),
 on every Nextflow version in the matrix, plus
 the script-quoting check, the calibration-parser test, the template-modifications test and the
-check of the Carafe defaults.
+check of the defaults.
 
 Each job runs in its own throw-away copy of the working tree (uncommitted and untracked
 files included, since those are what you are testing), with its own secrets file, so nothing
@@ -60,7 +61,8 @@ GITHUB_MATRIX_LIMIT = 256
 PLACEHOLDER_KEY = {'name': 'PANORAMA_API_KEY', 'value': 'ci-stub-not-a-real-key'}
 # CI jobs that run one script per Nextflow version; the script makes its own runs.
 SCRIPT_JOBS = [('resource-caps', 'check-resource-caps.sh'),
-               ('join-or-fail', 'check-join-or-fail.sh')]
+               ('join-or-fail', 'check-join-or-fail.sh'),
+               ('template-digestion', 'check-template-digestion.py')]
 NOT_COPIED = shutil.ignore_patterns('.git', 'work', '.nextflow', '.nextflow.log*', 'results',
                                     'reports', '.nf-cache', 'mzml_cache', 'raw_cache')
 

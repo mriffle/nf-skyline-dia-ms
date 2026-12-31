@@ -36,6 +36,8 @@ include { reject_whitespace_in_file_name } from "./modules/utils.nf"
 include { require_spectra_dir } from "./modules/utils.nf"
 include { carafe_library_requested } from "./modules/utils.nf"
 include { check_modifications } from "./modules/modifications.nf"
+include { digestion_option_parameters } from "./modules/modifications.nf"
+include { check_digestion } from "./modules/digestion.nf"
 
 // Check if old Skyline parameter variables are defined.
 // If the old variable is defnied, return the params value of the old variable,
@@ -139,7 +141,10 @@ workflow {
     // makes this run's spectral library cannot honour stops the run here: each of those
     // programs fails silently, or after the search, when asked for a modification it does
     // not know. The lines it returns go into the run details. See modules/modifications.nf.
-    modification_details = params.msconvert_only ? [] : check_modifications()
+    //
+    // The same for the peptides to look for (digestion.*, precursors.*): modules/digestion.nf.
+    // check_modifications() comes first because it checks the option strings, for both.
+    setting_details = params.msconvert_only ? [] : check_modifications() + check_digestion()
 
     // DIA-NN flags that the workflow passes itself, or that would break one of its DIA-NN
     // steps, must not also be in diann.search_params. Checked for DIA-NN searches only.
@@ -461,11 +466,11 @@ workflow {
     // What the search engine adds to the run details (Osprey: where it ran its prediction models).
     input_files = input_files.mix(dia_search.out.search_run_details)
 
-    // modification_details: what was asked for and the options each program was given, a
+    // setting_details: what was asked for and the options each program was given, a
     // plain list. It is not put into a channel here: a `concat` creates its next operator
     // while the run is going, and each one is another chance for the Nextflow defect of
     // audit item R80.
-    save_run_details(input_files.collect(), version_files.collect(), modification_details)
+    save_run_details(input_files.collect(), version_files.collect(), setting_details)
     run_details_file = save_run_details.out.run_details
 
     fasta_files = fasta.concat(skyline_fasta).unique()
@@ -694,9 +699,10 @@ def allowed_ms_extensions_for_engine(search_engine) {
  * Tokens are compared whole, so `--mass-acc-ms1` is not mistaken for `--mass-acc`.
  * See docs/source/diann_design.rst.
  *
- * The modification options (`--var-mod`, `--monitor-mod` and the rest) are refused in this
- * string as well, but not here: check_modifications() does that for every option string
- * (check_modification_options_in_strings() in modules/modifications.nf), and runs first.
+ * The modification options (`--var-mod`, `--monitor-mod` and the rest) and the digestion options
+ * (`--cut` and the rest) are refused in this string as well, but not here: check_modifications()
+ * does that for every option string (check_shared_options_in_strings() in
+ * modules/modifications.nf), and runs first.
  */
 def check_diann_search_params() {
     def tolerance_params = [
@@ -805,9 +811,7 @@ def check_osprey_params() {
         '--check-for-updates', '--update', '--update-notice',
     ]
     def library_only = [
-        '--enzyme', '--miss-c', '--min-length', '--max-length', '--clip-n-m',
-        '--min-pep-mz', '--max-pep-mz', '--min-pep-charge',
-        '--max-pep-charge', '--i2l', '--nce', '--ms-instrument', '--rt-max', '--ccs',
+        '--clip-n-m', '--min-pep-mz', '--max-pep-mz', '--i2l', '--nce', '--ms-instrument', '--rt-max', '--ccs',
         '--model', '--rt-model', '--pretrained', '--lf-frag-mz-min',
         '--lf-frag-mz-max', '--lf-top-n-frag', '--lf-min-n-frag', '--lf-frag-n-min',
         '--activation', '--analyzer', '--entrapment', '--entrapment-fasta', '--entrapment-in-targets',
@@ -816,6 +820,9 @@ def check_osprey_params() {
     // modifications.fixed, modifications.variable and modifications.max_variable, so they are
     // refused in all three strings (in osprey.library_params by check_modifications()).
     def modification_options = ['--fix-mod', '--var-mod', '--max-var']
+    // The options that say which peptides to predict. The workflow writes them too, from
+    // digestion.* and precursors.*, and they are refused in the same way.
+    def digestion_options = digestion_option_parameters('Osprey')
     def tuning_only = [
         '--tf', '--cor', '--n-ion-min', '--c-ion-min', '--nf', '--min-n', '--valid',
         '--no-masking', '--seed', '--rt-align', '--rt-select', '--rt-reference',
@@ -834,10 +841,14 @@ def check_osprey_params() {
     def found_library = library_only.findAll { it in search_tokens }
     def found_tuning = tuning_only.findAll { it in search_tokens }
     def found_modifications = modification_options.findAll { it in search_tokens }
-    if(found_own || found_io || found_library || found_tuning || found_modifications) {
+    def found_digestion = digestion_options.keySet().findAll { it in search_tokens }
+    if(found_own || found_io || found_library || found_tuning || found_modifications || found_digestion) {
         def message = "Parameter `osprey.search_params` contains options that cannot be set there.\n"
         found_own.each { flag ->
             message += "  - `${flag}`: set the parameter `${own_params[flag]}` instead.\n"
+        }
+        found_digestion.each { flag ->
+            message += "  - `${flag}`: set `${digestion_options[flag]}`; the workflow gives it to the prediction steps and to Skyline.\n"
         }
         if(found_io) {
             message += "  - ${found_io.collect { "`${it}`" }.join(', ')}: the workflow passes " +
@@ -876,7 +887,7 @@ def check_osprey_params() {
     if(misplaced) {
         error "Parameter `osprey.library_params` contains ${misplaced.collect { "`${it}`" }.join(', ')}, " +
               "which cannot be set there.\n" +
-              "  It holds only the options of library prediction (digest, charges, instrument).\n" +
+              "  It holds only the options of library prediction (instrument, collision energy, fragments).\n" +
               "  Search options have parameters of their own or go in `osprey.search_params`;\n" +
               "  the options that tune the prediction models go in `osprey.training_params`;\n" +
               "  the inputs and outputs are the workflow's, and carafe.use_gpu chooses the device."
@@ -884,14 +895,15 @@ def check_osprey_params() {
     check_osprey_option_syntax('osprey.library_params', params.osprey.library_params, library_only + logging)
 
     def training_tokens = osprey_option_tokens(params.osprey.training_params)
-    def not_tuning = (own_params.keySet() + io_and_steps + library_only + modification_options + ['--decoys-in-library']).findAll { it in training_tokens }
+    def not_tuning = (own_params.keySet() + io_and_steps + library_only + modification_options + digestion_options.keySet() + ['--decoys-in-library']).findAll { it in training_tokens }
     if(not_tuning) {
         error "Parameter `osprey.training_params` contains ${not_tuning.collect { "`${it}`" }.join(', ')}, " +
               "which cannot be set there.\n" +
               "  It holds only the options that tune the prediction models on the training files.\n" +
               "  Prediction options go in `osprey.library_params`; search options have parameters of\n" +
               "  their own or go in `osprey.search_params`; the inputs and outputs are the workflow's,\n" +
-              "  and so are the modification options (`modifications.fixed`, `modifications.variable`)."
+              "  and so are the modification options (`modifications.fixed`, `modifications.variable`) and\n" +
+              "  the options for the peptides to look for (`digestion.*`, `precursors.*`)."
     }
     check_osprey_option_syntax('osprey.training_params', params.osprey.training_params, tuning_only + logging)
 
@@ -981,7 +993,7 @@ def check_osprey_training_params(library_tokens) {
 
     // The defaults of nextflow.config. A copy that no longer matches stops every Osprey run
     // with training files, which the stub configs would show.
-    def default_cli_options = '-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -enzyme 2 -miss_c 1 -clip_n_m -minLength 7 -maxLength 35 -min_pep_mz 300 -max_pep_mz 1800 -min_pep_charge 2 -max_pep_charge 4 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast'
+    def default_cli_options = '-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -min_pep_mz 300 -max_pep_mz 1800 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast'
     def no_effect = [
         [params.carafe.peptide_results_file != null, 'carafe.peptide_results_file',
             'Osprey searches the training files itself; remove it.'],

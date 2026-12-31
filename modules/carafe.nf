@@ -48,6 +48,8 @@ process CARAFE {
         // modification" is written out as -varMod 0: left unsaid, Carafe's own default applies,
         // which is oxidized methionine (audit item R82).
         val modification_options
+        // The digestion options written from digestion.* and precursors.*, then carafe.cli_options
+        // (carafe_library_options() in modules/digestion.nf).
         val carafe_params
         val output_format
 
@@ -105,6 +107,7 @@ process CARAFE {
         echo "carafe_image: ${carafe_image()}" > stub.stdout
         echo "carafe_options: -device ${carafe_device()}" >> stub.stdout
         echo "carafe_modification_options: ${modification_options}" >> stub.stdout
+        echo "carafe_params: ${carafe_params}" >> stub.stdout
         CARAFE_DEVICE=${carafe_device()}
         """
 }

@@ -101,7 +101,10 @@ jobs:
           'test-modifications-diann-v2-six-variable.config',
           'test-modifications-diann-library-six-variable.config',
           'test-modifications-template-library-fixed-none.config',
-          'test-modifications-template-predicted-fixed-none.config'
+          'test-modifications-template-predicted-fixed-none.config',
+          'test-template-own.config',
+          'test-template-beyond-library.config',
+          'test-example-config.config'
         ]
 
     steps:
@@ -240,15 +243,16 @@ jobs:
             expect: '`--threads`, `--keep-scores-parquet`: the workflow passes these options itself, or they would break the hand-off'
             also: |-
               `--run-fdr`: set the parameter `osprey.run_fdr` instead.
-              `--miss-c`: this option is for library prediction; put it in `osprey.library_params`.
+              `--nce`: this option is for library prediction; put it in `osprey.library_params`.
+              `--miss-c`: set `digestion.missed_cleavages`; the workflow gives it to the prediction steps and to Skyline.
               `--cor`: this option is for tuning the prediction models; put it in `osprey.training_params`.
               `--var-mod`: the workflow writes the modification options itself, for the prediction steps
           - config: 'test-osprey-training-params-library-option.config'
-            expect: 'Parameter `osprey.training_params` contains `--miss-c`, which cannot be set there.'
+            expect: 'Parameter `osprey.training_params` contains `--nce`, `--miss-c`, which cannot be set there.'
           - config: 'test-osprey-search-params-unknown-option.config'
             expect: '`--no-prefliter` is not an option of Osprey that can be set there.'
           - config: 'test-osprey-library-params-stray-word.config'
-            expect: '`max-length` belongs to no option; Osprey would ignore it.'
+            expect: '`lf-top-n-frag` belongs to no option; Osprey would ignore it.'
           - config: 'test-osprey-fasta-name.config'
             expect: 'Parameter `fasta` must name a .fasta or .fa file when Osprey predicts the spectral library.'
           - config: 'test-osprey-library-params-device.config'
@@ -321,24 +325,89 @@ jobs:
               - Give the library in another format: a .dlib or an .elib.
           - config: 'test-modifications-diann-six-variable.config'
             expect: '`modifications.variable` asks for 6 modifications, and DIA-NN 1.8.1 takes at most five.'
-          # A modification option written into one of the four option strings: the workflow
-          # alone writes those (check_modification_options_in_strings()). Each string holds
+          # A modification option, or one that says which peptides to look for, written into one of
+          # the six option strings: the workflow alone writes those (check_shared_options_in_strings()). Each string holds
           # every option that is refused in it, and the message must name them all; Carafe's
           # and Osprey's other spellings of an option (`-name=value`, `--name`, `--na_me`) count.
           # `--mod` is allowed in diann.search_params and must not be named for it.
           - config: 'test-modifications-diann-digest-option.config'
-            expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`, `--mod-no-scoring`, `--mod`, which cannot be set there.'
-            also: '- `--no-peptidoforms`: set `diann.site_scoring`: the workflow switches the site scoring of DIA-NN 2 on and off itself.'
+            expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`, `--mod-no-scoring`, `--mod`, `--cut`, `--missed-cleavages`, `--min-pep-len`, `--max-pep-len`, `--min-pr-charge`, `--max-pr-charge`, which cannot be set there.'
+            also: |-
+              - `--no-peptidoforms`: set `diann.site_scoring`: the workflow switches the site scoring of DIA-NN 2 on and off itself.
+              - `--cut`: set `digestion.enzyme`.
+              - `--missed-cleavages`: set `digestion.missed_cleavages`.
+              - `--min-pep-len`: set `digestion.min_length`.
+              - `--max-pep-len`: set `digestion.max_length`.
+              - `--min-pr-charge`: set `precursors.min_charge`.
+              - `--max-pr-charge`: set `precursors.max_charge`.
+              A configuration from before these parameters existed should be made again, with the
+              See the "Modifications" and "Peptides and charges" pages of the workflow documentation.
           - config: 'test-modifications-diann-digest-option-carafe.config'
-            expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, which cannot be set there.'
+            expect: 'Parameter `diann.fasta_digest_params` contains `--unimod4`, `--cut`, `--missed-cleavages`, `--min-pep-len`, `--max-pep-len`, which cannot be set there.'
           - config: 'test-modifications-diann-search-option.config'
-            expect: 'Parameter `diann.search_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`, `--mod-no-scoring`, which cannot be set there.'
+            expect: 'Parameter `diann.search_params` contains `--unimod4`, `--fixed-mod`, `--var-mod`, `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`, `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`, `--mod-no-scoring`, `--cut`, `--missed-cleavages`, `--min-pep-len`, `--max-pep-len`, `--min-pr-charge`, `--max-pr-charge`, which cannot be set there.'
             also: '- `--mod-no-scoring`: set `diann.site_scoring`, which is for all modifications of the run together'
           - config: 'test-modifications-carafe-cli-option.config'
-            expect: 'Parameter `carafe.cli_options` contains `-fixMod`, `-varMod`, `-maxVar`, `-mode`, `-user_var_mods`, `-mod2mass`, which cannot be set there.'
-            also: 'A configuration made with the configuration builder before this change has it in this line: delete it there.'
+            expect: 'Parameter `carafe.cli_options` contains `-fixMod`, `-varMod`, `-maxVar`, `-mode`, `-user_var_mods`, `-mod2mass`, `-enzyme`, `-miss_c`, `-minLength`, `-maxLength`, `-min_pep_charge`, `-max_pep_charge`, which cannot be set there.'
+            also: |-
+              A configuration made with the configuration builder before this change has it in this line: delete it there.
+              - `-enzyme`: set `digestion.enzyme`.
+              - `-miss_c`: set `digestion.missed_cleavages`.
+              - `-minLength`: set `digestion.min_length`.
+              - `-maxLength`: set `digestion.max_length`.
+              - `-min_pep_charge`: set `precursors.min_charge`.
+              - `-max_pep_charge`: set `precursors.max_charge`.
           - config: 'test-modifications-osprey-library-option-spelling.config'
-            expect: 'Parameter `osprey.library_params` contains `--fix-mod`, `--var-mod`, `--max-var`, which cannot be set there.'
+            expect: 'Parameter `osprey.library_params` contains `--fix-mod`, `--var-mod`, `--max-var`, `--enzyme`, `--miss-c`, `--min-length`, `--max-length`, `--min-pep-charge`, `--max-pep-charge`, which cannot be set there.'
+            also: |-
+              - `--enzyme`: set `digestion.enzyme`.
+              - `--miss-c`: set `digestion.missed_cleavages`.
+              - `--min-length`: set `digestion.min_length`.
+              - `--max-length`: set `digestion.max_length`.
+              - `--min-pep-charge`: set `precursors.min_charge`.
+              - `--max-pep-charge`: set `precursors.max_charge`.
+          - config: 'test-digestion-encyclopedia-quant-option.config'
+            expect: 'Parameter `encyclopedia.quant.params` contains `-enzyme`, which cannot be set there.'
+            also: |-
+              - `-enzyme`: set `digestion.enzyme`.
+              See the "Peptides and charges" page of the workflow documentation.
+          - config: 'test-digestion-encyclopedia-chromatogram-option.config'
+            expect: 'Parameter `encyclopedia.chromatogram.params` contains `-enzyme`, which cannot be set there.'
+          - config: 'test-digestion-osprey-search-option.config'
+            expect: '- `--max-pep-charge`: set `precursors.max_charge`; the workflow gives it to the prediction steps and to Skyline.'
+          # The peptides to look for (digestion.*, precursors.*): check_digestion() in modules/digestion.nf,
+          # and what the schema refuses before it.
+          - config: 'test-digestion-values.config'
+            expect: "- `digestion.enzyme` is null. Remove the line, which gives the workflow's default."
+            also: |-
+              - `digestion.min_length` is 20 and `digestion.max_length` is 9: the shortest peptide cannot be above the longest.
+              - `precursors.min_charge` is 4 and `precursors.max_charge` is 2: the lowest charge cannot be above the highest.
+          - config: 'test-digestion-schema.config'
+            expect: '--digestion.enzyme (pepsin)'
+            also: |-
+              --digestion.missed_cleavages (6): 6 is greater than 5
+              --digestion.min_length (6): 6 is less than 7
+              --digestion.max_length (51): 51 is greater than 50
+              : 0 is less than 1
+              --precursors.max_charge (5): 5 is greater than 4
+          # A Skyline template of the user's (check_template_digestion()). `reject`: no task may have started.
+          - config: 'test-template-differs.config'
+            expect: 'The Skyline template and the parameters for the peptides to look for do not agree.'
+            also: |-
+              - its enzyme is `LysC` (cuts after K, not before P); digestion.enzyme is 'trypsin'.
+              - it allows 2 missed cleavages; digestion.missed_cleavages is 1.
+              - its precursor charges are 2, 3, 4; precursors.min_charge is 2 and precursors.max_charge is 3.
+              digestion.enzyme = 'lys-c'
+              digestion.missed_cleavages = 2
+              precursors.min_charge = 2
+              precursors.max_charge = 4
+            reject: 'Submitted process >'
+          - config: 'test-template-beyond-predicted.config'
+            expect: '- its enzyme is `Trypsin (semi)` (cuts after K and R, not before P, semi-specific).'
+            also: |-
+              In the template, and not possible with the parameters:
+              In this run DIA-NN predicts the spectral library from the FASTA
+            reject: 'Submitted process >'
           # The three Carafe modification parameters that the modification parameters replaced:
           # a config that still sets one is stopped and told what to write instead.
           - config: 'test-carafe-removed-include-oxidized-methionine.config'
@@ -453,6 +522,37 @@ jobs:
 
     - name: Run the Skyline template modification check on saved templates
       run: test-resources/check-template-modifications.sh
+
+  # Stub runs show that a Skyline template of the user's that takes other peptides than digestion.*
+  # and precursors.* ask for stops the run. How a template is read and compared is tested here, on
+  # templates with every enzyme of Skyline and every setting that is compared.
+  template-digestion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        nextflow-version: ['25.10.4', '26.04.6']
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v2
+
+    - name: Set up Java 21
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '21'
+
+    - name: Compare templates with the parameters (nf ${{ matrix.nextflow-version }})
+      env:
+        NXF_VER: ${{ matrix.nextflow-version }}
+      run: |
+        echo "Installing Nextflow ${NXF_VER}:"
+        curl -s https://get.nextflow.io | bash
+        chmod +x nextflow
+        export PATH="$PWD:$PATH"
+        test-resources/check-template-digestion.py
 
   # Defaults that stand in several files (schema, example configuration, docs, main.nf) must be those of
   # nextflow.config, and the default Skyline template must allow what they ask for.

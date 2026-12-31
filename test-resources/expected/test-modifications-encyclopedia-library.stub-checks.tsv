@@ -11,3 +11,8 @@ tasks	DIANN_BUILD_LIB	0
 tasks	CARAFE	0
 log-contains	nextflow_run_details.txt	Fixed modifications: Carbamidomethyl@C
 log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_own_template: false
+# The peptides asked for.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="Staph protease" --pep-max-missed-cleavages=1 --tran-precursor-ion-charges=2,3,4
+log-lacks	encyclopedia/search-file/stub.stdout	-enzyme
+log-contains	nextflow_run_details.txt	Digestion options of the EncyclopeDIA search: none (it has no enzyme with this rule
+run-log-lacks	have no effect in this run

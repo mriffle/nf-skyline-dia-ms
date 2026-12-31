@@ -5,6 +5,9 @@ nextflow.enable.dsl = 2
 include { ENCYCLOPEDIA_SEARCH_FILE } from "../../modules/encyclopedia"
 include { ENCYCLOPEDIA_CREATE_ELIB } from "../../modules/encyclopedia"
 
+// functions
+include { encyclopedia_search_options } from "../../modules/digestion.nf"
+
 workflow encyclopedia_search {
 
     take:
@@ -22,7 +25,7 @@ workflow encyclopedia_search {
             mzml_file_ch,
             fasta,
             lib,
-            encyclopedia_params
+            encyclopedia_search_options(encyclopedia_params)
         )
 
         // aggregate results into single elib
@@ -36,7 +39,7 @@ workflow encyclopedia_search {
             lib,
             align,
             output_file_prefix,
-            encyclopedia_params
+            encyclopedia_params ?: ''
         )
 
 

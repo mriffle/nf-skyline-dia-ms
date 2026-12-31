@@ -1687,7 +1687,8 @@ Not run in `msconvert_only` mode. It stops the run, in this order, for:
   instead. They are no longer in `nextflow.config`, so one that is in `params.carafe` was set
   by the user; nf-schema alone would only warn
 - a modification option in an option string of a program the run has
-  (`check_modification_options_in_strings()`): `--unimod4`, `--fixed-mod`, `--var-mod`,
+  (`check_shared_options_in_strings()`, which also refuses the options that say which peptides to look for, `--cut` and the
+  rest: `digestion_option_parameters()`; `DIGESTION-PLAN.md`): `--unimod4`, `--fixed-mod`, `--var-mod`,
   `--unimod35`, `--var-mods`, `--monitor-mod`, `--unimod1-var`, `--unimod1-fixed`,
   `--lib-fixed-mod`, `--peptidoforms`, `--no-peptidoforms`, `--proteoforms`,
   `--mod-no-scoring`, `--mod` in
@@ -2748,8 +2749,12 @@ A `check-defaults` job runs `test-resources/check-defaults.py`. Each default tha
 `nextflow.config`: those of `digestion.*`, `precursors.*` and `modifications.*` in the schema (which the config GUI reads), in
 `resources/pipeline.config`, where they are live lines, and in `docs/source/workflow_parameters.rst`; and that of
 `carafe.cli_options` in the schema, `main.nf` and `resources/pipeline.config`. The default Skyline template must have the
-default enzyme, missed cleavages and charges, and let the library pick the peptides, and the schema's list of enzymes must
-be that of `modules/digestion.nf`.
+default enzyme, missed cleavages and charges, and let the library pick the peptides. The schema's list of enzymes and its limits must
+be those of `modules/digestion.nf`. And no default option string may hold an option that the workflow refuses there.
+
+A `template-digestion` job runs `test-resources/check-template-digestion.py` on each Nextflow version: the functions that read a
+Skyline template of the user's and compare it with `digestion.*` and `precursors.*`, on templates with every enzyme of Skyline and
+every setting that is compared.
 
 A `resource-caps` job runs `test-resources/check-resource-caps.sh` on each Nextflow version:
 stub runs without `ci.config` that set the caps in every supported way and on every profile,

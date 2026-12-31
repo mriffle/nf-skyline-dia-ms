@@ -17,3 +17,9 @@ log-contains	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	s/\tQ\[-
 log-contains	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	s/K\[+14\]/K(UniMod:34)/g
 log-contains	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	s/R\[+14\]/R(UniMod:34)/g
 log-lacks	encyclopedia/convert-blib/encyclopedia-convert-dlib.stdout	N-term
+# The peptides asked for: Skyline is told, DIA-NN is not.
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="Chymotrypsin" --pep-max-missed-cleavages=2 --tran-precursor-ion-charges=2,3,4
+script-lacks	DIANN_FIRST_PASS	--cut
+script-lacks	DIANN_SUMMARY	--cut
+run-log-contains	(8 to 20 residues) have no effect in this run: they say which peptides to predict, and the spectral library is yours.
+log-lacks	nextflow_run_details.txt	Digestion options of DIA-NN

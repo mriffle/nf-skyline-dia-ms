@@ -11,3 +11,5 @@ log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_template_check: 
 # use_vendor_raw: nothing is converted.
 tasks	MSCONVERT	0
 tasks	SKYLINE_IMPORT_MS_FILE	4
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="LysC/P" --pep-max-missed-cleavages=5 --tran-precursor-ion-charges=4
+run-log-lacks	have no effect in this run

@@ -287,7 +287,7 @@
         },
         "cli_options": {
           "type": "string",
-          "default": "-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -enzyme 2 -miss_c 1 -clip_n_m -minLength 7 -maxLength 35 -min_pep_mz 300 -max_pep_mz 1800 -min_pep_charge 2 -max_pep_charge 4 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast"
+          "default": "-fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -min_pep_mz 300 -max_pep_mz 1800 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast"
         },
         "use_gpu": {
           "type": "boolean",
@@ -514,8 +514,7 @@
           "default": "--qvalue 0.01"
         },
         "fasta_digest_params": {
-          "type": "string",
-          "default": "--cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30"
+          "type": "string"
         },
         "mass_acc": {
           "type": "number",
@@ -598,8 +597,7 @@
       "type": "object",
       "properties": {
         "library_params": {
-          "type": "string",
-          "default": "--enzyme 1 --miss-c 1 --min-length 8 --max-length 30 --min-pep-charge 2 --max-pep-charge 3"
+          "type": "string"
         },
         "training_params": {
           "type": "string",

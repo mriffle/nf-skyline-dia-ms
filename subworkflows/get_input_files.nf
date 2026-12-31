@@ -7,6 +7,8 @@ include { PANORAMA_GET_SKYR_FILE } from "../modules/panorama"
 
 include { param_to_list } from "../modules/utils.nf"
 include { resolve_user_path } from "../modules/utils.nf"
+include { run_is_aborted } from "../modules/utils.nf"
+include { check_template_digestion } from "../modules/digestion.nf"
 
 workflow get_input_files {
 
@@ -54,12 +56,17 @@ workflow get_input_files {
 
         // Always emitted as a channel, never a bare path: the template is both a process
         // input and one of the files uploaded to Panorama, and only a channel can feed both.
+        // A template of the user's must take the peptides and charges of digestion.* and
+        // precursors.*, or the run stops: here, before any task starts, when the workflow can
+        // read it now, and as soon as it is there when a task has to download it.
         if(params.skyline.template_file != null) {
             if(panorama_auth_required_for_url(params.skyline.template_file)) {
                 PANORAMA_GET_SKYLINE_TEMPLATE(params.skyline.template_file, aws_secret_id)
                 skyline_template_zipfile = PANORAMA_GET_SKYLINE_TEMPLATE.out.panorama_file.first()
+                    .map { template -> run_is_aborted() ? template : check_template_digestion(template) }
             } else {
-                skyline_template_zipfile = Channel.value(resolve_user_path(params.skyline.template_file, 'skyline.template_file'))
+                skyline_template_zipfile = Channel.value(check_template_digestion(
+                    resolve_user_path(params.skyline.template_file, 'skyline.template_file')))
             }
         } else {
             skyline_template_zipfile = Channel.value(file(params.default_skyline_template_file))

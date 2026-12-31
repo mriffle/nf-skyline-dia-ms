@@ -2,3 +2,6 @@ tasks	SKYLINE_ADD_LIB	0
 log-contains	nextflow_run_details.txt	Modification options of DIA-NN library prediction: --unimod4 --var-mod UniMod:35,15.994915,M --var-mods 1
 # No Skyline step, so no line for its options.
 log-lacks	nextflow_run_details.txt	Modification options of Skyline
+log-contains	diann/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --met-excision --unimod4
+run-log-lacks	without its first methionine
+log-lacks	nextflow_run_details.txt	Digestion options of Skyline

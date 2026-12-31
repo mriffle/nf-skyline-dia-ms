@@ -107,6 +107,10 @@ process SKYLINE_ADD_LIB {
         val clear_template_modifications
         val own_template
         val predicted_library
+        // The enzyme, the missed cleavages and the precursor charges, from digestion.* and
+        // precursors.* (skyline_digestion_settings() in modules/digestion.nf); empty with a
+        // template of the user's, which was compared with them instead.
+        val digestion_args
 
     output:
         path("results.sky.zip"), emit: skyline_zipfile
@@ -165,7 +169,7 @@ WANTED_MODIFICATIONS
 
     wine SkylineCmd \
         --in="\$skyfile" \
-        ${modification_args} \$max_variable_arg \
+        ${digestion_args} ${modification_args} \$max_variable_arg \
         --import-fasta="${fasta.name}" \
         --add-library-path="${elib.name}" \
         --out="results.sky" \
@@ -217,6 +221,7 @@ skyline_max_variable_mods: ${max_variable_mods}
 skyline_clear_template_modifications: ${clear_template_modifications}
 skyline_own_template: ${own_template}
 skyline_predicted_library: ${predicted_library}
+skyline_digestion_args: ${digestion_args}
 ${template_check_log}
 STUB_LOG
 

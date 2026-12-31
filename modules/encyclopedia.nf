@@ -70,6 +70,7 @@ process ENCYCLOPEDIA_SEARCH_FILE {
     """
     touch stub.stderr
     echo "library: ${spectra_library_file.name}" > stub.stdout
+    echo "encyclopedia_params: ${encyclopedia_params}" >> stub.stdout
     touch ${mzml_file}.elib
     touch "${mzml_file.baseName}.dia"
     touch ${mzml_file}.features.txt
@@ -153,7 +154,8 @@ process ENCYCLOPEDIA_CREATE_ELIB {
 
     stub:
     """
-    touch stub.stderr stub.stdout
+    touch stub.stderr
+    echo "encyclopedia_params: ${encyclopedia_params}" > stub.stdout
     touch "${outputFilePrefix}-combined-results.elib"
     touch "${outputFilePrefix}-combined-results.elib.peptides.txt"
     touch "${outputFilePrefix}-combined-results.elib.proteins.txt"

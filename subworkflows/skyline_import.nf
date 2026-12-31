@@ -11,6 +11,7 @@ include { annotated_basename } from "../modules/skyline"
 include { minimized_basename } from "../modules/skyline"
 include { join_or_fail } from "../modules/utils.nf"
 include { skyline_modification_settings } from "../modules/modifications.nf"
+include { skyline_digestion_settings } from "../modules/digestion.nf"
 
 def get_skyline_doc_name_per_batch(document_basename, batch_name) {
     return "${document_basename}${batch_name == null ? '' : '_' + batch_name}"
@@ -70,12 +71,15 @@ workflow skyline_import {
     main:
 
         // add library to skyline file, and the modifications of modifications.fixed and
-        // modifications.variable to the template's (see the process, and modules/modifications.nf)
+        // modifications.variable to the template's (see the process, and modules/modifications.nf);
+        // the default template is also given the enzyme, the missed cleavages and the charges
+        // (modules/digestion.nf)
         def modifications = skyline_modification_settings()
         SKYLINE_ADD_LIB(skyline_template_zipfile, fasta, library,
                         modifications.args, modifications.template_check,
                         modifications.max_variable, modifications.clear_template,
-                        modifications.own_template, modifications.predicted_library)
+                        modifications.own_template, modifications.predicted_library,
+                        skyline_digestion_settings())
         skyline_zipfile = SKYLINE_ADD_LIB.out.skyline_zipfile
 
         // import spectra into skyline file

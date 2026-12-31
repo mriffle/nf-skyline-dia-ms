@@ -370,14 +370,14 @@ def shared_modification_residue(String first, String second) {
  * variable modifications for the library prediction of DIA-NN 1.x.
  * Refused first: one of the three Carafe parameters that these replaced
  * (check_removed_carafe_modification_parameters()), then a modification option written into
- * one of the option strings (check_modification_options_in_strings()), then a
+ * one of the option strings (check_shared_options_in_strings()), then a
  * modifications.fixed that is null (requested_modifications()).
  *
  * @return The lines of modification_report(), for nextflow_run_details.txt.
  */
 def check_modifications() {
     check_removed_carafe_modification_parameters()
-    check_modification_options_in_strings()
+    check_shared_options_in_strings()
 
     def mods = requested_modifications()
     def source = modification_library_source()
@@ -792,19 +792,6 @@ def skyline_modification_settings() {
 }
 
 /**
- * What DIANN_BUILD_LIB is given: diann.fasta_digest_params, then the modification options.
- *
- * @param for_carafe_training True for the library of the search that makes Carafe's training
- *                            data, which is not given every modification
- *                            (carafe_training_modifications()).
- */
-def diann_digest_params_with_modifications(boolean for_carafe_training = false) {
-    def mods = requested_modifications()
-    def options = diann_modification_digest_options(for_carafe_training ? carafe_training_modifications(mods) : mods)
-    return "${params.diann.fasta_digest_params ?: ''} ${options}".trim()
-}
-
-/**
  * What every DIA-NN search step is given before the tolerance flags: diann.search_params,
  * then the modification options of the search steps, if there are any. Without a variable
  * modification this is diann.search_params as it is (an empty string when it is null).
@@ -846,18 +833,65 @@ def carafe_step_runs() {
 }
 
 /**
- * Stop the run when one of the option strings holds a modification option. The workflow
- * alone writes those, from the modification parameters, for every program and for Skyline:
- * an option written by hand reaches one program only, and the others, Skyline above all,
- * then leave the modified peptides out without a message.
+ * The options that say which peptides to look for, in each program's spelling, and the parameter
+ * that each has become (modules/digestion.nf writes them). It is here and not there because
+ * check_shared_options_in_strings() needs it and this file cannot include that one.
+ */
+def digestion_option_parameters(String program) {
+    def names = [
+        'DIA-NN':       ['--cut': 'digestion.enzyme', '--missed-cleavages': 'digestion.missed_cleavages',
+                         '--min-pep-len': 'digestion.min_length', '--max-pep-len': 'digestion.max_length',
+                         '--min-pr-charge': 'precursors.min_charge', '--max-pr-charge': 'precursors.max_charge'],
+        'Carafe':       ['-enzyme': 'digestion.enzyme', '-miss_c': 'digestion.missed_cleavages',
+                         '-minLength': 'digestion.min_length', '-maxLength': 'digestion.max_length',
+                         '-min_pep_charge': 'precursors.min_charge', '-max_pep_charge': 'precursors.max_charge'],
+        'Osprey':       ['--enzyme': 'digestion.enzyme', '--miss-c': 'digestion.missed_cleavages',
+                         '--min-length': 'digestion.min_length', '--max-length': 'digestion.max_length',
+                         '--min-pep-charge': 'precursors.min_charge', '--max-pep-charge': 'precursors.max_charge'],
+        'EncyclopeDIA': ['-enzyme': 'digestion.enzyme'],
+    ]
+    return names[program]
+}
+
+/**
+ * The words of an option string, with each option in the spelling the workflow's lists have: for
+ * Osprey `--name=value` is read as `--name` and an underscore as a hyphen, as Osprey reads them,
+ * and for Carafe `-name=value` and `--name` are read as `-name` (its option parser, Apache
+ * Commons CLI, takes all three spellings).
+ */
+def option_string_words(String program, value) {
+    def words = (value == null ? '' : value.toString()).tokenize()
+    if (program == 'Osprey') {
+        words = words.collect { it.contains('=') ? it.substring(0, it.indexOf('=')) : it }
+                     .collect { it.startsWith('--') ? it.replace('_', '-') : it }
+    }
+    if (program == 'Carafe') {
+        words = words.collect { it.contains('=') ? it.substring(0, it.indexOf('=')) : it }
+                     .collect { it.startsWith('--') ? it.substring(1) : it }
+    }
+    return words
+}
+
+/**
+ * Stop the run when one of the option strings holds an option that the workflow writes itself
+ * for every program: a modification option (from modifications.*) or one that says which
+ * peptides to look for (from digestion.* and precursors.*). An option written by hand reaches
+ * one program only, and the others, Skyline above all, then leave the peptides out without a
+ * message.
  *
  * Checked for a string only when the run has the program it belongs to (the two DIA-NN
  * strings in every DIA-NN search, also one of a library of the user's, in which
- * DIANN_BUILD_LIB does not run; osprey.library_params in every Osprey search); a string of a
- * program the run does not have is left alone, whatever it holds. Tokens are compared whole; for Osprey
- * `--name=value` is read as `--name` and an underscore as a hyphen, as Osprey reads them, and
- * for Carafe `-name=value` and `--name` are read as `-name` (its option parser, Apache
- * Commons CLI, takes all three spellings).
+ * DIANN_BUILD_LIB does not run; osprey.library_params in every Osprey search; the two of
+ * EncyclopeDIA in every EncyclopeDIA search); a string of a
+ * program the run does not have is left alone, whatever it holds. Tokens are compared whole, in
+ * the spellings each program reads (option_string_words()).
+ *
+ * The options for the peptides are refused in diann.search_params too: DIA-NN's search steps
+ * ignore them without a message. The message names the parameter each option has become and does
+ * not work out values: a string replaces the workflow's whole default, so what an old one left out
+ * came from the program's own defaults, and lines made from what it holds would change the
+ * search without a word. Removal of the first methionine (`--met-excision`, `-clip_n_m`, `--clip-n-m`) has no
+ * parameter and stays possible in the strings (check_digestion() warns about it).
  *
  * Refused beside the options that name a modification (2026-12-23, after a second review):
  * the two of DIA-NN 1.8.1 for acetylation of the protein N-terminus (`--unimod1-var`,
@@ -880,7 +914,7 @@ def carafe_step_runs() {
  * without the modification parameters, with a Skyline template that has the modification)
  * needs it with DIA-NN 2.
  */
-def check_modification_options_in_strings() {
+def check_shared_options_in_strings() {
     def engine = normalized_search_engine()
     def fixed_hint = "carbamidomethylated cysteine is the default of `modifications.fixed`; for none, set modifications.fixed = []."
     def variable_hint = "name the modifications in `modifications.variable`, as in ['Oxidation@M', 'Phospho@STY']."
@@ -945,28 +979,35 @@ def check_modification_options_in_strings() {
          options: ['--fix-mod': fixed_hint,
                    '--var-mod': variable_hint,
                    '--max-var': max_hint]],
+        [param: 'encyclopedia.quant.params', value: params.encyclopedia.quant.params,
+         used: engine == 'encyclopedia', program: 'EncyclopeDIA', options: [:]],
+        [param: 'encyclopedia.chromatogram.params', value: params.encyclopedia.chromatogram.params,
+         used: engine == 'encyclopedia', program: 'EncyclopeDIA', options: [:]],
     ]
     strings.findAll { it.used }.each { string ->
-        def tokens = (string.value == null ? '' : string.value.toString()).tokenize()
-        if (string.program == 'Osprey') {
-            tokens = tokens.collect { it.contains('=') ? it.substring(0, it.indexOf('=')) : it }
-                           .collect { it.startsWith('--') ? it.replace('_', '-') : it }
-        }
-        if (string.program == 'Carafe') {
-            tokens = tokens.collect { it.contains('=') ? it.substring(0, it.indexOf('=')) : it }
-                           .collect { it.startsWith('--') ? it.substring(1) : it }
-        }
+        def tokens = option_string_words(string.program, string.value)
         def found = string.options.keySet().findAll { it in tokens }
-        if (found) {
-            error "Parameter `${string.param}` contains ${found.collect { "`${it}`" }.join(', ')}, " +
-                  "which cannot be set there.\n" +
-                  "  The workflow writes the modification options of ${string.program} itself, from\n" +
-                  "  modifications.fixed, modifications.variable and modifications.max_variable, so that every\n" +
-                  "  program of the run and Skyline are given the same modifications. Remove " +
-                  "${found.size() == 1 ? 'the option' : 'these options'} from\n" +
-                  "  ${string.param} (with ${found.size() == 1 ? 'its value' : 'their values'}):\n" +
-                  found.collect { "  - `${it}`: ${string.options[it]}" }.join('\n') + "\n" +
-                  "  See the \"Modifications\" page of the workflow documentation."
+        def digestion_parameters = digestion_option_parameters(string.program)
+        def found_digestion = digestion_parameters.keySet().findAll { it in tokens }
+        def all_found = found + found_digestion
+        if (all_found) {
+            def one = all_found.size() == 1
+            def message = "Parameter `${string.param}` contains ${all_found.collect { "`${it}`" }.join(', ')}, " +
+                          "which cannot be set there.\n" +
+                          "  The workflow writes ${one ? 'this option' : 'these options'} of ${string.program} itself, from parameters that are stated once,\n" +
+                          "  so that every program of the run and Skyline are given the same. Remove " +
+                          "${one ? 'the option' : 'the options'} from\n" +
+                          "  ${string.param} (with ${one ? 'its value' : 'their values'}):\n" +
+                          found.collect { "  - `${it}`: ${string.options[it]}\n" }.join('') +
+                          found_digestion.collect { "  - `${it}`: set `${digestion_parameters[it]}`.\n" }.join('')
+            if (found_digestion) {
+                message += "  A configuration from before these parameters existed should be made again, with the\n" +
+                           "  configuration builder or from resources/pipeline.config. Each of digestion.enzyme,\n" +
+                           "  digestion.missed_cleavages, digestion.min_length, digestion.max_length, precursors.min_charge\n" +
+                           "  and precursors.max_charge that is not set has the workflow's default, whatever the string held.\n"
+            }
+            def pages = (found ? ['"Modifications"'] : []) + (found_digestion ? ['"Peptides and charges"'] : [])
+            error message + "  See the ${pages.join(' and ')} page${pages.size() == 1 ? '' : 's'} of the workflow documentation."
         }
     }
 }

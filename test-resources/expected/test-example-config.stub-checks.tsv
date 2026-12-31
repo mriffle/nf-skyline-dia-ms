@@ -1,0 +1,9 @@
+log-contains	carafe/diann_search/predict_lib_stub.stdout	lib_build_params: --cut 'K*,R*,!*P' --missed-cleavages 1 --min-pep-len 8 --min-pr-charge 2 --max-pr-charge 3 --max-pep-len 30 --unimod4
+log-contains	carafe/stub.stdout	carafe_params: -enzyme 1 -miss_c 1 -minLength 8 -maxLength 30 -min_pep_charge 2 -max_pep_charge 3 -fdr 0.01 -ptm_site_prob 0.75 -ptm_site_qvalue 0.01 -itol 20 -itolu ppm -rf -rf_rt_win auto -cor 0.8 -min_mz 200 -n_ion_min 2 -c_ion_min 2 -min_pep_mz 300 -max_pep_mz 1800 -lf_frag_mz_min 200 -lf_frag_mz_max 1800 -lf_top_n_frag 20 -lf_min_n_frag 2 -lf_frag_n_min 2 -tf all -nm -nf 4 -min_n 4 -valid -na 0 -ez -fast
+log-contains	carafe/stub.stdout	carafe_modification_options: -fixMod 1 -varMod 0 -maxVar 1 -mode general
+script-contains	ENCYCLOPEDIA_SEARCH_FILE	encyclopedia_params: "
+script-contains	ENCYCLOPEDIA_CREATE_ELIB	encyclopedia_params: "
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_digestion_args: --pep-digest-enzyme="Trypsin" --pep-max-missed-cleavages=1 --tran-precursor-ion-charges=2,3
+log-contains	skyline/add-lib/skyline_add_library.stdout	skyline_modification_args: --pep-add-mod="Carbamidomethyl (C)" --pep-add-mod-variable=False
+run-log-lacks	have no effect in this run
+file	skyline/final_documents/*.sky.zip

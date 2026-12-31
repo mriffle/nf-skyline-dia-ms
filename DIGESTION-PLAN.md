@@ -2,10 +2,10 @@
 
 Written on 2026-12-30 on branch `central-settings` (made from `osprey` at `865ccea`). It is the plan
 for cases 1 to 5 of `CENTRAL-SETTINGS.md`, which go into the same release as Osprey (maintainer,
-2026-12-30). **Step 2 of section 8 is done** (2026-12-30): the table, the translators, the digest test, the parameters
-and the check of the defaults are there, and nothing in the workflow uses them yet. The maintainer accepted the
+2026-12-30). **Steps 2, 3 and 4 of section 8 are done** (2026-12-30 and 31): the parameters reach every program, what cannot be done
+stops the run, and default results have not changed. The user docs, the specification and the audit are step 5. The maintainer accepted the
 suggestions of section 4 the same day. It was then checked again, reviewed by an independent reviewer and made simpler;
-[section 10](#10-evidence) ends with what changed. The work goes on at step 3 of section 8.
+[section 10](#10-evidence) ends with what changed. The work goes on at step 5 of section 8.
 
 Contents: [in short](#1-in-short) · [what the programs do](#2-what-the-programs-really-do) ·
 [parameters and defaults](#3-the-parameters-and-their-defaults) · [decisions](#4-decisions-2026-12-30) ·
@@ -243,7 +243,7 @@ loses its charge-4 precursors in the document without a message, as today. The d
 - **Which file includes which.** `digestion.nf` includes from `modifications.nf`, never the other way round: two
   modules that include each other end in a `StackOverflowError` (run, 25.10.4 and 26.04.6). So the functions
   that join a program's whole option string (digestion, the user's string, modifications) live in
-  `digestion.nf`, and `diann_digest_params_with_modifications()` moves there from `modifications.nf`.
+  `digestion.nf`, and `diann_digest_params_with_modifications()` moves there from `modifications.nf` (as `diann_library_options()`).
 
 ### What each part is given
 
@@ -254,8 +254,8 @@ loses its charge-4 precursors in the document without a message, as today. The d
 | DIA-NN search steps | nothing: they ignore it |
 | `CARAFE` | the generated options **before** `carafe.cli_options`, which loses `-enzyme`, `-miss_c`, `-clip_n_m`, `-minLength`, `-maxLength`, `-min_pep_charge` and `-max_pep_charge` from its default |
 | Osprey's three prediction steps | the generated options, then `osprey.library_params` (default now empty). With the defaults the string is today's |
-| `ENCYCLOPEDIA_SEARCH_FILE`, whatever made the library | after the user's string (which `resources/pipeline.config` sets to null: the word "null" must not get in): `-enzyme`, only for an enzyme that is not trypsin and that EncyclopeDIA has under the same rule: `trypsin/p`, `lys-c`, `lys-n`, `arg-c`. (Its `Glu-C`, `Asp-N` and `Chymotrypsin` are other rules, and it has no `lys-c/p`: it is told nothing for those, and the startup lines say so.) The command of a trypsin run changes only where `resources/pipeline.config`'s null was written into it as the word `null`, which EncyclopeDIA ignored |
-| `ENCYCLOPEDIA_CREATE_ELIB`, the EncyclopeDIA conversions | nothing: they do not use it |
+| `ENCYCLOPEDIA_SEARCH_FILE`, whatever made the library | after the user's string (which `resources/pipeline.config` sets to null: the word "null" must not get in): `-enzyme`, only for an enzyme that is not trypsin and that EncyclopeDIA has under the same rule: `trypsin/p`, `lys-c`, `lys-n`, `arg-c`. (Its `Glu-C`, `Asp-N` and `Chymotrypsin` are other rules, and it has no `lys-c/p`: it is told nothing for those, and the startup lines say so.) The command of a trypsin run does not change. (Corrected in step 3: a null string was never written as the word `null`. It stopped the run before any task: "A process input channel evaluates to null", on 25.10.4 and 26.04.6, so an EncyclopeDIA run that starts from `resources/pipeline.config` could not run. Now a null is an empty string, in the combine step too) |
+| `ENCYCLOPEDIA_CREATE_ELIB`, the EncyclopeDIA conversions | nothing: they do not use it (but no null either) |
 | Cascadia | nothing. Skyline leaves out its predictions with another charge or more missed cleavages, as today, but none for its length. (Its FASTA is made of its own peptides, so the enzyme only decides how many missed cleavages one has) |
 | `SKYLINE_ADD_LIB` | with the default template: enzyme, missed cleavages and charges, in the call that imports the FASTA. With a template of the user's: nothing, because it was checked |
 
@@ -275,7 +275,7 @@ Cascadia always tries charges 2 to 4 and peptides of up to 30 residues; asking f
 The strings are `diann.fasta_digest_params`, `diann.search_params`, `carafe.cli_options`,
 `osprey.library_params`, `encyclopedia.quant.params` and `encyclopedia.chromatogram.params` (only `-enzyme` in
 the last two). They are checked by the function that refuses the modification options today
-(`check_modification_options_in_strings()`): its table gets the new options and the two EncyclopeDIA strings,
+(`check_modification_options_in_strings()`, now `check_shared_options_in_strings()`): its table gets the new options and the two EncyclopeDIA strings,
 and its message a text that fits both. It already reads each program's spellings, and Osprey's camel case is refused as an
 unknown option. Osprey's two other strings refuse these options already, but `check_osprey_params()` tells the user to put them
 in `osprey.library_params`: that text changes to name the parameters.
@@ -294,7 +294,8 @@ Warnings:
   `skyline.skip`): Skyline will drop those peptides. They are still in the search program's own results;
 - a length that is not the default in a run where nothing is predicted (a library of the user's, Cascadia):
   it has no effect. With a template of the user's this warning comes from the check of the template, which knows
-  whether the template applies its lengths.
+  whether the template applies its lengths. A running workflow does not know which of its values are defaults, so `digestion.nf` has a copy
+  of the two default lengths, and of the limits for the check of a template; layer 1 compares both.
 
 ### A template of the user's: `check_template_digestion()`
 
@@ -339,7 +340,7 @@ does not compile. Prototype: `central-settings-dev/template-check/`.
   parameters done.
 - Stub configs, CI.
 
-**What a resumed run repeats**: `CARAFE` and what follows it; the Skyline steps; an EncyclopeDIA search whose parameters were null. DIA-NN and Osprey
+**What a resumed run repeats**: `CARAFE` and what follows it; the Skyline steps. DIA-NN and Osprey
 prediction keep their task hash against the `osprey` branch, because their string is unchanged.
 
 ## 6. Testing
@@ -497,10 +498,21 @@ The GUI must be ready before the workflow reaches `main`. It needs:
    layer 1. After this step the parameters exist and do nothing yet, so it is not a state to release or merge.
    **Done, 2026-12-30.** Digest test: 44 cases in each of the six programs and versions, nothing missing and nothing extra
    but the 525 of 584,587 that Osprey leaves out for its two known reasons; three mistakes put into the translators were all
-   caught. Defaults: 36 single changes to the copies, all caught. EncyclopeDIA's names were compared with its source only.
+   caught. Defaults: 36 single changes to the copies, all caught. EncyclopeDIA's names were compared with its source only
+   (run in step 3: it takes `Trypsin/p`, `Lys-N` and `Arg-C` as it took `Trypsin` and `Lys-C`, and stops on a name it does not know).
 3. The startup check, the wiring into each program and the emptied default strings (in one change, with the
    last check of layer 1), the template check. Layer 3 as it goes.
+   **Done, 2026-12-30.** Whole stub suite: 330 jobs, none failed. Of 65 small mistakes put into the new code 62 were caught; one more has a
+   test now, one was in a condition that was taken out, and one changes nothing (an unreadable template is reported either way). The digest
+   test was run again and passes. What a stub cannot show: that the real script of `SKYLINE_ADD_LIB` has the three options (layer 4 did), and
+   a template on Panorama that needs a login (its stub is an empty file: the warning shows that it is looked at).
 4. Layer 4. **Stop here and report**: this is the proof that default results do not change.
+   **Done, 2026-12-31** (`central-settings-dev/layer4/`). All 13 scenarios of section 6, against `66a384e`. In all of them every command of every task
+   is the same but that of `SKYLINE_ADD_LIB`, which has its three new options. `MATCH` for the four DIA-NN runs, `phospho` with DIA-NN,
+   EncyclopeDIA, a `.blib`, no search, Cascadia and Osprey with a `.blib`; DIA-NN's predicted libraries are byte-identical. The three runs in
+   which Osprey predicts have identical predicted libraries (every spectrum, for the two on `local`) and search results that differ by 0.4 to 1.7%
+   of the precursors, because Osprey does not repeat its scoring (pwiz #5147): one scoring step of the old run, repeated ten times, gave three
+   different results. The old runs resumed with the new code take every Osprey task from the cache and are then a `MATCH` as well.
 5. Layers 5 and 6. Docs, specification, audit.
 6. Independent review.
 7. The GUI, and its review.

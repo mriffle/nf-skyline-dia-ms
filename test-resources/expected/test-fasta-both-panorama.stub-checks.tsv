@@ -1,0 +1,5 @@
+tasks	PANORAMA_GET_FASTA	1
+tasks	PANORAMA_GET_SKYLINE_FASTA	1
+tasks	PANORAMA_GET_SKYLINE_TEMPLATE	1
+# The downloaded template was looked at.
+run-log-contains	(skyline.template_file: https://panoramaweb.org/_webdav/stub/%40files/template.sky.zip) could not be read, so it was not checked
