@@ -2,10 +2,10 @@
 
 Written on 2026-12-30 on branch `central-settings` (made from `osprey` at `865ccea`). It is the plan
 for cases 1 to 5 of `CENTRAL-SETTINGS.md`, which go into the same release as Osprey (maintainer,
-2026-12-30). **Steps 2 to 6 of section 8 are done** (2026-12-30 and 31): the parameters reach every program, what cannot be done
-stops the run, default results have not changed, and with other settings every program and the document agree. The config GUI is step 7. The maintainer accepted the
+2026-12-30). **Steps 2 to 7 of section 8 are done** (2026-12-30 and 31): the parameters reach every program, what cannot be done
+stops the run, default results have not changed, and with other settings every program and the document agree. What is left is the merge and the release. The maintainer accepted the
 suggestions of section 4 the same day. It was then checked again, reviewed by an independent reviewer and made simpler;
-[section 10](#10-evidence) ends with what changed. The work goes on at step 7 of section 8.
+[section 10](#10-evidence) ends with what changed. The work goes on at step 8 of section 8.
 
 Contents: [in short](#1-in-short) · [what the programs do](#2-what-the-programs-really-do) ·
 [parameters and defaults](#3-the-parameters-and-their-defaults) · [decisions](#4-decisions-2026-12-30) ·
@@ -533,6 +533,9 @@ The GUI must be ready before the workflow reaches `main`. It needs:
    `--entrapment`); a wrong EncyclopeDIA name for `trypsin/p`, `lys-n` or `arg-c` would only be seen in a real run. `check-digestion.py` was shown to fail on
    16 planted mistakes and one real bad run; for Osprey it had to be made stricter first, and the ten Osprey runs of layer 5 pass that too.
 7. The GUI, and its review.
+   **Done, 2026-12-31**, on the GUI's branch `osprey` (section 15 of its `CLAUDE.md`): a "Peptides and charges" section and wizard screen, eleven rules, two of
+   them warnings. Checked against this workflow with files the GUI wrote, given to stub runs (157 settings and 240 random configurations built in a browser,
+   90 of them by the reviewer: no disagreement), and by an independent reviewer, who found no major issue. Not possible there: the comparison with a Skyline template of the user's.
 8. Merge `central-settings` into `osprey`; pull request; CI. Then the release as planned: the Osprey image,
    the workflow, the GUI.
 

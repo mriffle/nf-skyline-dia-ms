@@ -130,8 +130,8 @@ The implementation standardizes:
   message that names the modification parameters
 - checks `digestion.*` and `precursors.*` and logs what each program will be given for them (`check_digestion()`). Their options in
   an option string are refused by the same function as the modification options, `check_shared_options_in_strings()`; a Skyline
-  template of the user's is compared with them where it is resolved (section 7). See "Peptides and charges". The config GUI has none of these rules yet
-  (2026-12-31)
+  template of the user's is compared with them where it is resolved (section 7). See "Peptides and charges". The config GUI mirrors these rules, but for the
+  comparison with a template (its branch `osprey`, 2026-12-31)
 - rejects, for DIA-NN searches (`search_engine` is `diann`, not `msconvert_only`), a
   `diann.search_params` that holds a DIA-NN flag the workflow manages
   (`check_diann_search_params` in `main.nf`). The three tolerance flags (`--mass-acc`,
