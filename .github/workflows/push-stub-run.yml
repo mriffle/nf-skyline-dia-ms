@@ -476,7 +476,7 @@ jobs:
           echo "::error::The run had not exited after 15 minutes."
           exit 1
         fi
-        if ! echo "$output" | grep -qF "$EXPECT"; then
+        if ! echo "$output" | grep -qF -- "$EXPECT"; then
           echo "::error::Did not find expected message fragment: $EXPECT"
           exit 1
         fi
@@ -487,9 +487,9 @@ jobs:
           fi
         done <<< "$ALSO"
         if [ -n "$REJECT" ]; then
-          if echo "$output" | grep -qF "$REJECT" || grep -qF "$REJECT" .nextflow.log; then
+          if echo "$output" | grep -qF -- "$REJECT" || grep -qF -- "$REJECT" .nextflow.log; then
             echo "::error::Found a message that must not be printed or logged: $REJECT"
-            grep -nF "$REJECT" .nextflow.log | head -5
+            grep -nF -- "$REJECT" .nextflow.log | head -5
             exit 1
           fi
         fi
@@ -702,12 +702,12 @@ jobs:
           echo "::error::A Slack problem failed the run (exit $status)."
           exit 1
         fi
-        if ! echo "$output" | grep -qF "$EXPECT"; then
+        if ! echo "$output" | grep -qF -- "$EXPECT"; then
           echo "::error::Did not find expected warning fragment: $EXPECT"
           exit 1
         fi
         if [ -n "$SLACK_SECRET" ]; then
-          if echo "$output" | grep -qF "$SLACK_SECRET" || grep -qF "$SLACK_SECRET" .nextflow.log; then
+          if echo "$output" | grep -qF -- "$SLACK_SECRET" || grep -qF -- "$SLACK_SECRET" .nextflow.log; then
             echo "::error::The SLACK_WEBHOOK_URL secret value was printed."
             exit 1
           fi
